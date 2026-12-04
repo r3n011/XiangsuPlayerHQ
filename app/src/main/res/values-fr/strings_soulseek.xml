@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soulseek_source_name">Soulseek</string>
+    <string name="soulseek_state_connecting">Connexion à Soulseek…</string>
+    <string name="soulseek_state_error">Soulseek : %1$s</string>
+    <string name="soulseek_retry">Réessayer</string>
+    <string name="soulseek_searching">Recherche sur Soulseek…</string>
+    <string name="soulseek_connecting_peer">Connexion au pair…</string>
+    <string name="soulseek_free_slot">Créneau libre</string>
+    <string name="soulseek_queue_position">File %1$d</string>
+    <string name="soulseek_filter_all">Tout</string>
+    <string name="soulseek_filter_lossless">Sans perte</string>
+    <string name="soulseek_filter_high_bitrate">320k+</string>
+    <string name="soulseek_filter_free_slots">Créneaux libres</string>
+    <string name="soulseek_consent_title">À propos de Soulseek (P2P)</string>
+    <string name="soulseek_consent_body">Soulseek est un réseau pair-à-pair : les recherches se connectent directement aux ordinateurs des autres utilisateurs et l\'audio est diffusé depuis leurs fichiers partagés, pas depuis nos serveurs. La disponibilité, la vitesse et la qualité dépendent de ces pairs.\n\nDans ce mode, PixelPlay ne fait que télécharger et diffuser — il ne téléverse ni ne partage aucun de vos fichiers locaux. Vérifiez que vous avez le droit d\'accéder aux contenus recherchés.</string>
+    <string name="soulseek_consent_accept">J\'ai compris</string>
+    <string name="soulseek_consent_decline">Pas maintenant</string>
+
+    <string name="soulseek_share_section">Partage Soulseek</string>
+    <string name="soulseek_share_intro_title">Comment fonctionne le partage P2P</string>
+    <string name="soulseek_share_intro_subtitle">Le partage est facultatif et désactivé par défaut. Appuyez pour lire la divulgation et autoriser les téléversements.</string>
+    <string name="soulseek_share_guest_title">Compte de recherche (automatique)</string>
+    <string name="soulseek_share_account_title">Compte de partage</string>
+    <string name="soulseek_share_account_signed_in">Connecté — le partage est disponible</string>
+    <string name="soulseek_share_account_signed_out">Non connecté — le partage est indisponible</string>
+    <string name="soulseek_share_account_dialog_title">Compte Soulseek pour le partage</string>
+    <string name="soulseek_share_account_dialog_hint">La recherche quotidienne utilise un compte invité automatique. Pour téléverser des fichiers, vous devez vous connecter avec votre propre compte Soulseek.</string>
+    <string name="soulseek_share_username">Nom d\'utilisateur Soulseek</string>
+    <string name="soulseek_share_password">Mot de passe</string>
+    <string name="soulseek_share_account_save">Se connecter</string>
+    <string name="soulseek_share_account_saved">Compte enregistré — reconnexion</string>
+    <string name="soulseek_share_settings_section">Paramètres de partage</string>
+    <string name="soulseek_share_enable_title">Partager ma musique (téléversement)</string>
+    <string name="soulseek_share_enable_subtitle">Désactivé par défaut. Nécessite un compte, un dossier et un consentement explicite ; Wi-Fi uniquement.</string>
+    <string name="soulseek_share_folder_title">Dossier partagé</string>
+    <string name="soulseek_share_folder_none">Aucun dossier sélectionné — appuyez pour choisir</string>
+    <string name="soulseek_share_wifi_title">Téléverser en Wi-Fi uniquement</string>
+    <string name="soulseek_share_wifi_subtitle">Les téléversements se mettent automatiquement en pause sur les données mobiles, ainsi le partage n\'utilise jamais votre forfait data.</string>
+    <string name="soulseek_share_metered_warning">Données mobiles détectées — les téléversements sont automatiquement mis en pause.</string>
+    <string name="soulseek_share_index_title">Bibliothèque partagée</string>
+    <string name="soulseek_share_index_value">%1$d fichiers · %2$d dossiers</string>
+    <string name="soulseek_share_indexing">Indexation…</string>
+    <string name="soulseek_share_active_title">Téléversements actifs</string>
+    <string name="soulseek_share_active_value">%1$d connexion(s)</string>
+    <string name="soulseek_share_consent_title">Avant de partager</string>
+    <string name="soulseek_share_consent_body">Soulseek est un réseau pair-à-pair : si vous activez le partage, d\'autres utilisateurs peuvent télécharger des fichiers depuis le dossier que vous choisissez, et ces téléversements utilisent votre bande passante montante.\n\n• Seul le dossier que vous sélectionnez est partagé, en lecture seule.\n• Les téléversements ne fonctionnent qu\'en Wi-Fi ; les données mobiles les mettent automatiquement en pause.\n• Ne partagez que des contenus dont vous êtes propriétaire ou que vous avez le droit de distribuer.\n• Vous pouvez désactiver le partage à tout moment ; il est désactivé par défaut.\n\nVoulez-vous autoriser le partage ?</string>
+    <string name="soulseek_share_error_account">Connectez-vous d\'abord avec votre compte Soulseek</string>
+    <string name="soulseek_share_error_consent">Veuillez d\'abord lire et accepter la divulgation sur le partage</string>
+    <string name="soulseek_share_error_folder">Choisissez d\'abord un dossier à partager</string>
+    <string name="soulseek_share_error_account_invalid">Le nom d\'utilisateur et le mot de passe ne peuvent pas être vides</string>
+</resources>

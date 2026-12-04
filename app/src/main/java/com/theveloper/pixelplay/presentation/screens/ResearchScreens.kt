@@ -95,8 +95,8 @@ fun ResearchLegalScreen(
                     Column(
                         modifier = Modifier
                             .padding(16.dp)
-                            // 避让悬浮 mini player（app 级覆盖层，高约 72dp）
-                            .padding(bottom = 76.dp)
+                            // 避让悬浮 mini player（app 级覆盖层）+ 额外 15px 上移（产品要求）
+                            .padding(bottom = 82.dp)
                     ) {
                         Button(
                             onClick = {

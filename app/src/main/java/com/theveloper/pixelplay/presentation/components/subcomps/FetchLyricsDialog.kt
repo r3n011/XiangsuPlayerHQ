@@ -326,14 +326,14 @@ private fun PickResultContent(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(bottom = 8.dp)
     ) {
-        items(results, key = { it.record.id }) { result ->
+        items(results, key = { "${it.providerId.name}:${it.externalId}" }) { result ->
             ResultItemCard(result = result, onClick = { onPickResult(result) })
         }
 
         item {
             ProviderText(
                 providerText = stringResource(R.string.lyrics_provided_by),
-                uri = stringResource(R.string.lrclib_uri),
+                uri = results.firstOrNull()?.attributionUrl ?: stringResource(R.string.lrclib_uri),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp)
             )
@@ -357,8 +357,8 @@ private fun ResultItemCard(
     result: LyricsSearchResult,
     onClick: () -> Unit
 ) {
-    val hasSyncedLyrics = !result.record.syncedLyrics.isNullOrEmpty()
-    
+    val hasSyncedLyrics = result.hasSyncedContent
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -397,7 +397,7 @@ private fun ResultItemCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = result.record.name,
+                        text = result.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -405,7 +405,20 @@ private fun ResultItemCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (hasSyncedLyrics) {
+                    if (result.hasWordSync) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        ) {
+                            Text(
+                                text = stringResource(R.string.lyrics_word_sync_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    } else if (hasSyncedLyrics) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.primary,
@@ -418,14 +431,32 @@ private fun ResultItemCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ) {
+                            Text(
+                                text = stringResource(R.string.lyrics_plain_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
                 Text(
-                    text = stringResource(
-                        R.string.presentation_batch_g_list_song_artist_album,
-                        result.record.artistName,
-                        result.record.albumName
-                    ),
+                    text = buildString {
+                        append(result.providerLabel)
+                        if (result.artistName.isNotBlank()) {
+                            append(" · ")
+                            append(result.artistName)
+                        }
+                        if (result.albumName.isNotBlank()) {
+                            append(" · ")
+                            append(result.albumName)
+                        }
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

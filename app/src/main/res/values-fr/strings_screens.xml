@@ -782,4 +782,14 @@
     <string name="source_badge_kugou">Kugou</string>
     <string name="source_badge_netease">NetEase</string>
     <string name="startup_preparing">Préparation…</string>
+    <string name="search_history_clear_title">Effacer l\'historique de recherche</string>
+    <string name="search_history_clear_message">Toutes les recherches enregistrées seront supprimées. Cette action est irréversible.</string>
+    <string name="chat_tab_contacts">Contacts</string>
+    <string name="chat_contacts_search">Rechercher des contacts</string>
+    <string name="chat_contacts_empty">Aucun contact pour l\'instant</string>
+    <string name="chat_retry">Réessayer</string>
+    <string name="chat_copy_message">Copier le message</string>
+    <string name="chat_contacts_start_hint">Appuyez pour démarrer une discussion</string>
+    <string name="about_acknowledgements_yoplayer_desc">YoPlayer — référence pour la sortie directe USB DAC et le P2P Soulseek</string>
+    <string name="about_acknowledgements_musicli_desc">MusicLi — référence pour l'architecture de paroles multi-sources</string>
 </resources>

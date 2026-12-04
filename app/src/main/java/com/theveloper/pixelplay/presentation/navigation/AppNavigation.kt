@@ -393,6 +393,18 @@ fun AppNavigation(
                 }
             }
             composable(
+                route = Screen.HomeFeedTracks.route,
+                arguments = listOf(navArgument("section") { type = NavType.StringType }),
+            ) { backStackEntry ->
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    com.theveloper.pixelplay.presentation.screens.HomeFeedTracksScreen(
+                        section = backStackEntry.arguments?.getString("section").orEmpty(),
+                        playerViewModel = playerViewModel,
+                        navController = navController,
+                    )
+                }
+            }
+            composable(
                 Screen.DailyMixScreen.route,
             ) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {

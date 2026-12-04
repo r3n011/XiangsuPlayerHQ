@@ -66,15 +66,18 @@ internal fun rememberSheetVisualState(
     // Compute in px to be read inside graphicsLayer (draw phase) — zero relayout per drag frame.
     val density = LocalDensity.current
     val navRailPaddingPx = with(density) { navRailPadding.toPx() }
-    val baseBottomPadding = remember(containerHeight, sheetCollapsedTargetY, density) {
+    // ⚡ 迷你条槽位高度必须跟随样式（Expressive 84dp / 其余 64dp）。曾硬编码 64dp，
+    //    Expressive 胶囊被按 64dp 测量 → 胶囊只剩 52dp，封面/按钮上下被裁。
+    val miniPlayerSlotHeight = com.theveloper.pixelplay.presentation.components.LocalMiniPlayerSlotHeight.current
+    val baseBottomPadding = remember(containerHeight, sheetCollapsedTargetY, density, miniPlayerSlotHeight) {
         val targetYDp = with(density) { sheetCollapsedTargetY.toDp() }
-        (containerHeight - com.theveloper.pixelplay.presentation.components.MiniPlayerHeight - targetYDp)
+        (containerHeight - miniPlayerSlotHeight - targetYDp)
             .coerceAtLeast(0.dp)
     }
 
     val currentBottomPadding = 0.dp
 
-    val miniHeightPx = remember(density) { with(density) { com.theveloper.pixelplay.presentation.components.MiniPlayerHeight.toPx() } }
+    val miniHeightPx = remember(density, miniPlayerSlotHeight) { with(density) { miniPlayerSlotHeight.toPx() } }
     val containerHeightPx = remember(containerHeight, density) { with(density) { containerHeight.toPx() } }
     val baseBottomPaddingPx = remember(baseBottomPadding, density) { with(density) { baseBottomPadding.toPx() } }
     val predictiveBackCollapseProgressState = rememberUpdatedState(predictiveBackCollapseProgress)
@@ -146,7 +149,8 @@ internal fun rememberSheetVisualState(
     ) {
         {
             val collapsedCornerTarget = if (collapsedCapsule) {
-                com.theveloper.pixelplay.presentation.components.MiniPlayerHeight / 2
+                // 胶囊圆角 = 槽位高度一半（Expressive 84dp → 42dp，与 72dp 胶囊的 36dp 半径视觉一致）
+                miniPlayerSlotHeight / 2
             } else if (isNavBarHidden) {
                 32.dp
             } else if (navBarStyle == NavBarStyle.DEFAULT) {
@@ -168,7 +172,7 @@ internal fun rememberSheetVisualState(
                 lerp(collapsedCornerTarget, expandedTarget, safeFraction)
             } else {
                 if (collapsedCapsule) {
-                    com.theveloper.pixelplay.presentation.components.MiniPlayerHeight / 2
+                    miniPlayerSlotHeight / 2
                 } else if (navBarStyle == NavBarStyle.DEFAULT) {
                     navBarCornerRadiusDp
                 } else if (navBarStyle == NavBarStyle.FULL_WIDTH) {
@@ -221,7 +225,7 @@ internal fun rememberSheetVisualState(
             // (now playing bar is a floating card, not above a nav bar).
             // In portrait: bottom radius matches nav bar top (10.dp for DEFAULT).
             val collapsedRadius = if (collapsedCapsule) {
-                com.theveloper.pixelplay.presentation.components.MiniPlayerHeight / 2
+                miniPlayerSlotHeight / 2
             } else if (isNavBarHidden) {
                 32.dp
             } else if (isLandscape && navBarStyle == NavBarStyle.DEFAULT) {

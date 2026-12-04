@@ -21,6 +21,19 @@ import com.theveloper.pixelplay.data.model.LyricsSourcePreference
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.network.lyrics.LrcLibApiService
 import com.theveloper.pixelplay.data.network.lyrics.LrcLibResponse
+import com.theveloper.pixelplay.data.network.lyrics.providers.BetterLyricsProvider
+import com.theveloper.pixelplay.data.network.lyrics.providers.InlineLyricsProvider
+import com.theveloper.pixelplay.data.network.lyrics.providers.KugouLyricsProvider
+import com.theveloper.pixelplay.data.network.lyrics.providers.LrcRedLyricsProvider
+import com.theveloper.pixelplay.data.network.lyrics.providers.LyricsMatchMode
+import com.theveloper.pixelplay.data.network.lyrics.providers.LyricsMatchScorer
+import com.theveloper.pixelplay.data.network.lyrics.providers.LyricsOvhProvider
+import com.theveloper.pixelplay.data.network.lyrics.providers.LyricsProvider
+import com.theveloper.pixelplay.data.network.lyrics.providers.LyricsProviderCandidate
+import com.theveloper.pixelplay.data.network.lyrics.providers.LyricsProviderId
+import com.theveloper.pixelplay.data.network.lyrics.providers.LyricsQuery
+import com.theveloper.pixelplay.data.network.lyrics.providers.MultiProviderLyricsOrchestrator
+import com.theveloper.pixelplay.data.network.lyrics.providers.PaxsenixLyricsProvider
 import com.theveloper.pixelplay.data.preferences.LyricsSourceKey
 import com.theveloper.pixelplay.utils.LyricsImportSecurity
 import com.theveloper.pixelplay.utils.LyricsImportValidationResult
@@ -131,7 +144,13 @@ class LyricsRepositoryImpl @Inject constructor(
     private val lxJsEngine: com.theveloper.pixelplay.data.lx.LxJsEngine,
     private val builtInSourceSearchApi: BuiltInSourceSearchApi,
     private val bilibiliSearchApi: com.theveloper.pixelplay.data.bilibili.BilibiliSearchApi,
-    private val apiProviderPreferences: com.theveloper.pixelplay.data.preferences.ApiProviderPreferences
+    private val apiProviderPreferences: com.theveloper.pixelplay.data.preferences.ApiProviderPreferences,
+    private val lyricsOrchestrator: MultiProviderLyricsOrchestrator,
+    private val lrcRedLyricsProvider: LrcRedLyricsProvider,
+    private val betterLyricsProvider: BetterLyricsProvider,
+    private val paxsenixLyricsProvider: PaxsenixLyricsProvider,
+    private val lyricsOvhProvider: LyricsOvhProvider,
+    private val kugouLyricsProvider: KugouLyricsProvider
 ) : LyricsRepository {
 
 
@@ -220,6 +239,9 @@ class LyricsRepositoryImpl @Inject constructor(
     // Thread-safe rate limiting state.
     private val lastApiCalls = ConcurrentHashMap<String, Long>()
     private val apiCallCounts = ConcurrentHashMap<String, Int>()
+
+    /** 在线歌词「未找到」的短期记忆，避免冷门歌每次播放都把全部来源重打一遍。 */
+    private val lyricsMissCache = com.theveloper.pixelplay.data.network.lyrics.LyricsMissCache(context)
 
     // Gson for JSON cache
     private val gson = Gson()
@@ -409,7 +431,7 @@ class LyricsRepositoryImpl @Inject constructor(
         val fetchFromAPI: suspend () -> Lyrics? = {
             try {
                 kotlinx.coroutines.withTimeout(20000L) {
-                    fetchLyricsFromAPI(song)
+                    fetchLyricsFromAPI(song, forceRefresh)
                 }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 Log.w(TAG, "Lyrics API fetch timed out for: ${song.title}")
@@ -483,6 +505,11 @@ class LyricsRepositoryImpl @Inject constructor(
         loadStoredLyrics(song, cacheKey, includeMemoryCache = true)?.also { stored ->
             lyricsCache.put(cacheKey, stored.first)
         }
+    }
+
+    override suspend fun getStoredRawLyrics(song: Song): String? = withContext(Dispatchers.IO) {
+        val cacheKey = generateCacheKey(song)
+        loadStoredLyrics(song, cacheKey, includeMemoryCache = true)?.second
     }
 
     /**
@@ -624,21 +651,13 @@ class LyricsRepositoryImpl @Inject constructor(
      * For Netease songs: try Netease API → AMLLDB → LRCLIB search strategies.
      * For local songs: try JSON cache → LRCLIB search strategies.
      */
-    private suspend fun fetchLyricsFromAPI(song: Song): Lyrics? = withContext(Dispatchers.IO) {
-        // ⚡ 用户可配置的在线歌词来源开关与优先级（设置 → API 管理）
-        val api = apiProviderPreferences.current()
-        val isCloudLx = song.contentUriString.startsWith("cloud://lx/", ignoreCase = true)
-        // ⚡ 对齐 lx-music：在线歌歌词只走歌曲自己的源 —— cloud://lx 内嵌 source（wy/tx/kg/mg/kw）
-        //   决定归属：仅 wy/空 才视为网易云走网易/AMLL；tx/kg/mg/kw 由内建源直查，
-        //   不再先空耗 16s 网易时间片（默认顺序下内置源永远轮不到的根因）
-        val isNetease = isTrueNeteaseSong(song)
-        val usedNeteaseSpecific = isNetease
-
-        // B 站视频：优先使用视频字幕作为歌词（对齐 PiliPlus vttSubtitles 思路）
+    private suspend fun fetchLyricsFromAPI(song: Song, forceRefresh: Boolean = false): Lyrics? = withContext(Dispatchers.IO) {
+        // B 站视频：视频字幕就是这首歌的“官方歌词”，优先实时拉取（不参与多源竞速）。
         val bilibiliBvid = resolveBilibiliBvid(song)
+        val api = apiProviderPreferences.current()
         if (bilibiliBvid != null && api.bilibiliLyricsEnabled) {
             val subtitleLrc = try {
-                kotlinx.coroutines.withTimeout(5000L) {
+                kotlinx.coroutines.withTimeout(5_000L) {
                     bilibiliSearchApi.getBilibiliSubtitleLrc(
                         bvid = bilibiliBvid,
                         cid = resolveBilibiliCid(song)
@@ -651,124 +670,102 @@ class LyricsRepositoryImpl @Inject constructor(
             if (subtitleLrc != null) {
                 val parsed = LyricsUtils.parseLyrics(subtitleLrc)
                 if (parsed.isValid()) {
-                    Log.d(TAG, "===== LOADED LYRICS FROM BILIBILI SUBTITLES =====")
-                    saveLocalLyricsJson(song, parsed)
-                    return@withContext parsed.copy(areFromRemote = true)
+                    val result = parsed.copy(areFromRemote = true)
+                    saveLocalLyricsJson(song, result)
+                    return@withContext result
                 }
             } else {
                 Log.d(TAG, "No Bilibili subtitles available, falling back to lyrics APIs")
             }
         }
 
-        // 内置源（酷我/QQ/酷狗/咪咕）歌词：对齐落雪 musicSdk 的 lyric 实现
-        // ⚡ cloud://lx（内嵌 source）与专用 QQ URI（qqmusic://{mid}）都可走内建源
-        val builtInEligible = isCloudLx || song.contentUriString.startsWith("qqmusic://", ignoreCase = true)
-        val builtInStep: Pair<String, suspend () -> Lyrics?>? = if (builtInEligible && api.builtInLyricsEnabled) {
-            val step: suspend () -> Lyrics? = {
-                fetchLyricsFromBuiltInSource(song)?.also {
-                    Log.d(TAG, "===== LOADED LYRICS FROM BUILT-IN SOURCE (${builtInSourceTag(song)}) =====")
-                    saveLocalLyricsJson(song, it)
-                }
+        // 多源检索：并发竞速或按用户顺序逐个尝试，来源开关/顺序/策略见「API 管理」。
+        val query = LyricsQuery(
+            title = song.title,
+            artist = song.displayArtist,
+            album = song.album,
+            durationMs = song.duration,
+            song = song,
+        )
+        val missKey = com.theveloper.pixelplay.data.network.lyrics.LyricsMissCache.buildKey(
+            title = song.title,
+            artist = song.displayArtist,
+            durationMs = song.duration,
+            enabledProviders = api.enabledLyricsProviders.map { it.name },
+        )
+        if (!forceRefresh && lyricsMissCache.shouldSkip(missKey)) {
+            Log.d(TAG, "Skipping lyrics network due to recent miss for: ${song.title}")
+            if (!forceRefresh) {
+                loadLocalLyricsJson(song)?.let { return@withContext it }
             }
-            "builtin" to step
-        } else null
-
-        val neteaseStep: Pair<String, suspend () -> Lyrics?>? = if (usedNeteaseSpecific && api.neteaseLyricsEnabled) {
-            val step: suspend () -> Lyrics? = {
-                val cachedJson = loadLocalLyricsJson(song)
-                if (cachedJson != null) {
-                    Log.d(TAG, "===== LOADED LYRICS FROM JSON DISK CACHE (Netease) =====")
-                    cachedJson
-                } else {
-                    fetchFromNeteaseApi(song)?.also {
-                        Log.d(TAG, "===== LOADED LYRICS FROM Netease API (btwoa) =====")
-                        saveLocalLyricsJson(song, it)
-                    }
-                }
-            }
-            "netease" to step
-        } else null
-
-        val amllStep: Pair<String, suspend () -> Lyrics?>? = if (isNetease && api.amllLyricsEnabled) {
-            val step: suspend () -> Lyrics? = {
-                fetchFromAmlldb(song)?.also {
-                    Log.d(TAG, "===== LOADED WORD-BY-WORD LYRICS FROM AMLLDB =====")
-                    saveLocalLyricsJson(song, it)
-                }
-            }
-            "amll" to step
-        } else null
-
-        val diskCacheStep: Pair<String, suspend () -> Lyrics?>? = if (!usedNeteaseSpecific) {
-            val step: suspend () -> Lyrics? = {
-                loadLocalLyricsJson(song)?.also {
-                    Log.d(TAG, "===== LOADED LYRICS FROM JSON DISK CACHE =====")
-                }
-            }
-            "diskcache" to step
-        } else null
-
-        val lrclibStep: Pair<String, suspend () -> Lyrics?>? = if (api.lrclibLyricsEnabled) {
-            val step: suspend () -> Lyrics? = { fetchFromLrcLib(song) }
-            "lrclib" to step
-        } else null
-
-        // ⚡ 酷狗歌词：听书章节（kgaudio://）与酷狗在线歌（cloud://lx 里 source=kg）都带 hash，
-        //    直接走酷狗 `/search/lyric` → `/lyric`。以前听书章节完全没接歌词 —— 落到
-        //    网易云/AMLLDB/LRCLIB 当然搜不到有声书，表现就是「听书永远暂无歌词」。
-        val kugouStep: Pair<String, suspend () -> Lyrics?>? = run {
-            val hash = extractKugouHash(song) ?: return@run null
-            val step: suspend () -> Lyrics? = {
-                kugouAudiobookApi.fetchLyric(hash).getOrNull()
-                    ?.let { text -> LyricsUtils.parseLyrics(text).takeIf { it.isValid() } }
-            }
-            "kugou" to step
+            return@withContext null
         }
 
-        // ⚡ 顺序基本由用户在「API 管理」里排的来源顺序决定（可逐个上移/下移），
-        //   唯一例外：cloud://lx 歌曲的内置源固定排到最前（见下）。磁盘缓存是本地兜底，固定在最后。
-        val stepByKey: Map<String, Pair<String, suspend () -> Lyrics?>?> = mapOf(
-            LyricsSourceKey.NETEASE.stepKey to neteaseStep,
-            LyricsSourceKey.AMLL.stepKey to amllStep,
-            LyricsSourceKey.BUILT_IN.stepKey to builtInStep,
-            // B 站字幕由上方独立分支处理，这里占位保证顺序列表完整
-            LyricsSourceKey.BILIBILI.stepKey to null,
-            LyricsSourceKey.LRCLIB.stepKey to lrclibStep
-        )
-        val orderedSteps: List<Pair<String, suspend () -> Lyrics?>> = buildList {
-            // ⚡ cloud://lx 歌曲（酷狗/QQ/酷我/咪咕）：内置源按 hash 精确匹配，最准也最快，
-            //   必须排在最前。否则默认顺序里网易云的 16s 时间片会把 18s 总预算吃光，
-            //   内置源永远轮不到 —— 用户感知就是「酷狗私人 FM / 在线歌曲几乎都没有歌词」。
-            builtInStep?.let(::add)
-            // ⚡ 酷狗歌词紧跟内置源：听书章节 / 酷狗歌都是同一家的内容，本地源最准
-            kugouStep?.let(::add)
-            api.lyricsSourceOrder
-                .mapNotNull { stepByKey[it.stepKey] }
-                .filterNot { it.first == LyricsSourceKey.BUILT_IN.stepKey }
-                .forEach(::add)
-        } + listOfNotNull(diskCacheStep)
+        val providers = buildLyricsProviders(song)
+        val best = lyricsOrchestrator.fetchBestMatch(query, providers)
+        if (best != null) {
+            val parsed = best.parsedLyrics ?: LyricsUtils.parseLyrics(best.rawLyrics)
+            if (parsed.isValid()) {
+                val result = if (parsed.areFromRemote) parsed else parsed.copy(areFromRemote = true)
+                Log.d(TAG, "Lyrics hit from ${best.providerId.name} for: ${song.displayArtist} - ${song.title}")
+                lyricsMissCache.recordHit(missKey)
+                saveLocalLyricsJson(song, result)
+                return@withContext result
+            }
+        }
 
-        // ⚡ 每个来源单独限时 + 总预算：某个来源（尤其海外 AMLL / LRCLIB）挂住时，
-        //   不能把预算一次吃光——否则排在它后面的来源（如国内网易云）永远没机会执行，
-        //   用户感知就是「歌词一直加载不出来」。预算耗尽即收口，不再逐个空等。
-        val stepDeadline = android.os.SystemClock.elapsedRealtime() + LYRICS_STEP_TOTAL_BUDGET_MS
-        for ((tag, step) in orderedSteps) {
-            val remaining = stepDeadline - android.os.SystemClock.elapsedRealtime()
-            if (remaining <= 0L) {
-                Log.w(TAG, "Lyrics source budget exhausted before '$tag'")
-                break
+        // 全部在线来源失败：版本化 JSON 磁盘缓存兜底（强制刷新时跳过）。
+        if (!forceRefresh) {
+            loadLocalLyricsJson(song)?.let { cached ->
+                Log.d(TAG, "===== LOADED LYRICS FROM JSON DISK CACHE =====")
+                return@withContext cached
             }
-            val result = try {
-                kotlinx.coroutines.withTimeoutOrNull(minOf(remaining, stepBudgetMs(tag))) { step() }
-            } catch (e: Exception) {
-                Log.w(TAG, "Lyrics source '$tag' failed: ${e.message}")
-                null
-            }
-            if (result != null && result.isValid()) return@withContext result
+            lyricsMissCache.recordMiss(missKey)
         }
 
         Log.d(TAG, "No lyrics found from online sources for: ${song.displayArtist} - ${song.title}")
         return@withContext null
+    }
+
+    /**
+     * 本次检索的 Provider 列表。
+     *
+     * 平台精确来源（网易云 / AMLL / 内置源 / 酷狗 hash / LRCLIB）用 [InlineLyricsProvider]
+     * 包装现有实现；关键词来源使用单例。是否启用由 [ApiProviderPreferences] 快照控制，
+     * 排序由 [MultiProviderLyricsOrchestrator] 负责。
+     */
+    private fun buildLyricsProviders(song: Song): List<LyricsProvider> {
+        val cloudLx = song.contentUriString.startsWith("cloud://lx/", ignoreCase = true)
+        val qqMusicUri = song.contentUriString.startsWith("qqmusic://", ignoreCase = true)
+        val neteaseSpecific = isTrueNeteaseSong(song)
+        val hasNeteaseId = resolveNeteaseSongId(song) != null
+
+        return listOf(
+            InlineLyricsProvider(
+                id = LyricsProviderId.NETEASE,
+                timeoutMs = 12_000L,
+                isAvailable = { neteaseSpecific && hasNeteaseId },
+            ) { fetchFromNeteaseApi(song) },
+            InlineLyricsProvider(
+                id = LyricsProviderId.AMLL,
+                timeoutMs = 6_000L,
+                isAvailable = { neteaseSpecific && hasNeteaseId },
+            ) { fetchFromAmlldb(song) },
+            InlineLyricsProvider(
+                id = LyricsProviderId.BUILT_IN,
+                timeoutMs = 8_000L,
+                isAvailable = { cloudLx || qqMusicUri },
+            ) { fetchLyricsFromBuiltInSource(song) },
+            InlineLyricsProvider(
+                id = LyricsProviderId.LRCLIB,
+                timeoutMs = 8_000L,
+            ) { fetchFromLrcLib(song) },
+            kugouLyricsProvider,
+            lrcRedLyricsProvider,
+            betterLyricsProvider,
+            paxsenixLyricsProvider,
+            lyricsOvhProvider,
+        )
     }
 
     /** 单个歌词来源的时间片：与 [LYRICS_STEP_TOTAL_BUDGET_MS] 配合，避免单源挂住拖垮整条链 */
@@ -1846,72 +1843,22 @@ class LyricsRepositoryImpl @Inject constructor(
     override suspend fun searchRemote(song: Song): Result<Pair<String, List<LyricsSearchResult>>> = withContext(Dispatchers.IO) {
         try {
             LogUtils.d(this@LyricsRepositoryImpl, "Searching remote for lyrics for: ${song.title} by ${song.displayArtist}")
-
-            val combinedQuery = "${song.title} ${song.displayArtist}"
-            val cleanTitle = song.title.trim()
-            val cleanArtist = song.displayArtist.trim()
-
-            // FAST STRATEGY: run all requests in parallel, keep first non-empty batch
-            // FAST STRATEGY: run all requests in parallel, keep first non-empty batch
-            val strategies = buildList {
-                add(RemoteSearchStrategy("query+artist") {
-                    lrcLibApiService.searchLyrics(query = combinedQuery, artistName = cleanArtist)
-                })
-                add(RemoteSearchStrategy("track+artist") {
-                    lrcLibApiService.searchLyrics(trackName = cleanTitle, artistName = cleanArtist)
-                })
-                
-                // Smart title cleanup strategy
-                val smartTitle = cleanTitleSmart(cleanTitle)
-                if (smartTitle != cleanTitle && smartTitle.isNotBlank() &&
-                    !isTooGenericSmartTitle(smartTitle, cleanTitle)
-                ) {
-                    LogUtils.d(this@LyricsRepositoryImpl, "Adding smart search strategy for: '$smartTitle' (orig: '$cleanTitle')")
-                    add(RemoteSearchStrategy("smart_track_only") {
-                        lrcLibApiService.searchLyrics(trackName = smartTitle)
-                    })
-                }
-
-                add(RemoteSearchStrategy("track_only") {
-                    lrcLibApiService.searchLyrics(trackName = cleanTitle)
-                })
-                add(RemoteSearchStrategy("query_title_only") {
-                    lrcLibApiService.searchLyrics(query = cleanTitle)
-                })
-            }
-
-            val uniqueResults = runSearchStrategiesFast(strategies)
-
-            if (uniqueResults.isNotEmpty()) {
-                val rankedMatches = rankRemoteLyricsMatches(
-                    song = song,
-                    responses = uniqueResults,
-                    mode = RemoteLyricsMatchMode.CANDIDATE
-                )
-                val results = rankedMatches.mapNotNull { match ->
-                    val response = match.response
-                    val rawLyrics = response.syncedLyrics ?: response.plainLyrics ?: return@mapNotNull null
-                    val parsedLyrics = LyricsUtils.parseLyrics(rawLyrics).copy(areFromRemote = true)
-                    if (!parsedLyrics.isValid()) {
-                        LogUtils.w(this@LyricsRepositoryImpl, "Parsed lyrics are empty for: ${song.title}")
-                        return@mapNotNull null
-                    }
-                    val hasSynced = !response.syncedLyrics.isNullOrEmpty()
-                    LogUtils.d(this@LyricsRepositoryImpl, "  Found: ${response.name} by ${response.artistName} (synced: $hasSynced)")
-                    LyricsSearchResult(response, parsedLyrics, rawLyrics)
-                }
-
-                if (results.isNotEmpty()) {
-                    val syncedCount = results.count { !it.record.syncedLyrics.isNullOrEmpty() }
-                    LogUtils.d(this@LyricsRepositoryImpl, "Found ${results.size} lyrics for: ${song.title} ($syncedCount with synced)")
-                    Result.success(Pair(combinedQuery, results))
-                } else {
-                    LogUtils.d(this@LyricsRepositoryImpl, "No matching lyrics found for: ${song.title}")
-                    Result.failure(NoLyricsFoundException(combinedQuery))
-                }
-            } else {
-                LogUtils.d(this@LyricsRepositoryImpl, "No lyrics found remotely for: ${song.title}")
+            val combinedQuery = "${song.title} ${song.displayArtist}".trim()
+            val query = LyricsQuery(
+                title = song.title,
+                artist = song.displayArtist,
+                album = song.album,
+                durationMs = song.duration,
+                song = song,
+            )
+            val ranked = lyricsOrchestrator.searchCandidates(query, buildLyricsProviders(song))
+            val results = ranked.mapNotNull { (candidate, score) -> candidate.toSearchResult(score) }
+            if (results.isEmpty()) {
+                LogUtils.d(this@LyricsRepositoryImpl, "No matching lyrics found for: ${song.title}")
                 Result.failure(NoLyricsFoundException(combinedQuery))
+            } else {
+                LogUtils.d(this@LyricsRepositoryImpl, "Found ${results.size} lyrics for: ${song.title}")
+                Result.success(Pair(combinedQuery, results))
             }
         } catch (e: Exception) {
             LogUtils.e(this@LyricsRepositoryImpl, e, "Error searching remote for lyrics")
@@ -1928,50 +1875,88 @@ class LyricsRepositoryImpl @Inject constructor(
     override suspend fun searchRemoteByQuery(title: String, artist: String?): Result<Pair<String, List<LyricsSearchResult>>> = withContext(Dispatchers.IO) {
         try {
             val cleanTitle = title.trim()
-            val cleanArtist = artist?.trim()?.takeIf { it.isNotBlank() }
-            val query = listOfNotNull(
-                cleanTitle.takeIf { it.isNotBlank() },
-                cleanArtist
-            ).joinToString(" ")
-
+            val cleanArtist = artist?.trim().orEmpty()
+            val query = LyricsQuery(title = cleanTitle, artist = cleanArtist)
+            val displayQuery = listOf(cleanTitle, cleanArtist)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
             LogUtils.d(this@LyricsRepositoryImpl, "Manual lyrics search: title=$title, artist=$artist")
 
-            val strategies = buildList {
-                add(RemoteSearchStrategy("manual_query") { lrcLibApiService.searchLyrics(query = query) })
-                if (!cleanArtist.isNullOrBlank()) {
-                    add(
-                        RemoteSearchStrategy("manual_track+artist") {
-                            lrcLibApiService.searchLyrics(trackName = cleanTitle, artistName = cleanArtist)
-                        }
-                    )
-                }
-            }
-
-            // Run both in parallel and take the first non-empty result set.
-            val responses = runSearchStrategiesFast(strategies)
-
-            if (responses.isEmpty()) {
-                return@withContext Result.failure(NoLyricsFoundException(query))
-            }
-
-            val results = responses.mapNotNull { response ->
-                val rawLyrics = response.syncedLyrics ?: response.plainLyrics ?: return@mapNotNull null
-                val parsed = LyricsUtils.parseLyrics(rawLyrics).copy(areFromRemote = true)
-                if (!parsed.isValid()) return@mapNotNull null
-
-                LyricsSearchResult(response, parsed, rawLyrics)
-            }.sortedByDescending { !it.record.syncedLyrics.isNullOrEmpty() }
-
+            val candidates = lyricsOrchestrator.searchByQuery(
+                query = query,
+                providers = buildKeywordLyricsProviders(cleanTitle, cleanArtist),
+            )
+            val results = candidates.mapNotNull { it.toSearchResult(score = 0) }
             if (results.isEmpty()) {
-                Result.failure(NoLyricsFoundException(query))
+                Result.failure(NoLyricsFoundException(displayQuery))
             } else {
-                Result.success(Pair(query, results))
+                Result.success(Pair(displayQuery, results))
             }
         } catch (e: Exception) {
             LogUtils.e(this@LyricsRepositoryImpl, e, "Manual search failed")
-            Result.failure(LyricsException(context.getString(R.string.failed_to_search_for_lyrics), e)
-            )
+            Result.failure(LyricsException(context.getString(R.string.failed_to_search_for_lyrics), e))
         }
+    }
+
+    /** 手动搜索只用关键词来源（没有当前 Song，平台精确来源不参与）。 */
+    private fun buildKeywordLyricsProviders(title: String, artist: String): List<LyricsProvider> = listOf(
+        InlineLyricsProvider(
+            id = LyricsProviderId.LRCLIB,
+            timeoutMs = 8_000L,
+        ) { searchLrcLibByQuery(title, artist) },
+        kugouLyricsProvider,
+        lrcRedLyricsProvider,
+        betterLyricsProvider,
+        paxsenixLyricsProvider,
+        lyricsOvhProvider,
+    )
+
+    private suspend fun searchLrcLibByQuery(title: String, artist: String): Lyrics? {
+        val strategies = buildList {
+            add(
+                RemoteSearchStrategy("manual_query") {
+                    lrcLibApiService.searchLyrics(
+                        query = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
+                    )
+                }
+            )
+            if (artist.isNotBlank()) {
+                add(
+                    RemoteSearchStrategy("manual_track_artist") {
+                        lrcLibApiService.searchLyrics(trackName = title, artistName = artist)
+                    }
+                )
+            }
+        }
+        val responses = runSearchStrategiesFast(strategies)
+        val best = responses.firstOrNull { !it.syncedLyrics.isNullOrBlank() }
+            ?: responses.firstOrNull()
+            ?: return null
+        val raw = best.syncedLyrics?.takeIf { it.isNotBlank() }
+            ?: best.plainLyrics?.takeIf { it.isNotBlank() }
+            ?: return null
+        val parsed = LyricsUtils.parseLyrics(raw)
+        return parsed.takeIf { it.isValid() }?.copy(areFromRemote = true)
+    }
+
+    private fun LyricsProviderCandidate.toSearchResult(score: Int): LyricsSearchResult? {
+        val parsed = parsedLyrics ?: LyricsUtils.parseLyrics(rawLyrics)
+        if (!parsed.isValid()) return null
+        return LyricsSearchResult(
+            providerId = providerId,
+            externalId = externalId,
+            providerLabel = providerId.displayName,
+            title = title,
+            artistName = artistName,
+            albumName = albumName,
+            durationSec = durationSec,
+            hasSyncedContent = hasSyncedContent,
+            hasWordSync = hasWordSync,
+            attributionUrl = attributionUrl,
+            score = score,
+            lyrics = if (parsed.areFromRemote) parsed else parsed.copy(areFromRemote = true),
+            rawLyrics = rawLyrics,
+        )
     }
 
     override suspend fun updateLyrics(songId: Long, lyricsContent: String): Unit = withContext(Dispatchers.IO) {
@@ -1994,6 +1979,12 @@ class LyricsRepositoryImpl @Inject constructor(
 
         val cacheKey = generateCacheKey(songId.toString())
         lyricsCache.put(cacheKey, parsedLyrics)
+        // 手动选择/导入后必须让旧 JSON 缓存失效，否则非网易云链路会继续命中旧歌词。
+        runCatching {
+            val file = File(context.filesDir, "lyrics/$songId.json")
+            if (file.exists()) file.delete()
+        }
+        evictCloudCacheKeys(songId.toString())
         LogUtils.d(this@LyricsRepositoryImpl, "Updated and cached lyrics for songId: $songId")
     }
 
@@ -2001,6 +1992,9 @@ class LyricsRepositoryImpl @Inject constructor(
         LogUtils.d(this, "Resetting lyrics for songId: $songId")
         val cacheKey = generateCacheKey(songId.toString())
         lyricsCache.remove(cacheKey)
+        evictCloudCacheKeys(songId.toString())
+        // 用户主动重置意味着「再去网上找一次」，清掉失败记忆。
+        lyricsMissCache.clear()
         try {
             lyricsDao.deleteLyrics(songId)
         } catch (e: Exception) {
@@ -2020,6 +2014,7 @@ class LyricsRepositoryImpl @Inject constructor(
         LogUtils.d(this, "Resetting all lyrics")
         lyricsCache.evictAll()
         lyricsDao.deleteAll()
+        lyricsMissCache.clear()
         
         // Also clear JSON cache directory
         try {
@@ -2159,6 +2154,19 @@ class LyricsRepositoryImpl @Inject constructor(
     private fun generateCacheKey(songId: String): String = songId
 
     /**
+     * 云歌曲（网易云/落雪）的内存缓存 key 带 `netease::` 前缀，
+     * 只删裸 songId 会漏掉它们（手动重置后仍命中旧歌词）。
+     */
+    private fun evictCloudCacheKeys(songId: String) {
+        val prefix = "netease::$songId::"
+        runCatching {
+            lyricsCache.snapshot().keys
+                .filter { it.startsWith(prefix) }
+                .forEach { lyricsCache.remove(it) }
+        }
+    }
+
+    /**
      * 为 Song 对象生成安全的缓存 key。
      * 对于 netease/cloud 歌曲，额外包含 contentUri 和 neteaseId 的 hash，
      * 避免不同云歌曲因 song.id hash 碰撞或被复用。
@@ -2233,7 +2241,21 @@ class LyricsRepositoryImpl @Inject constructor(
     }
 }
 
-data class LyricsSearchResult(val record: LrcLibResponse, val lyrics: Lyrics, val rawLyrics: String)
+data class LyricsSearchResult(
+    val providerId: com.theveloper.pixelplay.data.network.lyrics.providers.LyricsProviderId,
+    val externalId: String,
+    val providerLabel: String,
+    val title: String,
+    val artistName: String,
+    val albumName: String,
+    val durationSec: Double?,
+    val hasSyncedContent: Boolean,
+    val hasWordSync: Boolean,
+    val attributionUrl: String?,
+    val score: Int,
+    val lyrics: Lyrics,
+    val rawLyrics: String,
+)
 
 data class NoLyricsFoundException(val query: String? = null) : Exception()
 

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_category_plugins_title">Plugin</string>
+    <string name="settings_category_plugins_subtitle">Toko plugin dan perluasan kemampuan</string>
+
+    <string name="plugin_refresh">Segarkan</string>
+    <string name="plugin_tab_installed">Terpasang</string>
+    <string name="plugin_tab_store">Toko</string>
+    <string name="plugin_empty_installed">Belum ada plugin terpasang. Buka tab Toko untuk menjelajah.</string>
+    <string name="plugin_store_hint">Plugin berjalan di sandbox QuickJS yang terisolasi. Hanya izin yang dideklarasikan di manifes yang diberikan.</string>
+    <string name="plugin_install">Pasang</string>
+    <string name="plugin_installing">Memasang…</string>
+    <string name="plugin_installed">Terpasang</string>
+    <string name="plugin_update">Perbarui</string>
+    <string name="plugin_retry">Coba lagi</string>
+    <string name="plugin_import_local">Impor plugin lokal (.zip)</string>
+    <string name="plugin_permissions">Izin</string>
+    <string name="plugin_high_risk_hint">Mengandung izin berisiko tinggi. Baca perjanjian plugin sebelum mengaktifkan.</string>
+    <string name="plugin_actions">Tindakan pemutar</string>
+    <string name="plugin_open_panel">Buka panel plugin</string>
+    <string name="plugin_receipts">Tanda terima terbaru</string>
+    <string name="plugin_no_receipts">Belum ada tanda terima</string>
+    <string name="plugin_clear_data">Hapus data</string>
+    <string name="plugin_uninstall">Copot</string>
+    <string name="plugin_agree">Setuju dan lanjutkan</string>
+    <string name="plugin_decline">Tolak</string>
+    <string name="plugin_agreement_title">Perjanjian plugin</string>
+    <string name="plugin_store_agreement_title">Ketentuan Toko Plugin</string>
+    <string name="plugin_terms">Perjanjian pengguna</string>
+    <string name="plugin_privacy">Kebijakan privasi</string>
+    <string name="plugin_open_center">Buka pusat plugin</string>
+    <string name="plugin_state_running">Berjalan</string>
+    <string name="plugin_state_disabled">Dinonaktifkan</string>
+    <string name="plugin_status_online">Online</string>
+    <string name="plugin_status_offline">Dinonaktifkan</string>
+
+    <string name="plugin_cap_media">Kontrol media</string>
+    <string name="plugin_cap_library">Akses pustaka</string>
+    <string name="plugin_cap_notification">Notifikasi</string>
+    <string name="plugin_cap_storage">Penyimpanan lokal</string>
+    <string name="plugin_cap_share">Berbagi sistem</string>
+    <string name="plugin_cap_ai">Asisten AI</string>
+    <string name="plugin_cap_theme">Tema</string>
+    <string name="plugin_cap_network">Jaringan</string>
+    <string name="plugin_cap_lyrics">Lirik</string>
+    <string name="plugin_cap_cast">Cast</string>
+    <string name="plugin_cap_device">Jembatan perangkat</string>
+    <string name="plugin_cap_source">Sumber musik</string>
+    <string name="plugin_cap_clipboard">Papan klip</string>
+    <string name="plugin_cap_navigation">Buka tautan</string>
+    <string name="plugin_cap_other">Ekstensi</string>
+
+    <string name="plugin_stat_agreement">Perjanjian</string>
+    <string name="plugin_stat_agreed">Disetujui</string>
+    <string name="plugin_stat_not_agreed">Tertunda</string>
+    <string name="plugin_stat_actions">Tindakan</string>
+    <string name="plugin_stat_receipts">Tanda terima</string>
+
+    <string name="plugin_toggle_hint">Aktifkan untuk menjalankan plugin dan menerima tindakan</string>
+    <string name="plugin_dock_title">Tindakan pemutar</string>
+    <string name="plugin_dock_hint">Ketuk untuk menjalankan sekali</string>
+    <string name="plugin_action_once">Jalankan sekali</string>
+</resources>

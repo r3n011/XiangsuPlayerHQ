@@ -10,6 +10,7 @@ import com.theveloper.pixelplay.presentation.components.TranscodeCacheListDialog
 import com.theveloper.pixelplay.utils.TranscodeCacheManager
 import com.theveloper.pixelplay.utils.KuromojiEngine
 import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
+import com.theveloper.pixelplay.data.network.lyrics.providers.LyricsSearchStrategy
 import com.theveloper.pixelplay.data.preferences.dataStore
 import com.theveloper.pixelplay.data.preferences.STARTUP_ANIMATION_STYLE_PREF_KEY
 import com.theveloper.pixelplay.data.preferences.StartupAnimationStyle
@@ -120,8 +121,17 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Stop
@@ -171,8 +181,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -194,6 +207,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -430,6 +444,9 @@ fun SettingsCategoryScreen(
     }
     val usbExclusiveActive by usbDacManager.exclusiveModeActive.collectAsStateWithLifecycle()
     val usbActiveDevice by usbDacManager.activeDevice.collectAsStateWithLifecycle()
+    val usbCurrentFormat by usbDacManager.currentFormat.collectAsStateWithLifecycle()
+    val usbCapabilities by usbDacManager.capabilities.collectAsStateWithLifecycle()
+    val usbOutputStats by usbDacManager.outputStats.collectAsStateWithLifecycle()
     val toastUsbActivated = stringResource(R.string.usb_exclusive_toast_activated)
     val toastUsbActivateFailed = stringResource(R.string.usb_exclusive_toast_activate_failed)
 
@@ -599,11 +616,54 @@ fun SettingsCategoryScreen(
                             )
                         }
                         SettingsCategory.USB_EXCLUSIVE -> {
-                            // ⚡ 设备状态卡：当前设备 / 独占是否真的激活 / 支持采样率，
-                            //    并给「重新扫描」「更换设备」两个入口（原来只有开关，状态看不见）
-                            val usbDeviceInfo = remember(uiState.currentUsbDeviceName) {
-                                uiState.currentUsbDeviceName
+                            val usbDirectSupported = Build.VERSION.SDK_INT >= 34
+                            val deviceName = usbActiveDevice?.displayName ?: uiState.currentUsbDeviceName
+                            val stateText = when {
+                                usbExclusiveActive -> stringResource(R.string.usb_state_exclusive)
+                                deviceName != null -> stringResource(R.string.usb_state_connected)
+                                else -> stringResource(R.string.usb_state_inactive)
                             }
+                            val formatText = usbCurrentFormat?.let { format ->
+                                stringResource(
+                                    R.string.usb_spec_format,
+                                    if (usbCapabilities?.isUac2 == true) "UAC2" else "UAC1",
+                                    format.sampleRate,
+                                    format.bitDepth,
+                                    format.channels,
+                                )
+                            } ?: stringResource(R.string.usb_spec_unknown)
+                            val dopSupported =
+                                (usbCapabilities?.sampleRates?.maxOrNull() ?: 0) >= 176_400
+
+                            if (!usbDirectSupported) {
+                                Card(
+                                    shape = AbsoluteSmoothCornerShape(22.dp, 60),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.usb_direct_unsupported_title),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.usb_direct_unsupported_body),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                }
+                            }
+
                             SettingsSubsection(title = stringResource(R.string.usb_status_section)) {
                                 Card(
                                     shape = AbsoluteSmoothCornerShape(22.dp, 60),
@@ -618,37 +678,93 @@ fun SettingsCategoryScreen(
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text(
-                                            text = uiState.currentUsbDeviceName
-                                                ?: stringResource(R.string.setcat_usb_exclusive_mode_subtitle_disconnected),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = buildString {
-                                                append(
-                                                    if (usbExclusiveActive) {
-                                                        stringResource(R.string.usb_status_active)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                    .background(
+                                                        if (usbExclusiveActive) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.surfaceVariant
+                                                        }
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.rounded_usb_24),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(22.dp),
+                                                    tint = if (usbExclusiveActive) {
+                                                        MaterialTheme.colorScheme.onPrimary
                                                     } else {
-                                                        stringResource(R.string.usb_status_inactive)
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
                                                     }
                                                 )
-                                                if (usbExclusiveActive) {
-                                                    append(" · ").append(uiState.usbOutputBitDepthBits).append("-bit")
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = deviceName
+                                                        ?: stringResource(R.string.setcat_usb_exclusive_mode_subtitle_disconnected),
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = stateText,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (usbExclusiveActive) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    }
+                                                )
+                                            }
+                                            if (usbExclusiveActive) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.usb_bit_perfect_badge),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
                                                 }
-                                            },
+                                            }
+                                        }
+
+                                        Text(
+                                            text = formatText,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        if (usbDeviceInfo == null) {
+                                        if (usbExclusiveActive) {
+                                            val unhealthy = usbOutputStats.underruns > 0 ||
+                                                usbOutputStats.submitErrors > 0
                                             Text(
-                                                text = stringResource(R.string.usb_status_no_device),
+                                                text = stringResource(
+                                                    R.string.usb_direct_stats,
+                                                    usbOutputStats.underruns,
+                                                    usbOutputStats.overruns,
+                                                    usbOutputStats.submitErrors
+                                                ),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = if (unhealthy) {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
                                             )
                                         }
+
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -682,87 +798,413 @@ fun SettingsCategoryScreen(
                                 }
                             }
 
-                            SettingsSubsection(title = stringResource(R.string.settings_category_usb_exclusive_title)) {
-                                    SwitchSettingItem(
-                                        title = stringResource(R.string.setcat_usb_exclusive_mode_title),
-                                        subtitle = run {
-                                            val base = uiState.currentUsbDeviceName?.let {
-                                                stringResource(R.string.setcat_usb_exclusive_mode_subtitle_connected, it)
-                                            } ?: stringResource(R.string.setcat_usb_exclusive_mode_subtitle_disconnected)
-                                            val depthSuffix = if (uiState.usbExclusiveModeEnabled) " · ${uiState.usbOutputBitDepthBits}-bit" else ""
-                                            val activeSuffix = if (usbExclusiveActive && usbActiveDevice != null) " · ✓" else ""
-                                            base + depthSuffix + activeSuffix
-                                        },
-                                        checked = uiState.usbExclusiveModeEnabled,
-                                        onCheckedChange = { enabled ->
-                                            if (enabled && uiState.currentUsbDeviceName == null) {
-                                                // ⚡ 自动发现 USB 音频设备：找到则直接使用并请求权限激活；
-                                                // 找不到再打开设备选择对话框
-                                                coroutineScope.launch {
-                                                    val found = usbDacManager.scanDevices()
-                                                    val first = found.firstOrNull()
-                                                    if (first != null) {
-                                                        settingsViewModel.selectUsbDevice(first)
-                                                        usbDacManager.requestAndActivateExclusiveMode(context, first) { success ->
-                                                            if (success) {
-                                                                settingsViewModel.setUsbExclusiveModeEnabled(true)
-                                                            } else {
-                                                                settingsViewModel.setUsbExclusiveModeEnabled(false)
-                                                                showUsbDeviceSelector = true
-                                                            }
-                                                        }
-                                                    } else {
-                                                        showUsbDeviceSelector = true
-                                                    }
-                                                }
-                                            } else {
-                                                settingsViewModel.setUsbExclusiveModeEnabled(enabled)
-                                            }
-                                        },
-                                        onClick = {
-                                            if (!uiState.usbExclusiveModeEnabled) {
-                                                showUsbDeviceSelector = true
-                                            }
-                                        },
-                                        leadingIcon = { Icon(painterResource(R.drawable.rounded_usb_24), null, tint = MaterialTheme.colorScheme.secondary) }
-                                    )
-                                    // AAudio 低延迟后端已移除：播放输出恢复系统 AudioTrack（见
-                                    // DualPlayerEngine.buildAudioSink），AAudio 在曲尾会导致 EOS
-                                    // 不达、无法自动切歌，故不再提供该开关。
-                                    // USB 输出位深选项（仅在 USB 独占模式启用时可见）
-                                    if (uiState.usbExclusiveModeEnabled) {
-                                        val bitDepthOptions = mapOf(
-                                            "16" to stringResource(R.string.usb_bit_depth_16),
-                                            "24" to stringResource(R.string.usb_bit_depth_24),
-                                            "32" to stringResource(R.string.usb_bit_depth_32)
-                                        )
-                                        val bitDepthSubtitleRes = when (uiState.usbOutputBitDepthBits) {
-                                            24 -> R.string.setcat_usb_bit_depth_subtitle_24
-                                            32 -> R.string.setcat_usb_bit_depth_subtitle_32
-                                            else -> R.string.setcat_usb_bit_depth_subtitle_16
+                            SettingsSubsection(title = stringResource(R.string.usb_section_output)) {
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_usb_exclusive_mode_title),
+                                    subtitle = run {
+                                        val base = deviceName?.let {
+                                            stringResource(R.string.setcat_usb_exclusive_mode_subtitle_connected, it)
+                                        } ?: stringResource(R.string.setcat_usb_exclusive_mode_subtitle_disconnected)
+                                        val depthSuffix = if (uiState.usbExclusiveModeEnabled) {
+                                            " · ${uiState.usbOutputBitDepthBits}-bit"
+                                        } else {
+                                            ""
                                         }
-                                        ThemeSelectorItem(
-                                            label = stringResource(R.string.setcat_usb_bit_depth_title),
-                                            description = stringResource(bitDepthSubtitleRes),
-                                            options = bitDepthOptions,
-                                            selectedKey = uiState.usbOutputBitDepthBits.toString(),
-                                            onSelectionChanged = { key ->
-                                                val bits = key.toIntOrNull() ?: 32
-                                                settingsViewModel.setUsbOutputBitDepth(bits)
-                                            },
-                                            leadingIcon = { Icon(painterResource(R.drawable.rounded_dataset_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                        val activeSuffix =
+                                            if (usbExclusiveActive && usbActiveDevice != null) " · ✓" else ""
+                                        base + depthSuffix + activeSuffix
+                                    },
+                                    checked = uiState.usbExclusiveModeEnabled && usbDirectSupported,
+                                    enabled = usbDirectSupported,
+                                    onCheckedChange = { enabled ->
+                                        if (enabled && uiState.currentUsbDeviceName == null) {
+                                            // 自动发现 USB 音频设备：找到则直接使用并请求权限激活；
+                                            // 找不到再打开设备选择对话框
+                                            coroutineScope.launch {
+                                                val found = usbDacManager.scanDevices()
+                                                val first = found.firstOrNull()
+                                                if (first != null) {
+                                                    settingsViewModel.selectUsbDevice(first)
+                                                    usbDacManager.requestAndActivateExclusiveMode(context, first) { success ->
+                                                        if (success) {
+                                                            settingsViewModel.setUsbExclusiveModeEnabled(true)
+                                                        } else {
+                                                            settingsViewModel.setUsbExclusiveModeEnabled(false)
+                                                            showUsbDeviceSelector = true
+                                                        }
+                                                    }
+                                                } else {
+                                                    showUsbDeviceSelector = true
+                                                }
+                                            }
+                                        } else {
+                                            settingsViewModel.setUsbExclusiveModeEnabled(enabled)
+                                        }
+                                    },
+                                    onClick = {
+                                        if (usbDirectSupported && !uiState.usbExclusiveModeEnabled) {
+                                            showUsbDeviceSelector = true
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            painterResource(R.drawable.rounded_usb_24),
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
                                         )
                                     }
+                                )
+
+                                // USB 输出位深：只是偏好，实际容器由 DAC 的 alternate setting 决定
+                                if (uiState.usbExclusiveModeEnabled) {
+                                    val bitDepthOptions = mapOf(
+                                        "16" to stringResource(R.string.usb_bit_depth_16),
+                                        "24" to stringResource(R.string.usb_bit_depth_24),
+                                        "32" to stringResource(R.string.usb_bit_depth_32)
+                                    )
+                                    val bitDepthSubtitleRes = when (uiState.usbOutputBitDepthBits) {
+                                        24 -> R.string.setcat_usb_bit_depth_subtitle_24
+                                        32 -> R.string.setcat_usb_bit_depth_subtitle_32
+                                        else -> R.string.setcat_usb_bit_depth_subtitle_16
+                                    }
+                                    ThemeSelectorItem(
+                                        label = stringResource(R.string.setcat_usb_bit_depth_title),
+                                        description = stringResource(bitDepthSubtitleRes),
+                                        options = bitDepthOptions,
+                                        selectedKey = uiState.usbOutputBitDepthBits.toString(),
+                                        onSelectionChanged = { key ->
+                                            val bits = key.toIntOrNull() ?: 32
+                                            settingsViewModel.setUsbOutputBitDepth(bits)
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                painterResource(R.drawable.rounded_dataset_24),
+                                                null,
+                                                tint = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                    )
+                                }
+
+                                // 只读信息行（无点击行为）：采样率策略 + DoP 能力
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Equalizer,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.usb_follow_source_title),
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.usb_follow_source_subtitle),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.SurroundSound,
+                                        contentDescription = null,
+                                        tint = if (dopSupported) {
+                                            MaterialTheme.colorScheme.secondary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.usb_dop_title),
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                if (dopSupported) R.string.usb_dop_supported
+                                                else R.string.usb_dop_unsupported
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
 
                             SettingsSubsection(title = stringResource(R.string.settings_category_device_capabilities_title)) {
                                 SettingsItem(
                                     title = stringResource(R.string.settings_category_usb_exclusive_title),
                                     subtitle = stringResource(R.string.settings_category_usb_exclusive_subtitle),
-                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_usb_24), null, tint = MaterialTheme.colorScheme.secondary) },
-                                    trailingIcon = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painterResource(R.drawable.rounded_usb_24),
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
                                     onClick = { navController.navigateSafely(Screen.DeviceCapabilities.route) }
                                 )
+                            }
+                        }
+
+                        SettingsCategory.SOULSEEK_SHARING -> {
+                            val shareVm: com.theveloper.pixelplay.presentation.viewmodel.SoulseekShareViewModel =
+                                hiltViewModel()
+                            val shareState by shareVm.uiState.collectAsStateWithLifecycle()
+                            var soulseekUser by rememberSaveable { mutableStateOf("") }
+                            var soulseekSecret by rememberSaveable { mutableStateOf("") }
+                            var showShareConsent by remember { mutableStateOf(false) }
+                            var showAccountDialog by remember { mutableStateOf(false) }
+
+                            val shareFolderPicker = rememberLauncherForActivityResult(
+                                contract = ActivityResultContracts.OpenDocumentTree()
+                            ) { uri ->
+                                if (uri != null) {
+                                    runCatching {
+                                        context.contentResolver.takePersistableUriPermission(
+                                            uri,
+                                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                                        )
+                                    }
+                                    shareVm.setSharedFolder(uri)
+                                }
+                            }
+
+                            LaunchedEffect(shareState.message) {
+                                shareState.message?.let { key ->
+                                    val text = when (key) {
+                                        "account_required" -> context.getString(R.string.soulseek_share_error_account)
+                                        "consent_required" -> context.getString(R.string.soulseek_share_error_consent)
+                                        "folder_required" -> context.getString(R.string.soulseek_share_error_folder)
+                                        "account_invalid" -> context.getString(R.string.soulseek_share_error_account_invalid)
+                                        "account_saved" -> context.getString(R.string.soulseek_share_account_saved)
+                                        else -> key
+                                    }
+                                    playerViewModel.sendToast(text)
+                                    shareVm.clearMessage()
+                                }
+                            }
+
+                            if (showShareConsent) {
+                                AlertDialog(
+                                    onDismissRequest = { showShareConsent = false },
+                                    title = { Text(stringResource(R.string.soulseek_share_consent_title)) },
+                                    text = { Text(stringResource(R.string.soulseek_share_consent_body)) },
+                                    confirmButton = {
+                                        TextButton(
+                                            onClick = {
+                                                shareVm.acceptConsent()
+                                                showShareConsent = false
+                                            }
+                                        ) { Text(stringResource(R.string.soulseek_consent_accept)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showShareConsent = false }) {
+                                            Text(stringResource(R.string.cancel))
+                                        }
+                                    }
+                                )
+                            }
+
+                            if (showAccountDialog) {
+                                AlertDialog(
+                                    onDismissRequest = { showAccountDialog = false },
+                                    title = { Text(stringResource(R.string.soulseek_share_account_dialog_title)) },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(
+                                                text = stringResource(R.string.soulseek_share_account_dialog_hint),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            OutlinedTextField(
+                                                value = soulseekUser,
+                                                onValueChange = { soulseekUser = it },
+                                                label = { Text(stringResource(R.string.soulseek_share_username)) },
+                                                singleLine = true
+                                            )
+                                            OutlinedTextField(
+                                                value = soulseekSecret,
+                                                onValueChange = { soulseekSecret = it },
+                                                label = { Text(stringResource(R.string.soulseek_share_password)) },
+                                                singleLine = true,
+                                                visualTransformation = PasswordVisualTransformation()
+                                            )
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(
+                                            onClick = {
+                                                shareVm.saveAccount(soulseekUser, soulseekSecret)
+                                                showAccountDialog = false
+                                            }
+                                        ) { Text(stringResource(R.string.soulseek_share_account_save)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showAccountDialog = false }) {
+                                            Text(stringResource(R.string.cancel))
+                                        }
+                                    }
+                                )
+                            }
+
+                            SettingsSubsection(title = stringResource(R.string.soulseek_share_section)) {
+                                SettingsItem(
+                                    title = stringResource(R.string.soulseek_share_intro_title),
+                                    subtitle = stringResource(R.string.soulseek_share_intro_subtitle),
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Public,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    onClick = { showShareConsent = true }
+                                )
+                                SettingsItem(
+                                    title = stringResource(R.string.soulseek_share_guest_title),
+                                    subtitle = shareState.guestUsername,
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Person,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    onClick = {}
+                                )
+                                SettingsItem(
+                                    title = stringResource(R.string.soulseek_share_account_title),
+                                    subtitle = if (shareState.hasAccount) {
+                                        stringResource(R.string.soulseek_share_account_signed_in)
+                                    } else {
+                                        stringResource(R.string.soulseek_share_account_signed_out)
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Lock,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    onClick = { showAccountDialog = true }
+                                )
+                            }
+
+                            SettingsSubsection(title = stringResource(R.string.soulseek_share_settings_section)) {
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.soulseek_share_enable_title),
+                                    subtitle = stringResource(R.string.soulseek_share_enable_subtitle),
+                                    checked = shareState.enabled,
+                                    enabled = shareState.canEnable,
+                                    onCheckedChange = { enabled ->
+                                        if (enabled && !shareState.consentAccepted) {
+                                            showShareConsent = true
+                                        } else {
+                                            shareVm.setEnabled(enabled)
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Upload,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                )
+                                SettingsItem(
+                                    title = stringResource(R.string.soulseek_share_folder_title),
+                                    subtitle = shareState.folderName
+                                        ?: shareState.folderUri
+                                        ?: stringResource(R.string.soulseek_share_folder_none),
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Folder,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    onClick = { shareFolderPicker.launch(null) }
+                                )
+                                SettingsItem(
+                                    title = stringResource(R.string.soulseek_share_wifi_title),
+                                    subtitle = stringResource(R.string.soulseek_share_wifi_subtitle),
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Wifi,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    onClick = {}
+                                )
+                                if (shareState.metered && shareState.enabled) {
+                                    Text(
+                                        text = stringResource(R.string.soulseek_share_metered_warning),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                    )
+                                }
+                                SettingsItem(
+                                    title = stringResource(R.string.soulseek_share_index_title),
+                                    subtitle = if (shareState.indexing) {
+                                        stringResource(R.string.soulseek_share_indexing)
+                                    } else {
+                                        stringResource(
+                                            R.string.soulseek_share_index_value,
+                                            shareState.fileCount,
+                                            shareState.folderCount,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Storage,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    onClick = {}
+                                )
+                                if (shareState.activeUploads > 0) {
+                                    SettingsItem(
+                                        title = stringResource(R.string.soulseek_share_active_title),
+                                        subtitle = stringResource(
+                                            R.string.soulseek_share_active_value,
+                                            shareState.activeUploads,
+                                        ),
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.SwapVert,
+                                                null,
+                                                tint = MaterialTheme.colorScheme.secondary
+                                            )
+                                        },
+                                        onClick = {}
+                                    )
+                                }
                             }
                         }
 
@@ -1121,6 +1563,29 @@ fun SettingsCategoryScreen(
                                     }
                                 }
                                 SwitchSettingItem(
+                                    title = stringResource(R.string.lyrics_search_strategy_title),
+                                    subtitle = if (apiState.searchStrategy == LyricsSearchStrategy.AUTO_FASTEST) {
+                                        stringResource(R.string.lyrics_search_strategy_auto)
+                                    } else {
+                                        stringResource(R.string.lyrics_search_strategy_priority)
+                                    },
+                                    checked = apiState.searchStrategy == LyricsSearchStrategy.AUTO_FASTEST,
+                                    onCheckedChange = { autoFastest ->
+                                        apiSettingsViewModel.setLyricsSearchStrategy(
+                                            if (autoFastest) LyricsSearchStrategy.AUTO_FASTEST
+                                            else LyricsSearchStrategy.PRIORITY_ORDER
+                                        )
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.Bolt, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.lyrics_prefer_synced_title),
+                                    subtitle = stringResource(R.string.lyrics_prefer_synced_subtitle),
+                                    checked = apiState.preferSyncedLyrics,
+                                    onCheckedChange = { apiSettingsViewModel.setLyricsPreferSynced(it) },
+                                    leadingIcon = { Icon(Icons.Rounded.Cloud, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
                                     title = stringResource(R.string.setcat_api_lyrics_netease_title),
                                     subtitle = stringResource(R.string.setcat_api_lyrics_netease_subtitle),
                                     checked = apiState.neteaseLyricsEnabled,
@@ -1146,6 +1611,41 @@ fun SettingsCategoryScreen(
                                     subtitle = stringResource(R.string.setcat_api_lyrics_bilibili_subtitle),
                                     checked = apiState.bilibiliLyricsEnabled,
                                     onCheckedChange = { apiSettingsViewModel.setBilibiliLyricsEnabled(it) },
+                                    leadingIcon = { Icon(Icons.Rounded.Cloud, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_api_lyrics_kugou_title),
+                                    subtitle = stringResource(R.string.setcat_api_lyrics_kugou_subtitle),
+                                    checked = apiState.kugouLyricsEnabled,
+                                    onCheckedChange = { apiSettingsViewModel.setKugouLyricsEnabled(it) },
+                                    leadingIcon = { Icon(Icons.Rounded.Cloud, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_api_lyrics_lrc_red_title),
+                                    subtitle = stringResource(R.string.setcat_api_lyrics_lrc_red_subtitle),
+                                    checked = apiState.lrcRedLyricsEnabled,
+                                    onCheckedChange = { apiSettingsViewModel.setLrcRedLyricsEnabled(it) },
+                                    leadingIcon = { Icon(Icons.Rounded.Cloud, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_api_lyrics_better_lyrics_title),
+                                    subtitle = stringResource(R.string.setcat_api_lyrics_better_lyrics_subtitle),
+                                    checked = apiState.betterLyricsEnabled,
+                                    onCheckedChange = { apiSettingsViewModel.setBetterLyricsEnabled(it) },
+                                    leadingIcon = { Icon(Icons.Rounded.Cloud, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_api_lyrics_paxsenix_title),
+                                    subtitle = stringResource(R.string.setcat_api_lyrics_paxsenix_subtitle),
+                                    checked = apiState.paxsenixLyricsEnabled,
+                                    onCheckedChange = { apiSettingsViewModel.setPaxsenixLyricsEnabled(it) },
+                                    leadingIcon = { Icon(Icons.Rounded.Cloud, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_api_lyrics_ovh_title),
+                                    subtitle = stringResource(R.string.setcat_api_lyrics_ovh_subtitle),
+                                    checked = apiState.lyricsOvhEnabled,
+                                    onCheckedChange = { apiSettingsViewModel.setLyricsOvhEnabled(it) },
                                     leadingIcon = { Icon(Icons.Rounded.Cloud, null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
                                 SwitchSettingItem(

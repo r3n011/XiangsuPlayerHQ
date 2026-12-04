@@ -17,8 +17,15 @@ interface SearchHistoryDao {
     @Query("SELECT * FROM search_history ORDER BY timestamp DESC LIMIT :limit")
     suspend fun getRecentSearches(limit: Int): List<SearchHistoryEntity>
 
-    @Query("DELETE FROM search_history WHERE query = :query")
+    @Query("DELETE FROM search_history WHERE query = :query COLLATE NOCASE")
     suspend fun deleteByQuery(query: String)
+
+    /** 只保留最近 [limit] 条，避免历史表无限增长。 */
+    @Query(
+        "DELETE FROM search_history WHERE id NOT IN " +
+            "(SELECT id FROM search_history ORDER BY timestamp DESC LIMIT :limit)"
+    )
+    suspend fun pruneTo(limit: Int)
 
     @Query("DELETE FROM search_history")
     suspend fun clearAll()

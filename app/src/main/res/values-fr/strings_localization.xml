@@ -974,4 +974,17 @@
     <string name="ui_residue_telegram_sync_now">"Synchroniser maintenant"</string>
     <string name="ui_residue_time_ago_just_now">"À l'instant"</string>
     <string name="ui_residue_toplist_loading_failed">"Impossible de charger. Touchez pour réessayer"</string>
+    <string name="ui_kugou">KuGou</string>
+    <string name="ui_lrc_red">lrc.red</string>
+    <string name="ui_better_lyrics">Better Lyrics</string>
+    <string name="ui_paxsenix">Apple Music</string>
+    <string name="ui_lyrics_ovh">Lyrics.ovh</string>
+    <string name="lyrics_search_strategy_title">Mode de recherche des paroles</string>
+    <string name="lyrics_search_strategy_auto">Automatique (toutes les sources en parallèle, la plus rapide gagne)</string>
+    <string name="lyrics_search_strategy_priority">Ordre de priorité (essayer les sources une par une)</string>
+    <string name="lyrics_prefer_synced_title">Préférer les paroles synchronisées</string>
+    <string name="lyrics_prefer_synced_subtitle">Lors de la recherche automatique, attendre jusqu\'à 1,2 s une version avec horodatage</string>
+    <string name="lyrics_word_sync_badge">Mot à mot</string>
+    <string name="lyrics_plain_badge">Texte brut</string>
+    <string name="ui_not_supported_yet">"Pas encore pris en charge"</string>
 </resources>

@@ -57,8 +57,25 @@
     <string name="usb_status_rescan">Rescan</string>
     <string name="usb_status_switch_device">Change device</string>
     <string name="usb_status_none_found">No USB audio device found</string>
+    <string name="usb_direct_unsupported_title">USB direct output is unavailable on this Android version</string>
+    <string name="usb_direct_unsupported_body">Direct USB DAC output (bypassing the system mixer) requires Android 14 or newer. On older versions the app keeps using the system output, so this switch is disabled.</string>
+    <string name="usb_direct_stats">Underruns %1$d · overruns %2$d · errors %3$d</string>
+    <string name="usb_direct_capabilities">%1$s · %2$d-bit · %3$d Hz</string>
+    <string name="usb_state_exclusive">Exclusive output active</string>
+    <string name="usb_state_connected">Connected (system output)</string>
+    <string name="usb_state_inactive">No device</string>
+    <string name="usb_spec_format">%1$s · %2$d Hz · %3$d-bit · %4$d ch</string>
+    <string name="usb_spec_unknown">Output format appears once playback starts</string>
+    <string name="usb_section_output">Output</string>
+    <string name="usb_follow_source_title">Sample rate follows the track</string>
+    <string name="usb_follow_source_subtitle">The DAC clock is relocked to each track\'s source rate instead of a fixed rate.</string>
+    <string name="usb_dop_title">DSD over PCM (DoP)</string>
+    <string name="usb_dop_supported">This DAC supports DoP; DSF/DFF play as native DSD.</string>
+    <string name="usb_dop_unsupported">Max rate is below 176.4 kHz, so DSD is decoded to PCM.</string>
     <string name="usb_status_found">Found %1$d USB audio device(s)</string>
     <string name="settings_category_usb_exclusive_subtitle">Bit-perfect output to an external USB DAC: bit depth, device and status</string>
+    <string name="settings_category_soulseek_title">Soulseek sharing</string>
+    <string name="settings_category_soulseek_subtitle">Optional P2P uploads: account, shared folder, Wi-Fi only and disclosure</string>
     <string
         name="settings_category_equalizer_subtitle"
     >Adjust audio frequencies and presets</string>
@@ -1082,6 +1099,15 @@
     <string name="setcat_api_lyrics_bilibili_subtitle">Use the video subtitles of Bilibili tracks as lyrics.</string>
     <string name="setcat_api_lyrics_lrclib_title">LRCLIB lyrics</string>
     <string name="setcat_api_lyrics_lrclib_subtitle">Overseas service, often unreachable on restricted networks.</string>
+    <string name="setcat_api_lyrics_kugou_title">KuGou lyrics search</string>    <string name="setcat_api_lyrics_kugou_subtitle">Searches by title / artist / duration; works for local and third-party songs.</string>
+    <string name="setcat_api_lyrics_lrc_red_title">lrc.red lyrics</string>
+    <string name="setcat_api_lyrics_lrc_red_subtitle">Community lyrics with TTML word-by-word timing.</string>
+    <string name="setcat_api_lyrics_better_lyrics_title">Better Lyrics</string>
+    <string name="setcat_api_lyrics_better_lyrics_subtitle">TTML word-by-word lyrics; needs both title and artist.</string>
+    <string name="setcat_api_lyrics_paxsenix_title">Apple Music lyrics</string>
+    <string name="setcat_api_lyrics_paxsenix_subtitle">Apple Music catalog via Paxsenix, word-by-word TTML.</string>
+    <string name="setcat_api_lyrics_ovh_title">Lyrics.ovh</string>
+    <string name="setcat_api_lyrics_ovh_subtitle">Plain-text fallback when no timed lyrics are found.</string>
     <string name="setcat_api_metadata_title">Song info completion</string>
     <string name="setcat_api_metadata_musicbrainz_title">MusicBrainz metadata</string>
     <string name="setcat_api_metadata_musicbrainz_subtitle">Completes title / artist / album / genre and cover art; overseas service.</string>
@@ -1145,4 +1171,5 @@
     <string name="setcat_apple_canvas_subtitle">Fetch an animated cover for the current song online and crossfade to it when found. Local artwork stays the fallback; adds some network traffic.</string>
     <string name="setcat_player_glass_controls_title">Frosted-glass control buttons</string>
     <string name="setcat_player_glass_controls_subtitle">Make neutral control buttons (skip / favorite / bottom pill / control cards) translucent with a real background blur. The play/pause button keeps its accent color and layout is unchanged; combines with any theme and background.</string>
+    <string name="usb_bit_perfect_badge">BIT-PERFECT</string>
 </resources>

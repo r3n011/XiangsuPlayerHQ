@@ -83,10 +83,13 @@ class ResearchViewModel @Inject constructor(
             val failed = _legalAgreement.value == null || _legalPrivacy.value == null
             _legalLoadFailed.value = failed
             val sources = repository.lastLegalSource.value
+            val preciseError = repository.lastLegalError.value
             _legalDiag.value = if (failed) {
-                "加载失败（网络异常且无本地缓存）"
+                "加载失败：" + (preciseError ?: "网络异常且无本地缓存")
             } else {
-                "已加载：协议 ${_legalAgreement.value?.content?.length ?: 0} 字（${sources["agreement"]}）/ " +
+                // 兜底成功也要显示服务端拉取的失败原因，便于定位 App 内网络问题
+                val errSuffix = preciseError?.let { "，服务端失败: $it" } ?: ""
+                "已加载：协议 ${_legalAgreement.value?.content?.length ?: 0} 字（${sources["agreement"]}$errSuffix）/ " +
                     "隐私 ${_legalPrivacy.value?.content?.length ?: 0} 字（${sources["privacy"]}）"
             }
             Timber.tag("ResearchVM").d("legal diag: %s", _legalDiag.value)

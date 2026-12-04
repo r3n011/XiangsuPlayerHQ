@@ -996,4 +996,16 @@
     <string name="dot_device_testing">"Testing…"</string>
     <string name="dot_device_save">"Save settings"</string>
     <string name="dot_device_clear">"Clear settings"</string>
+    <string name="ui_kugou" translatable="false">KuGou</string>
+    <string name="ui_lrc_red" translatable="false">lrc.red</string>
+    <string name="ui_better_lyrics" translatable="false">Better Lyrics</string>
+    <string name="ui_paxsenix" translatable="false">Apple Music</string>
+    <string name="ui_lyrics_ovh" translatable="false">Lyrics.ovh</string>
+    <string name="lyrics_search_strategy_title">"Lyrics search mode"</string>
+    <string name="lyrics_search_strategy_auto">"Automatic (all sources in parallel, fastest wins)"</string>
+    <string name="lyrics_search_strategy_priority">"Priority order (try sources one by one)"</string>
+    <string name="lyrics_prefer_synced_title">"Prefer synced lyrics"</string>
+    <string name="lyrics_prefer_synced_subtitle">"When auto-searching, wait up to 1.2 s for a version with timestamps"</string>
+    <string name="lyrics_word_sync_badge">"Word-by-word"</string>
+    <string name="lyrics_plain_badge">"Plain"</string>
 </resources>

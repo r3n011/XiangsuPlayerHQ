@@ -600,12 +600,6 @@ class LyricsStateHolder @Inject constructor(
      */
     fun translateLyricsViaAi(currentSong: Song, lyricsObj: Lyrics?, cb: LyricsTranslationCallbacks) {
         val songId = currentSong.id.toLongOrNull() ?: return
-        val rawLyrics = currentSong.lyrics
-
-        if (rawLyrics.isNullOrBlank()) {
-            _messageEvents.tryEmit(cb.getString(R.string.lyrics_not_found))
-            return
-        }
 
         if (lyricsObj?.synced != null) {
             val hasValidTranslation = lyricsObj.synced.any { !it.translation.isNullOrBlank() }
@@ -616,6 +610,21 @@ class LyricsStateHolder @Inject constructor(
         }
 
         scope?.launch {
+            // ⚡ 歌词正文的单一事实源：Song.lyrics 只是 DB 投影，在线歌词可能只存在于
+            //   lyrics 表 / JSON 缓存 / 内存缓存里。只读 Song.lyrics 会出现
+            //   「明明屏幕上有歌词，点 AI 翻译却提示没有歌词」。
+            val rawLyrics = sequenceOf(
+                currentSong.lyrics,
+                musicRepository.getStoredRawLyrics(currentSong),
+                lyricsObj?.let { LyricsUtils.toLrcString(it, preferSynced = true) },
+            ).mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }
+                .firstOrNull()
+
+            if (rawLyrics.isNullOrBlank()) {
+                _messageEvents.tryEmit(cb.getString(R.string.lyrics_not_found))
+                return@launch
+            }
+
             _messageEvents.emit(cb.getString(R.string.ai_lyrics_translating))
             val result = cb.translate(rawLyrics)
             result.onSuccess { translatedText ->

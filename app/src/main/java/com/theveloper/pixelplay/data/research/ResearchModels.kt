@@ -295,3 +295,19 @@ class ResearchApiException(
 
 /** 网络层异常（超时 / 断网 / 解析失败），区别于服务端业务错误。 */
 class ResearchNetworkException(override val cause: Throwable? = null) : Exception(cause)
+
+/**
+ * 活动接口错误 → 用户可读提示（AI 等场景直接展示）。
+ * 规范 05 §8 错误码与界面映射的客户端侧口径。
+ */
+fun ResearchApiException.toUserMessage(): String = when (code) {
+    "KEY_PENDING" -> "活动额度待激活：上传一次听歌记录即可获得 30 万 Tokens"
+    "QUOTA_EXCEEDED" -> "本周期额度已用完：上传一次可重置 30 万 Tokens"
+    "KEY_EXPIRED" -> "活动资格已过期：上传一次即可恢复 5 天"
+    "KEY_DISABLED" -> "活动资格已被吊销"
+    "INVALID_KEY" -> "活动密钥无效，请重新参与活动"
+    "UPSTREAM_ERROR" -> "模型服务暂时不可用，请稍后再试"
+    "RATE_LIMITED" -> "请求太频繁，请稍后再试"
+    "COOLDOWN" -> "已退出活动，冷却期内无法使用活动额度"
+    else -> message.ifBlank { "活动额度不可用（$code）" }
+}

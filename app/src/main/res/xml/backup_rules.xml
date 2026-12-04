@@ -19,6 +19,10 @@
     <exclude domain="sharedpref" path="research_prefs.xml"/>
     <exclude domain="sharedpref" path="research_prefs_plain.xml"/>
 
+    <!-- Soulseek P2P 凭据（游客账号/共享账号），不随备份漫游 -->
+    <exclude domain="sharedpref" path="soulseek_prefs.xml"/>
+    <exclude domain="sharedpref" path="soulseek_prefs_fallback.xml"/>
+
     <!-- Exclude DataStore preferences that may contain API keys/sensitive settings -->
     <exclude domain="file" path="datastore/settings.preferences_pb"/>
 </full-backup-content>

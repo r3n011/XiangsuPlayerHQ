@@ -345,7 +345,13 @@ object AppModule {
         builtInSourceSearchApi: com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi,
         bilibiliSearchApi: com.theveloper.pixelplay.data.bilibili.BilibiliSearchApi,
         kugouAudiobookApi: com.theveloper.pixelplay.data.kugou.KugouAudiobookApi,
-        apiProviderPreferences: com.theveloper.pixelplay.data.preferences.ApiProviderPreferences
+        apiProviderPreferences: com.theveloper.pixelplay.data.preferences.ApiProviderPreferences,
+        lyricsOrchestrator: com.theveloper.pixelplay.data.network.lyrics.providers.MultiProviderLyricsOrchestrator,
+        lrcRedLyricsProvider: com.theveloper.pixelplay.data.network.lyrics.providers.LrcRedLyricsProvider,
+        betterLyricsProvider: com.theveloper.pixelplay.data.network.lyrics.providers.BetterLyricsProvider,
+        paxsenixLyricsProvider: com.theveloper.pixelplay.data.network.lyrics.providers.PaxsenixLyricsProvider,
+        lyricsOvhProvider: com.theveloper.pixelplay.data.network.lyrics.providers.LyricsOvhProvider,
+        kugouLyricsProvider: com.theveloper.pixelplay.data.network.lyrics.providers.KugouLyricsProvider
     ): LyricsRepository {
         return LyricsRepositoryImpl(
             context = context,
@@ -357,7 +363,13 @@ object AppModule {
             builtInSourceSearchApi = builtInSourceSearchApi,
             bilibiliSearchApi = bilibiliSearchApi,
             kugouAudiobookApi = kugouAudiobookApi,
-            apiProviderPreferences = apiProviderPreferences
+            apiProviderPreferences = apiProviderPreferences,
+            lyricsOrchestrator = lyricsOrchestrator,
+            lrcRedLyricsProvider = lrcRedLyricsProvider,
+            betterLyricsProvider = betterLyricsProvider,
+            paxsenixLyricsProvider = paxsenixLyricsProvider,
+            lyricsOvhProvider = lyricsOvhProvider,
+            kugouLyricsProvider = kugouLyricsProvider
         )
     }
 

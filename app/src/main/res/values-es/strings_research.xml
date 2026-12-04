@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Programa de estudio de datos de escucha -->
+
+    <!-- Tarjetas de estado -->
+    <string name="research_state_not_participating_title">Comparte tu historial de escucha por cuota de IA gratis en la app</string>
+    <string name="research_join">Unirse</string>
+    <string name="research_not_participating_note">Todo funciona sin unirte.</string>
+    <string name="research_collecting_title">Preparando tu historial de escucha</string>
+    <string name="research_collecting_progress_fmt">%1$d / %2$d reproducciones recopiladas</string>
+    <string name="research_ready_title">Listo: sube para obtener 300K Tokens</string>
+    <string name="research_active_quota_fmt">Este periodo %1$s / %2$s Tokens</string>
+    <string name="research_active_quota_left_fmt">Quedan %1$s</string>
+    <string name="research_expires_fmt">La cuota termina en %1$s</string>
+    <string name="research_expiring_title">La cuota termina en %1$s: sube una vez para ampliar 5 días</string>
+    <string name="research_expired_title">Cuota caducada: sube una vez para restaurarla</string>
+    <string name="research_quota_exhausted_title">Cuota del periodo agotada: sube una vez para restablecer 300K</string>
+    <string name="research_upload_now">Subir ahora</string>
+    <string name="research_uploading">Subiendo…</string>
+    <string name="research_upload_failed_title">Error al subir: tus datos siguen siendo locales</string>
+    <string name="research_retry">Reintentar</string>
+    <string name="research_cooldown_title">Salida realizada, periodo de espera en curso</string>
+    <string name="research_cooldown_left_fmt">%1$d días hasta que puedas unirte de nuevo</string>
+    <string name="research_cooldown_note">El reproductor y la IA con tu propia clave no se ven afectados.</string>
+    <string name="research_ended_title">El programa ha finalizado</string>
+    <string name="research_ended_note">La cuota emitida sigue disponible hasta que caduque.</string>
+
+    <!-- Tarjeta de progreso -->
+    <string name="research_progress_title">Progreso de participación</string>
+    <string name="research_progress_badge_done">Listo</string>
+    <string name="research_progress_badge_left_fmt">Faltan %1$d</string>
+    <string name="research_progress_badge_invalid">No válido</string>
+    <string name="research_row_history">Registros de escucha</string>
+    <string name="research_row_history_value_fmt">%1$d / %2$d reproducciones</string>
+    <string name="research_row_first_upload">Primera subida</string>
+    <string name="research_row_first_pending">Pendiente</string>
+    <string name="research_row_first_done">Hecho</string>
+    <string name="research_row_period_upload">Subida del periodo</string>
+    <string name="research_row_period_left_fmt">Quedan %1$d días</string>
+    <string name="research_row_period_uploaded">Subido</string>
+    <string name="research_row_tokens">Tokens del periodo</string>
+    <string name="research_row_tokens_invalid_note">Caducado: los tokens sin usar se pierden</string>
+    <string name="research_row_tokens_soon">Por agotarse</string>
+    <string name="research_tokens_valid_until_fmt">Válido hasta %1$s</string>
+    <string name="research_progress_autodaily_hint">Activa la subida automática diaria para mantener tu cuota durante el programa.</string>
+
+    <!-- Ajustes de subida -->
+    <string name="research_section_upload">Ajustes de subida</string>
+    <string name="research_switch_auto_daily">Subida automática diaria</string>
+    <string name="research_switch_auto_daily_note">Sube los incrementos cada día; la cuota sigue válida durante el programa</string>
+    <string name="research_switch_wifi">Subir solo por Wi-Fi</string>
+    <string name="research_switch_wifi_note">Se ignora automáticamente si la cuota termina en menos de 24 horas</string>
+    <string name="research_last_upload">Última subida</string>
+    <string name="research_last_upload_never">Nunca</string>
+    <string name="research_plaintext_switch">Subir nombres de canciones en texto plano</string>
+    <string name="research_plaintext_note">Desactivado por defecto. Solo se suben los hashes de las canciones a menos que actives esta opción.</string>
+
+    <!-- Avisos -->
+    <string name="research_section_notices">Avisos del programa</string>
+    <string name="research_notices_entry_subtitle">Cambios de normas y recordatorios de plazos, historial completo conservado</string>
+    <string name="research_notices_entry_fmt">Avisos del programa · %1$d publicaciones</string>
+    <string name="research_legal_entry_title">Acuerdo y privacidad</string>
+    <string name="research_legal_entry_subtitle">Acuerdo del programa y suplemento de privacidad</string>
+    <string name="research_section_data">Datos y salida</string>
+    <string name="research_export_subtitle">Exporta los registros de escucha subidos desde este dispositivo</string>
+    <string name="research_exit_subtitle">Revoca la clave y elimina los registros subidos</string>
+    <string name="research_notice_pinned">Fijado</string>
+    <string name="research_notice_withdrawn">Retirado</string>
+    <string name="research_notice_type_rule">Norma</string>
+    <string name="research_notice_type_deadline">Plazo</string>
+    <string name="research_notice_type_system">Aviso</string>
+    <string name="research_notice_effective_note">Vigente desde su publicación</string>
+    <string name="research_notice_withdrawn_note_fmt">Retirado el %1$s: %2$s</string>
+    <string name="research_notices_empty">Aún no hay avisos</string>
+    <string name="research_notices_offline">Sin conexión: mostrando datos en caché</string>
+    <string name="research_notices_load_more">Cargar más</string>
+
+    <!-- Legal -->
+    <string name="research_legal_agreement_title">Acuerdo del programa</string>
+    <string name="research_legal_privacy_title">Suplemento de privacidad</string>
+    <string name="research_legal_agree">Aceptar y continuar</string>
+    <string name="research_legal_required_note">Lee ambos documentos antes de unirte.</string>
+    <string name="research_legal_offline_cached">Sin conexión: mostrando copia en caché</string>
+    <string name="research_legal_load_failed">No se pudo cargar el documento</string>
+    <string name="research_legal_retry">Reintentar</string>
+
+    <!-- Salida -->
+    <string name="research_exit">Salir y eliminar datos</string>
+    <string name="research_exit_confirm_title">¿Salir del programa?</string>
+    <string name="research_exit_confirm_body_fmt">Tu clave se revoca de inmediato y los Tokens sin usar se borran. Los registros de escucha subidos se eliminan en un plazo de 7 días hábiles. El mismo dispositivo no puede volver a unirse durante %1$d días.</string>
+    <string name="research_exit_confirm">Confirmar salida</string>
+    <string name="research_cancel">Cancelar</string>
+
+    <!-- Exportación -->
+    <string name="research_export">Exportar mis registros de subida</string>
+    <string name="research_export_success">Registros exportados</string>
+    <string name="research_export_failed">Error al exportar</string>
+
+    <!-- Tarjeta de clave -->
+    <string name="research_key_label">Clave de licencia</string>
+    <string name="research_state_label">Estado</string>
+    <string name="research_state_active">Activo</string>
+    <string name="research_state_pending">Pendiente de la primera subida</string>
+    <string name="research_state_expired">Caducado</string>
+    <string name="research_state_disabled">Revocado</string>
+
+    <!-- Barra de cuota de IA -->
+    <string name="research_quota_bar_label">Cuota de IA del periodo</string>
+    <string name="research_quota_bar_remaining_fmt">Quedan %1$s Tokens</string>
+    <string name="research_quota_exhausted_hint">Cuota del periodo agotada. Sube una vez para restablecer 300K o usa tu propia clave.</string>
+
+    <!-- Errores / varios -->
+    <string name="research_error_network">Red no disponible: los datos se quedan en local, inténtalo más tarde</string>
+    <string name="research_error_withdraw_network">La solicitud de salida no se envió: inténtalo más tarde</string>
+    <string name="research_upload_success_toast">Cuota renovada 5 días, tokens restablecidos</string>
+    <string name="research_days_hours_fmt">%1$dd %2$dh</string>
+    <string name="research_days_fmt">%1$d días</string>
+    <string name="research_hours_fmt">%1$d horas</string>
+</resources>

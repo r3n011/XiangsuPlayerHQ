@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Programme d'étude des données d'écoute -->
+
+    <!-- Cartes d'état -->
+    <string name="research_state_not_participating_title">Partagez votre historique d\'écoute pour un quota IA gratuit dans l\'app</string>
+    <string name="research_join">Participer</string>
+    <string name="research_not_participating_note">Tout fonctionne sans participer.</string>
+    <string name="research_collecting_title">Préparation de votre historique d\'écoute</string>
+    <string name="research_collecting_progress_fmt">%1$d / %2$d écoutes collectées</string>
+    <string name="research_ready_title">Prêt — envoyez pour obtenir 300K Tokens</string>
+    <string name="research_active_quota_fmt">Cette période %1$s / %2$s Tokens</string>
+    <string name="research_active_quota_left_fmt">%1$s restants</string>
+    <string name="research_expires_fmt">Le quota se termine dans %1$s</string>
+    <string name="research_expiring_title">Le quota se termine dans %1$s — envoyez une fois pour prolonger de 5 jours</string>
+    <string name="research_expired_title">Quota expiré — envoyez une fois pour le rétablir</string>
+    <string name="research_quota_exhausted_title">Quota de la période épuisé — envoyez une fois pour réinitialiser à 300K</string>
+    <string name="research_upload_now">Envoyer maintenant</string>
+    <string name="research_uploading">Envoi…</string>
+    <string name="research_upload_failed_title">Échec de l\'envoi — vos données restent locales</string>
+    <string name="research_retry">Réessayer</string>
+    <string name="research_cooldown_title">Participation terminée, période d\'attente en cours</string>
+    <string name="research_cooldown_left_fmt">%1$d jours avant de pouvoir participer à nouveau</string>
+    <string name="research_cooldown_note">Le lecteur et l\'IA avec votre propre clé ne sont pas affectés.</string>
+    <string name="research_ended_title">Le programme est terminé</string>
+    <string name="research_ended_note">Le quota émis reste utilisable jusqu\'à son expiration.</string>
+
+    <!-- Carte de progression -->
+    <string name="research_progress_title">Progression de la participation</string>
+    <string name="research_progress_badge_done">Prêt</string>
+    <string name="research_progress_badge_left_fmt">Encore %1$d</string>
+    <string name="research_progress_badge_invalid">Non valide</string>
+    <string name="research_row_history">Historique d\'écoute</string>
+    <string name="research_row_history_value_fmt">%1$d / %2$d écoutes</string>
+    <string name="research_row_first_upload">Premier envoi</string>
+    <string name="research_row_first_pending">En attente</string>
+    <string name="research_row_first_done">Terminé</string>
+    <string name="research_row_period_upload">Envoi de la période</string>
+    <string name="research_row_period_left_fmt">%1$d jours restants</string>
+    <string name="research_row_period_uploaded">Envoyé</string>
+    <string name="research_row_tokens">Tokens de la période</string>
+    <string name="research_row_tokens_invalid_note">Expiré — les tokens inutilisés sont perdus</string>
+    <string name="research_row_tokens_soon">Bientôt épuisé</string>
+    <string name="research_tokens_valid_until_fmt">Valide jusqu\'au %1$s</string>
+    <string name="research_progress_autodaily_hint">Activez l\'envoi automatique quotidien pour maintenir votre quota pendant le programme.</string>
+
+    <!-- Paramètres d'envoi -->
+    <string name="research_section_upload">Paramètres d\'envoi</string>
+    <string name="research_switch_auto_daily">Envoi automatique quotidien</string>
+    <string name="research_switch_auto_daily_note">Envoie les ajouts chaque jour ; le quota reste valide pendant le programme</string>
+    <string name="research_switch_wifi">Envoyer uniquement via Wi-Fi</string>
+    <string name="research_switch_wifi_note">Ignoré automatiquement lorsque le quota se termine dans les 24 heures</string>
+    <string name="research_last_upload">Dernier envoi</string>
+    <string name="research_last_upload_never">Jamais</string>
+    <string name="research_plaintext_switch">Envoyer les titres des chansons en clair</string>
+    <string name="research_plaintext_note">Désactivé par défaut. Seuls les hachages des chansons sont envoyés, sauf si vous activez cette option.</string>
+
+    <!-- Annonces -->
+    <string name="research_section_notices">Annonces du programme</string>
+    <string name="research_notices_entry_subtitle">Changements de règles et rappels d\'échéance, historique complet conservé</string>
+    <string name="research_notices_entry_fmt">Annonces du programme · %1$d publications</string>
+    <string name="research_legal_entry_title">Accord &amp; confidentialité</string>
+    <string name="research_legal_entry_subtitle">Accord du programme et supplément de confidentialité</string>
+    <string name="research_section_data">Données &amp; sortie</string>
+    <string name="research_export_subtitle">Exporter les historiques d\'écoute envoyés depuis cet appareil</string>
+    <string name="research_exit_subtitle">Révoquer la clé et supprimer les enregistrements envoyés</string>
+    <string name="research_notice_pinned">Épinglé</string>
+    <string name="research_notice_withdrawn">Retiré</string>
+    <string name="research_notice_type_rule">Règle</string>
+    <string name="research_notice_type_deadline">Échéance</string>
+    <string name="research_notice_type_system">Annonce</string>
+    <string name="research_notice_effective_note">Effectif dès publication</string>
+    <string name="research_notice_withdrawn_note_fmt">Retiré le %1$s : %2$s</string>
+    <string name="research_notices_empty">Aucune annonce pour l\'instant</string>
+    <string name="research_notices_offline">Hors ligne — affichage des données en cache</string>
+    <string name="research_notices_load_more">Charger plus</string>
+
+    <!-- Mentions légales -->
+    <string name="research_legal_agreement_title">Accord du programme</string>
+    <string name="research_legal_privacy_title">Supplément de confidentialité</string>
+    <string name="research_legal_agree">Accepter et continuer</string>
+    <string name="research_legal_required_note">Lisez les deux documents avant de participer.</string>
+    <string name="research_legal_offline_cached">Hors ligne — affichage de la copie en cache</string>
+    <string name="research_legal_load_failed">Impossible de charger le document</string>
+    <string name="research_legal_retry">Réessayer</string>
+
+    <!-- Sortie -->
+    <string name="research_exit">Quitter et supprimer les données</string>
+    <string name="research_exit_confirm_title">Quitter le programme ?</string>
+    <string name="research_exit_confirm_body_fmt">Votre clé est révoquée immédiatement et les Tokens inutilisés sont effacés. Les historiques d\'écoute envoyés sont supprimés sous 7 jours ouvrés. Le même appareil ne peut pas participer à nouveau avant %1$d jours.</string>
+    <string name="research_exit_confirm">Confirmer la sortie</string>
+    <string name="research_cancel">Annuler</string>
+
+    <!-- Export -->
+    <string name="research_export">Exporter mes enregistrements d\'envoi</string>
+    <string name="research_export_success">Enregistrements exportés</string>
+    <string name="research_export_failed">Échec de l\'export</string>
+
+    <!-- Carte de clé -->
+    <string name="research_key_label">Clé de licence</string>
+    <string name="research_state_label">Statut</string>
+    <string name="research_state_active">Actif</string>
+    <string name="research_state_pending">En attente du premier envoi</string>
+    <string name="research_state_expired">Expiré</string>
+    <string name="research_state_disabled">Révoqué</string>
+
+    <!-- Barre de quota IA -->
+    <string name="research_quota_bar_label">Quota IA de cette période</string>
+    <string name="research_quota_bar_remaining_fmt">%1$s Tokens restants</string>
+    <string name="research_quota_exhausted_hint">Quota de la période épuisé. Envoyez une fois pour réinitialiser à 300K, ou utilisez votre propre clé.</string>
+
+    <!-- Erreurs / divers -->
+    <string name="research_error_network">Réseau indisponible — les données restent locales, réessayez plus tard</string>
+    <string name="research_error_withdraw_network">La demande de sortie n\'a pas été transmise — réessayez plus tard</string>
+    <string name="research_upload_success_toast">Quota prolongé de 5 jours, tokens réinitialisés</string>
+    <string name="research_days_hours_fmt">%1$dj %2$dh</string>
+    <string name="research_days_fmt">%1$d jours</string>
+    <string name="research_hours_fmt">%1$d heures</string>
+</resources>

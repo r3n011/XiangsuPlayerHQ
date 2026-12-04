@@ -399,6 +399,7 @@ class UserPreferencesRepository @Inject constructor(
         val RESEARCH_LAST_UPLOAD_COUNT = intPreferencesKey("research_last_upload_count")
         val RESEARCH_PENDING_WITHDRAW = booleanPreferencesKey("research_pending_withdraw")
         val RESEARCH_COOLDOWN_UNTIL = longPreferencesKey("research_cooldown_until")
+        val RESEARCH_HISTORY_IMPORTED = booleanPreferencesKey("research_history_imported")
 
         // Equalizer view
         val VIEW_MODE = stringPreferencesKey("equalizer_view_mode")
@@ -765,6 +766,14 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setResearchCooldownUntil(epochSec: Long) {
         dataStore.edit { it[PreferencesKeys.RESEARCH_COOLDOWN_UNTIL] = epochSec }
+    }
+
+    /** 参与前历史听歌记录是否已导入事件队列（只导入一次） */
+    val researchHistoryImportedFlow: Flow<Boolean> =
+        pref { it[PreferencesKeys.RESEARCH_HISTORY_IMPORTED] ?: false }
+
+    suspend fun setResearchHistoryImported(imported: Boolean) {
+        dataStore.edit { it[PreferencesKeys.RESEARCH_HISTORY_IMPORTED] = imported }
     }
 
     // ─── 首页卡片顺序（逗号分隔保序）─────────────────────────────────────────

@@ -473,31 +473,11 @@ fun HomeScreen(
         playerViewModel.refreshHomeFeed()
     }
 
-    // ⚡ 「查看全部」：某张推荐卡片的全部歌曲弹窗（每日推荐 / 为你推荐 / 云村热播 / 今日热门共用）
-    var allTracksSheet by remember { mutableStateOf<HomeSectionTracks?>(null) }
+    // ⚡ 「查看全部」：与原生卡片一致，进入完整列表页（不再弹底部 Sheet）
     val dailyRecommendCardTitle = stringResource(R.string.home_card_daily_recommend)
     val forYouCardTitle = stringResource(R.string.home_card_for_you)
     val trendingCardTitle = stringResource(R.string.home_card_today_trending)
     val hotCardTitle = stringResource(R.string.home_card_today_hot)
-    allTracksSheet?.let { sheet ->
-        HomeFeedAllTracksSheet(
-            title = sheet.title,
-            tracks = sheet.tracks,
-            onDismiss = { allTracksSheet = null },
-            onTrackClick = { index ->
-                allTracksSheet = null
-                if (sheet.isDaily) {
-                    playerViewModel.playDailyRecommend(startIndex = index)
-                } else {
-                    playerViewModel.playHomeFeedTracks(
-                        tracks = sheet.tracks,
-                        startIndex = index,
-                        queueName = sheet.queueName
-                    )
-                }
-            }
-        )
-    }
 
     // 首页内容卡片顺序（默认顺序；用户自定义顺序里缺失的卡片按默认顺序追加尾部）
     val homeCardOrder by settingsViewModel.homeCardOrder.collectAsStateWithLifecycle()
@@ -734,13 +714,10 @@ fun HomeScreen(
                     tracks = tracks,
                     onTrackClick = { index -> playerViewModel.playDailyRecommend(startIndex = index) },
                     onSeeAll = {
-                        allTracksSheet = HomeSectionTracks(
-                            title = dailyRecommendCardTitle,
-                            tracks = tracks,
-                            queueName = AppLocaleManager.getString(R.string.ui_residue_home_card_daily_recommend),
-                            isDaily = true
-                        )
-                    },
+                    navController.navigateSafely(
+                        Screen.HomeFeedTracks.createRoute(Screen.HomeFeedSection.DAILY_RECOMMEND)
+                    )
+                },
                     modifier = cardModifier.padding(horizontal = 16.dp)
                 )
             }
@@ -757,10 +734,8 @@ fun HomeScreen(
                     )
                 },
                 onSeeAll = {
-                    allTracksSheet = HomeSectionTracks(
-                        title = forYouCardTitle,
-                        tracks = homeFeedSections?.forYou.orEmpty(),
-                        queueName = AppLocaleManager.getString(R.string.ui_residue_home_card_for_you)
+                    navController.navigateSafely(
+                        Screen.HomeFeedTracks.createRoute(Screen.HomeFeedSection.FOR_YOU)
                     )
                 },
                 // 与每日推荐/今日热门等卡片统一左右 16dp 外边距，避免比同列卡片宽出一截
@@ -779,10 +754,8 @@ fun HomeScreen(
                     )
                 },
                 onSeeAll = {
-                    allTracksSheet = HomeSectionTracks(
-                        title = trendingCardTitle,
-                        tracks = homeFeedSections?.todayTrending.orEmpty(),
-                        queueName = AppLocaleManager.getString(R.string.ui_residue_home_card_today_trending)
+                    navController.navigateSafely(
+                        Screen.HomeFeedTracks.createRoute(Screen.HomeFeedSection.TODAY_TRENDING)
                     )
                 },
                 modifier = cardModifier.padding(horizontal = 16.dp)
@@ -800,10 +773,8 @@ fun HomeScreen(
                     )
                 },
                 onSeeAll = {
-                    allTracksSheet = HomeSectionTracks(
-                        title = hotCardTitle,
-                        tracks = homeFeedSections?.todayHot.orEmpty(),
-                        queueName = AppLocaleManager.getString(R.string.ui_popular_today)
+                    navController.navigateSafely(
+                        Screen.HomeFeedTracks.createRoute(Screen.HomeFeedSection.TODAY_HOT)
                     )
                 },
                 modifier = cardModifier.padding(horizontal = 16.dp)
@@ -826,10 +797,7 @@ fun HomeScreen(
                     navController.navigateSafely(Screen.DailyMixScreen.route)
                 },
                 onNavigateToAlbum = { song ->
-                    navController.navigateSafelyReplacing(
-                        route = Screen.AlbumDetail.createRoute(song.albumId),
-                        patternToPop = Screen.AlbumDetail.route
-                    )
+                    playerViewModel.triggerAlbumNavigationFromPlayer(song)
                 },
                 onNavigateToArtist = { song ->
                     navController.navigateSafelyReplacing(

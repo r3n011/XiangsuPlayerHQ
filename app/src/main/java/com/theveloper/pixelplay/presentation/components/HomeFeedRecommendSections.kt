@@ -25,8 +25,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -75,20 +77,30 @@ fun HomeSectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 4.dp)
+                .padding(start = 6.dp)
         )
         if (onSeeAll != null) {
-            IconButton(onClick = onSeeAll) {
+            // ⚡ 与「最近播放 / 收藏歌手」等原生卡片完全一致的箭头按钮（64×40 胶囊）
+            FilledIconButton(
+                modifier = Modifier
+                    .height(40.dp)
+                    .width(64.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.secondary
+                ),
+                onClick = onSeeAll
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = stringResource(R.string.home_card_see_all),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -168,7 +180,7 @@ fun ForYouCarouselSection(
 
     Column(modifier = modifier.fillMaxWidth()) {
         HomeSectionHeader(title, onSeeAll = onSeeAll)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         // ⚡ 用项目自带的 RoundedHorizontalMultiBrowseCarousel：
         //    - 标准 M3 carousel 会把两侧 peek 卡片画到列外，并被父布局裁成直角；
         //    - 这个版本按 maskRect 做真正的圆角裁剪，且 ONE_PEEK 不会向左溢出。
@@ -243,19 +255,21 @@ fun TrendingRankSection(
 
     Column(modifier = modifier.fillMaxWidth()) {
         HomeSectionHeader(title, onSeeAll = onSeeAll)
-        Spacer(Modifier.height(6.dp))
-        tracks.take(maxItems).forEachIndexed { index, track ->
-            RankRow(
-                rank = index + 1,
-                track = track,
-                onClick = { onTrackClick(index) }
-            )
+        Spacer(Modifier.height(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            tracks.take(maxItems).forEachIndexed { index, track ->
+                RankRow(
+                    rank = index + 1,
+                    track = track,
+                    onClick = { onTrackClick(index) }
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun RankRow(
+internal fun RankRow(
     rank: Int,
     track: HomeFeedTrack,
     onClick: () -> Unit,
@@ -263,9 +277,11 @@ private fun RankRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(AbsoluteSmoothCornerShape(14.dp, 60))
+            // ⚡ 与仓库原生卡片一致：surfaceContainerHigh + 大圆角实体卡，而不是透明行
+            .clip(AbsoluteSmoothCornerShape(18.dp, 60))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // ⚡ 名次徽标：圆形 `#N`（对齐仓库 MostListenedRankCard 的语言），
@@ -341,7 +357,7 @@ fun TodayHotGridSection(
     val visible = tracks.take(columns * rows)
     Column(modifier = modifier.fillMaxWidth()) {
         HomeSectionHeader(title, onSeeAll = onSeeAll)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         visible.chunked(columns).forEachIndexed { rowIndex, rowTracks ->
             if (rowIndex > 0) Spacer(Modifier.height(12.dp))
             Row(

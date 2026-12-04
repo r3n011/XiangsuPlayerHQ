@@ -55,8 +55,25 @@
     <string name="usb_status_rescan">重新扫描</string>
     <string name="usb_status_switch_device">更换设备</string>
     <string name="usb_status_none_found">没有找到 USB 音频设备</string>
+    <string name="usb_direct_unsupported_title">当前 Android 版本不支持 USB 直出</string>
+    <string name="usb_direct_unsupported_body">绕过系统混音、直写 USB DAC 需要 Android 14 及以上。低版本会继续使用系统输出，因此该开关已禁用。</string>
+    <string name="usb_direct_stats">欠载 %1$d · 溢出 %2$d · 错误 %3$d</string>
+    <string name="usb_direct_capabilities">%1$s · %2$d-bit · %3$d Hz</string>
+    <string name="usb_state_exclusive">独占输出中</string>
+    <string name="usb_state_connected">已连接（走系统输出）</string>
+    <string name="usb_state_inactive">未连接</string>
+    <string name="usb_spec_format">%1$s · %2$d Hz · %3$d-bit · %4$d 声道</string>
+    <string name="usb_spec_unknown">开始播放后显示实际输出格式</string>
+    <string name="usb_section_output">输出设置</string>
+    <string name="usb_follow_source_title">采样率跟随曲目</string>
+    <string name="usb_follow_source_subtitle">每首歌按源采样率重新锁定 DAC 时钟，不再固定为最高采样率。</string>
+    <string name="usb_dop_title">DSD over PCM（DoP）</string>
+    <string name="usb_dop_supported">此 DAC 支持 DoP，DSF/DFF 可直接以 DSD 输出。</string>
+    <string name="usb_dop_unsupported">此 DAC 最高采样率不足 176.4 kHz，DSD 将解码为 PCM。</string>
     <string name="usb_status_found">找到 %1$d 个 USB 音频设备</string>
     <string name="settings_category_usb_exclusive_subtitle">外接 DAC 直通输出：位深、设备与激活状态</string>
+    <string name="settings_category_soulseek_title">Soulseek 共享</string>
+    <string name="settings_category_soulseek_subtitle">可选的 P2P 上传：账号、共享目录、仅 Wi-Fi 与授权说明</string>
     <string
         name="settings_category_equalizer_subtitle"
     >调整音频频段和预设</string>
@@ -984,6 +1001,16 @@
     <string name="setcat_api_lyrics_bilibili_subtitle">B 站视频歌曲使用视频字幕作为歌词。</string>
     <string name="setcat_api_lyrics_lrclib_title">LRCLIB 歌词</string>
     <string name="setcat_api_lyrics_lrclib_subtitle">海外服务，国内网络常常无法访问，可按需关闭。</string>
+    <string name="setcat_api_lyrics_kugou_title">酷狗歌词搜索</string>
+    <string name="setcat_api_lyrics_kugou_subtitle">按歌名 / 歌手 / 时长搜索，本地歌曲与第三方在线歌曲都能用。</string>
+    <string name="setcat_api_lyrics_lrc_red_title">lrc.red 歌词</string>
+    <string name="setcat_api_lyrics_lrc_red_subtitle">社区歌词，支持 TTML 逐字时间轴。</string>
+    <string name="setcat_api_lyrics_better_lyrics_title">Better Lyrics</string>
+    <string name="setcat_api_lyrics_better_lyrics_subtitle">TTML 逐字歌词，需要歌名与歌手同时命中。</string>
+    <string name="setcat_api_lyrics_paxsenix_title">Apple Music 歌词</string>
+    <string name="setcat_api_lyrics_paxsenix_subtitle">经 Paxsenix 获取 Apple Music 曲库的逐字 TTML 歌词。</string>
+    <string name="setcat_api_lyrics_ovh_title">Lyrics.ovh</string>
+    <string name="setcat_api_lyrics_ovh_subtitle">找不到带时间轴的歌词时，用作纯文本兜底。</string>
     <string name="setcat_api_metadata_title">歌曲信息补全</string>
     <string name="setcat_api_metadata_musicbrainz_title">MusicBrainz 元数据补全</string>
     <string name="setcat_api_metadata_musicbrainz_subtitle">补全标题 / 艺术家 / 专辑 / 流派与封面；海外服务，国内常不可用。</string>
@@ -1060,4 +1087,5 @@
     <string name="dot_device_settings_title">Dot 墨水屏设置</string>
     <string name="dot_device_test_connection">测试连接</string>
     <string name="dot_device_testing">正在测试……</string>
+    <string name="usb_bit_perfect_badge">位精确</string>
 </resources>

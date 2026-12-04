@@ -9,6 +9,8 @@ import com.theveloper.pixelplay.data.database.AiCacheEntity
 import com.theveloper.pixelplay.data.preferences.AiPreferencesRepository
 import com.theveloper.pixelplay.data.database.AiUsageDao
 import com.theveloper.pixelplay.data.database.AiUsageEntity
+import com.theveloper.pixelplay.data.research.ResearchApiException
+import com.theveloper.pixelplay.data.research.toUserMessage
 import com.theveloper.pixelplay.di.AppScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -187,7 +189,9 @@ class AiOrchestrator @Inject constructor(
         }
 
         // ── 听歌数据研究计划：活动额度代理优先（参与且额度充足时） ──
-        // 失败（含上游不可用/额度外错误）静默回落用户自填 Key 链，不打断生成。
+        // 失败（含上游不可用/额度外错误）静默回落用户自填 Key 链，不打断生成；
+        // 但若用户没配自填 Key，则把代理失败的真实原因抛出（不再是误导性的 no api key）。
+        var proxyFailure: ResearchApiException? = null
         if (researchAiClient.isProxyAvailable()) {
             try {
                 val proxyPersona = getBasePersona(userProvider)
@@ -198,8 +202,6 @@ class AiOrchestrator @Inject constructor(
                     temperature = resolvedTemperature
                 )
                 if (proxyResponse.isNotBlank()) {
-                    val estimatedPromptTokens = (proxySystemPrompt.length + prompt.length) / 4
-                    val estimatedOutputTokens = proxyResponse.length / 4
                     cacheDao.insert(
                         AiCacheEntity(
                             promptHash = hash,
@@ -209,6 +211,9 @@ class AiOrchestrator @Inject constructor(
                     )
                     return proxyResponse
                 }
+            } catch (e: ResearchApiException) {
+                proxyFailure = e
+                Timber.tag("AiOrchestrator").w(e, "Research proxy rejected (code=%s), falling back", e.code)
             } catch (e: Exception) {
                 Timber.tag("AiOrchestrator").w(e, "Research proxy failed, falling back to user providers")
             }
@@ -292,19 +297,23 @@ class AiOrchestrator @Inject constructor(
         
         // AI Integration: Bubble up a detailed, user-friendly error if all providers fail
         val errorMessage = when {
+            failedProviders.all { it.contains("no API key") } && proxyFailure != null ->
+                // 参与活动但没配自填 Key：展示代理的真实失败原因（待激活/额度用完/上游不可用）
+                proxyFailure.toUserMessage()
+
             failedProviders.all { it.contains("no API key") } ->
                 "No API key configured. Go to Settings → AI Integration to set up your API key."
-            
+
             failedProviders.all { it.contains("cooldown") } ->
                 "All AI providers are on cooldown after recent errors. Wait a few minutes and try again."
-            
+
             failedProviders.size == 1 ->
                 "AI generation failed: ${failedProviders.first()}"
-            
+
             else ->
                 "AI generation failed after trying ${failedProviders.size} providers:\n${failedProviders.joinToString("\n• ", prefix = "• ")}"
         }
-        
+
         Timber.tag("AiOrchestrator").e("All providers failed. Details: %s", failedProviders.joinToString(" | "))
         throw Exception(errorMessage)
     }
@@ -338,6 +347,7 @@ class AiOrchestrator @Inject constructor(
         val userProvider = AiProvider.fromString(userProviderStr)
 
         // ── 活动额度代理优先（失败回落用户 Key 链） ──
+        var proxyFailure: ResearchApiException? = null
         if (researchAiClient.isProxyAvailable()) {
             try {
                 val proxyPersona = getBasePersona(userProvider)
@@ -347,6 +357,9 @@ class AiOrchestrator @Inject constructor(
                     prompt = prompt,
                     temperature = resolvedTemperature
                 ).map { it.text }
+            } catch (e: ResearchApiException) {
+                proxyFailure = e
+                Timber.tag("AiOrchestrator").w(e, "Research proxy stream rejected (code=%s)", e.code)
             } catch (e: Exception) {
                 Timber.tag("AiOrchestrator").w(e, "Research proxy stream failed, falling back")
             }
@@ -374,7 +387,9 @@ class AiOrchestrator @Inject constructor(
         }
 
         throw Exception(
-            if (failedProviders.all { it.contains("no API key") })
+            if (failedProviders.all { it.contains("no API key") } && proxyFailure != null)
+                proxyFailure.toUserMessage()
+            else if (failedProviders.all { it.contains("no API key") })
                 "No API key configured. Go to Settings → AI Integration to set up your API key."
             else
                 "AI generation failed after trying ${failedProviders.size} providers:\n${failedProviders.joinToString("\n• ", prefix = "• ")}"
@@ -397,6 +412,7 @@ class AiOrchestrator @Inject constructor(
         val userProvider = AiProvider.fromString(userProviderStr)
 
         // ── 活动额度代理优先（失败回落用户 Key 链） ──
+        var proxyFailure: ResearchApiException? = null
         if (researchAiClient.isProxyAvailable()) {
             try {
                 val proxyPersona = getBasePersona(userProvider)
@@ -406,6 +422,9 @@ class AiOrchestrator @Inject constructor(
                     prompt = prompt,
                     temperature = resolvedTemperature
                 )
+            } catch (e: ResearchApiException) {
+                proxyFailure = e
+                Timber.tag("AiOrchestrator").w(e, "Research proxy reasoning stream rejected (code=%s)", e.code)
             } catch (e: Exception) {
                 Timber.tag("AiOrchestrator").w(e, "Research proxy reasoning stream failed, falling back")
             }
@@ -433,7 +452,9 @@ class AiOrchestrator @Inject constructor(
         }
 
         throw Exception(
-            if (failedProviders.all { it.contains("no API key") })
+            if (failedProviders.all { it.contains("no API key") } && proxyFailure != null)
+                proxyFailure.toUserMessage()
+            else if (failedProviders.all { it.contains("no API key") })
                 "No API key configured. Go to Settings → AI Integration to set up your API key."
             else
                 "AI generation failed after trying ${failedProviders.size} providers:\n${failedProviders.joinToString("\n• ", prefix = "• ")}"

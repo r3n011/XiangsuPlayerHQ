@@ -13,5 +13,6 @@ enum class SearchFilterType {
     KUWO_MUSIC,
     BILIBILI_MUSIC,
     LX_MUSIC,
+    SOULSEEK,
     AI_SEARCH
 }

@@ -305,7 +305,7 @@ fun RecentlyPlayedScreen(
                 },
                 onDeleteFromDevice = playerViewModel::deleteFromDevice,
                 onNavigateToAlbum = {
-                    navController.navigateSafely(Screen.AlbumDetail.createRoute(song.albumId))
+                    playerViewModel.triggerAlbumNavigationFromPlayer(song)
                     showSongInfoBottomSheet = false
                 },
                 onNavigateToArtist = {

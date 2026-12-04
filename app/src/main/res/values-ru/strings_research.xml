@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Listening Data Research Program (听歌数据研究计划) -->
+
+    <!-- State cards -->
+    <string name="research_state_not_participating_title">Делитесь историей прослушивания и получайте бесплатную квоту ИИ в приложении</string>
+    <string name="research_join">Присоединиться</string>
+    <string name="research_not_participating_note">Всё работает и без участия.</string>
+    <string name="research_collecting_title">Подготовка истории прослушивания</string>
+    <string name="research_collecting_progress_fmt">Собрано %1$d / %2$d прослушиваний</string>
+    <string name="research_ready_title">Готово — загрузите, чтобы получить 300K Token</string>
+    <string name="research_active_quota_fmt">В этом периоде %1$s / %2$s Token</string>
+    <string name="research_active_quota_left_fmt">Осталось %1$s</string>
+    <string name="research_expires_fmt">Квота истекает через %1$s</string>
+    <string name="research_expiring_title">Квота истекает через %1$s — загрузите один раз, чтобы продлить на 5 дней</string>
+    <string name="research_expired_title">Квота истекла — загрузите один раз для восстановления</string>
+    <string name="research_quota_exhausted_title">Квота периода исчерпана — загрузите один раз, чтобы сбросить до 300K</string>
+    <string name="research_upload_now">Загрузить сейчас</string>
+    <string name="research_uploading">Загрузка…</string>
+    <string name="research_upload_failed_title">Не удалось загрузить — ваши данные остаются локально</string>
+    <string name="research_retry">Повторить</string>
+    <string name="research_cooldown_title">Вы вышли, идёт ожидание</string>
+    <string name="research_cooldown_left_fmt">%1$d дней до возможности присоединиться снова</string>
+    <string name="research_cooldown_note">Плеер и ИИ с вашим ключом не затрагиваются.</string>
+    <string name="research_ended_title">Программа завершена</string>
+    <string name="research_ended_note">Выданная квота остаётся доступной до истечения срока.</string>
+
+    <!-- Progress card -->
+    <string name="research_progress_title">Прогресс участия</string>
+    <string name="research_progress_badge_done">Готово</string>
+    <string name="research_progress_badge_left_fmt">Осталось %1$d</string>
+    <string name="research_progress_badge_invalid">Недействительно</string>
+    <string name="research_row_history">Записи прослушивания</string>
+    <string name="research_row_history_value_fmt">%1$d / %2$d прослушиваний</string>
+    <string name="research_row_first_upload">Первая загрузка</string>
+    <string name="research_row_first_pending">Ожидает</string>
+    <string name="research_row_first_done">Готово</string>
+    <string name="research_row_period_upload">Загрузка за период</string>
+    <string name="research_row_period_left_fmt">Осталось %1$d дн.</string>
+    <string name="research_row_period_uploaded">Загружено</string>
+    <string name="research_row_tokens">Token периода</string>
+    <string name="research_row_tokens_invalid_note">Истекли — неиспользованные Token аннулируются</string>
+    <string name="research_row_tokens_soon">Заканчиваются</string>
+    <string name="research_tokens_valid_until_fmt">Действительны до %1$s</string>
+    <string name="research_progress_autodaily_hint">Включите ежедневную автозагрузку, чтобы сохранять квоту во время программы.</string>
+
+    <!-- Upload settings -->
+    <string name="research_section_upload">Настройки загрузки</string>
+    <string name="research_switch_auto_daily">Ежедневная автозагрузка</string>
+    <string name="research_switch_auto_daily_note">Ежедневно загружаются приросты; квота остаётся действительной во время программы</string>
+    <string name="research_switch_wifi">Загружать только по Wi-Fi</string>
+    <string name="research_switch_wifi_note">Автоматически игнорируется, если квота истекает в течение 24 часов</string>
+    <string name="research_last_upload">Последняя загрузка</string>
+    <string name="research_last_upload_never">Никогда</string>
+    <string name="research_plaintext_switch">Загружать названия песен открытым текстом</string>
+    <string name="research_plaintext_note">По умолчанию выключено. Загружаются только хеши песен, если это не включить.</string>
+
+    <!-- Notices -->
+    <string name="research_section_notices">Уведомления программы</string>
+    <string name="research_notices_entry_subtitle">Изменения правил и напоминания о сроках, полная история сохраняется</string>
+    <string name="research_notices_entry_fmt">Уведомления программы · %1$d публикаций</string>
+    <string name="research_legal_entry_title">Соглашение и конфиденциальность</string>
+    <string name="research_legal_entry_subtitle">Соглашение программы и дополнение о конфиденциальности</string>
+    <string name="research_section_data">Данные и выход</string>
+    <string name="research_export_subtitle">Экспортировать записи прослушивания, загруженные с этого устройства</string>
+    <string name="research_exit_subtitle">Отозвать ключ и удалить загруженные записи</string>
+    <string name="research_notice_pinned">Закреплено</string>
+    <string name="research_notice_withdrawn">Отозвано</string>
+    <string name="research_notice_type_rule">Правило</string>
+    <string name="research_notice_type_deadline">Срок</string>
+    <string name="research_notice_type_system">Уведомление</string>
+    <string name="research_notice_effective_note">Действует с момента публикации</string>
+    <string name="research_notice_withdrawn_note_fmt">Отозвано %1$s: %2$s</string>
+    <string name="research_notices_empty">Уведомлений пока нет</string>
+    <string name="research_notices_offline">Офлайн — показаны кэшированные данные</string>
+    <string name="research_notices_load_more">Загрузить ещё</string>
+
+    <!-- Legal -->
+    <string name="research_legal_agreement_title">Соглашение программы</string>
+    <string name="research_legal_privacy_title">Дополнение о конфиденциальности</string>
+    <string name="research_legal_agree">Принять и продолжить</string>
+    <string name="research_legal_required_note">Прочитайте оба документа перед присоединением.</string>
+    <string name="research_legal_offline_cached">Офлайн — показана кэшированная копия</string>
+    <string name="research_legal_load_failed">Не удалось загрузить документ</string>
+    <string name="research_legal_retry">Повторить</string>
+
+    <!-- Exit -->
+    <string name="research_exit">Выйти и удалить данные</string>
+    <string name="research_exit_confirm_title">Выйти из программы?</string>
+    <string name="research_exit_confirm_body_fmt">Ваш ключ будет отозван сразу, а неиспользованные Token — очищены. Загруженные записи прослушивания удаляются в течение 7 рабочих дней. Это же устройство не сможет присоединиться снова %1$d дней.</string>
+    <string name="research_exit_confirm">Подтвердить выход</string>
+    <string name="research_cancel">Отмена</string>
+
+    <!-- Export -->
+    <string name="research_export">Экспортировать мои записи загрузок</string>
+    <string name="research_export_success">Записи экспортированы</string>
+    <string name="research_export_failed">Не удалось экспортировать</string>
+
+    <!-- Key card -->
+    <string name="research_key_label">Лицензионный ключ</string>
+    <string name="research_state_label">Статус</string>
+    <string name="research_state_active">Активно</string>
+    <string name="research_state_pending">Ожидает первой загрузки</string>
+    <string name="research_state_expired">Истекло</string>
+    <string name="research_state_disabled">Отозвано</string>
+
+    <!-- AI quota bar -->
+    <string name="research_quota_bar_label">Квота ИИ этого периода</string>
+    <string name="research_quota_bar_remaining_fmt">Осталось %1$s Token</string>
+    <string name="research_quota_exhausted_hint">Квота периода исчерпана. Загрузите один раз для сброса до 300K или используйте свой ключ.</string>
+
+    <!-- Errors / misc -->
+    <string name="research_error_network">Сеть недоступна — данные остаются локально, повторите позже</string>
+    <string name="research_error_withdraw_network">Запрос на выход не отправлен — повторите позже</string>
+    <string name="research_upload_success_toast">Квота продлена на 5 дней, Token сброшены</string>
+    <string name="research_days_hours_fmt">%1$dд %2$dч</string>
+    <string name="research_days_fmt">%1$d дней</string>
+    <string name="research_hours_fmt">%1$d часов</string>
+</resources>

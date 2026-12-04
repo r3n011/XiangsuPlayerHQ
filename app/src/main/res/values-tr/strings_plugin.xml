@@ -1,0 +1,63 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="settings_category_plugins_title">Eklentiler</string>
+    <string name="settings_category_plugins_subtitle">Eklenti mağazası ve yetenek uzantıları</string>
+
+    <string name="plugin_refresh">Yenile</string>
+    <string name="plugin_tab_installed">Yüklü</string>
+    <string name="plugin_tab_store">Mağaza</string>
+    <string name="plugin_empty_installed">Henüz eklenti yüklenmedi. Göz atmak için Mağaza sekmesini açın.</string>
+    <string name="plugin_store_hint">Eklentiler yalıtılmış bir QuickJS korumalı alanında çalışır. Yalnızca manifestte bildirilen izinler verilir.</string>
+    <string name="plugin_install">Yükle</string>
+    <string name="plugin_installing">Yükleniyor…</string>
+    <string name="plugin_installed">Yüklendi</string>
+    <string name="plugin_update">Güncelle</string>
+    <string name="plugin_retry">Yeniden dene</string>
+    <string name="plugin_import_local">Yerel eklenti içe aktar (.zip)</string>
+    <string name="plugin_permissions">İzinler</string>
+    <string name="plugin_high_risk_hint">Yüksek riskli izinler içeriyor. Etkinleştirmeden önce eklenti sözleşmesini okuyun.</string>
+    <string name="plugin_actions">Oynatıcı eylemleri</string>
+    <string name="plugin_open_panel">Eklenti panelini aç</string>
+    <string name="plugin_receipts">Son makbuzlar</string>
+    <string name="plugin_no_receipts">Henüz makbuz yok</string>
+    <string name="plugin_clear_data">Verileri temizle</string>
+    <string name="plugin_uninstall">Kaldır</string>
+    <string name="plugin_agree">Kabul et ve devam et</string>
+    <string name="plugin_decline">Reddet</string>
+    <string name="plugin_agreement_title">Eklenti sözleşmesi</string>
+    <string name="plugin_store_agreement_title">Eklenti Mağazası koşulları</string>
+    <string name="plugin_terms">Kullanıcı sözleşmesi</string>
+    <string name="plugin_privacy">Gizlilik politikası</string>
+    <string name="plugin_open_center">Eklenti merkezini aç</string>
+    <string name="plugin_state_running">Çalışıyor</string>
+    <string name="plugin_state_disabled">Devre dışı</string>
+    <string name="plugin_status_online">Çevrimiçi</string>
+    <string name="plugin_status_offline">Devre dışı</string>
+
+    <string name="plugin_cap_media">Medya denetimi</string>
+    <string name="plugin_cap_library">Kitaplık erişimi</string>
+    <string name="plugin_cap_notification">Bildirimler</string>
+    <string name="plugin_cap_storage">Yerel depolama</string>
+    <string name="plugin_cap_share">Sistem paylaşımı</string>
+    <string name="plugin_cap_ai">AI asistanı</string>
+    <string name="plugin_cap_theme">Tema</string>
+    <string name="plugin_cap_network">Ağ</string>
+    <string name="plugin_cap_lyrics">Şarkı sözleri</string>
+    <string name="plugin_cap_cast">Yayınla</string>
+    <string name="plugin_cap_device">Cihaz köprüsü</string>
+    <string name="plugin_cap_source">Müzik kaynağı</string>
+    <string name="plugin_cap_clipboard">Pano</string>
+    <string name="plugin_cap_navigation">Bağlantı açma</string>
+    <string name="plugin_cap_other">Uzantı</string>
+
+    <string name="plugin_stat_agreement">Sözleşme</string>
+    <string name="plugin_stat_agreed">Kabul edildi</string>
+    <string name="plugin_stat_not_agreed">Beklemede</string>
+    <string name="plugin_stat_actions">Eylemler</string>
+    <string name="plugin_stat_receipts">Makbuzlar</string>
+
+    <string name="plugin_toggle_hint">Eklentiyi çalıştırmak ve eylemleri almak için etkinleştirin</string>
+    <string name="plugin_dock_title">Oynatıcı eylemleri</string>
+    <string name="plugin_dock_hint">Bir kez çalıştırmak için dokunun</string>
+    <string name="plugin_action_once">Bir kez çalıştır</string>
+</resources>

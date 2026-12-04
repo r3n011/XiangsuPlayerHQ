@@ -338,6 +338,9 @@ interface MusicRepository {
 
     suspend fun getStoredLyrics(song: Song): Pair<Lyrics, String>?
 
+    /** 已存的原始歌词文本（DB / JSON / 内存 / Song 内联），不发网络请求。 */
+    suspend fun getStoredRawLyrics(song: Song): String?
+
     suspend fun getLyricsFromRemote(song: Song): Result<Pair<Lyrics, String>>
 
     /**

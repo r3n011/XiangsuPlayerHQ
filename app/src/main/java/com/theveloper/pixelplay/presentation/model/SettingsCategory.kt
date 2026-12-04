@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.presentation.model
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.Download
@@ -68,6 +69,12 @@ enum class SettingsCategory(
         titleRes = R.string.settings_category_usb_exclusive_title,
         subtitleRes = R.string.settings_category_usb_exclusive_subtitle,
         iconRes = R.drawable.rounded_usb_24
+    ),
+    SOULSEEK_SHARING(
+        id = "soulseek_sharing",
+        titleRes = R.string.settings_category_soulseek_title,
+        subtitleRes = R.string.settings_category_soulseek_subtitle,
+        icon = Icons.Rounded.Public
     ),
     EQUALIZER(
         id = "equalizer",

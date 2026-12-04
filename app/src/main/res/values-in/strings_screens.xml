@@ -595,4 +595,14 @@
     <string name="source_badge_kugou">Kugou</string>
     <string name="source_badge_netease">NetEase</string>
     <string name="startup_preparing">Menyiapkan…</string>
+    <string name="search_history_clear_title">Hapus riwayat pencarian</string>
+    <string name="search_history_clear_message">Semua pencarian tersimpan akan dihapus. Tidak dapat dibatalkan.</string>
+    <string name="chat_tab_contacts">Kontak</string>
+    <string name="chat_contacts_search">Cari kontak</string>
+    <string name="chat_contacts_empty">Belum ada kontak</string>
+    <string name="chat_retry">Coba lagi</string>
+    <string name="chat_copy_message">Salin pesan</string>
+    <string name="chat_contacts_start_hint">Ketuk untuk memulai obrolan</string>
+    <string name="about_acknowledgements_yoplayer_desc">YoPlayer — referensi output langsung USB DAC dan P2P Soulseek</string>
+    <string name="about_acknowledgements_musicli_desc">MusicLi — referensi arsitektur lirik multi-sumber</string>
 </resources>

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Listening Data Research Program -->
+
+    <!-- State cards -->
+    <string name="research_state_not_participating_title">Bagikan riwayat mendengarkan untuk kuota AI gratis di aplikasi</string>
+    <string name="research_join">Ikut</string>
+    <string name="research_not_participating_note">Semua fitur tetap berjalan normal tanpa ikut.</string>
+    <string name="research_collecting_title">Menyiapkan riwayat mendengarkan Anda</string>
+    <string name="research_collecting_progress_fmt">Terkumpul %1$d / %2$d pemutaran</string>
+    <string name="research_ready_title">Siap — unggah untuk mendapatkan 300K Token</string>
+    <string name="research_active_quota_fmt">Periode ini %1$s / %2$s Token</string>
+    <string name="research_active_quota_left_fmt">%1$s tersisa</string>
+    <string name="research_expires_fmt">Kuota berakhir dalam %1$s</string>
+    <string name="research_expiring_title">Kuota berakhir dalam %1$s — unggah sekali untuk memperpanjang 5 hari</string>
+    <string name="research_expired_title">Kuota kedaluwarsa — unggah sekali untuk memulihkan</string>
+    <string name="research_quota_exhausted_title">Kuota periode habis — unggah sekali untuk mengatur ulang ke 300K</string>
+    <string name="research_upload_now">Unggah sekarang</string>
+    <string name="research_uploading">Mengunggah…</string>
+    <string name="research_upload_failed_title">Unggahan gagal — data Anda masih tersimpan lokal</string>
+    <string name="research_retry">Coba lagi</string>
+    <string name="research_cooldown_title">Keluar, dalam masa jeda</string>
+    <string name="research_cooldown_left_fmt">%1$d hari lagi untuk bisa ikut kembali</string>
+    <string name="research_cooldown_note">Pemutar dan AI dengan kunci Anda sendiri tidak terdampak.</string>
+    <string name="research_ended_title">Program telah berakhir</string>
+    <string name="research_ended_note">Kuota yang sudah diterbitkan tetap dapat digunakan hingga kedaluwarsa.</string>
+
+    <!-- Progress card -->
+    <string name="research_progress_title">Progres partisipasi</string>
+    <string name="research_progress_badge_done">Siap</string>
+    <string name="research_progress_badge_left_fmt">%1$d lagi</string>
+    <string name="research_progress_badge_invalid">Tidak valid</string>
+    <string name="research_row_history">Riwayat mendengarkan</string>
+    <string name="research_row_history_value_fmt">%1$d / %2$d pemutaran</string>
+    <string name="research_row_first_upload">Unggahan pertama</string>
+    <string name="research_row_first_pending">Tertunda</string>
+    <string name="research_row_first_done">Selesai</string>
+    <string name="research_row_period_upload">Unggahan periode</string>
+    <string name="research_row_period_left_fmt">%1$d hari tersisa</string>
+    <string name="research_row_period_uploaded">Terunggah</string>
+    <string name="research_row_tokens">Token periode</string>
+    <string name="research_row_tokens_invalid_note">Kedaluwarsa — token yang tidak terpakai hangus</string>
+    <string name="research_row_tokens_soon">Hampir habis</string>
+    <string name="research_tokens_valid_until_fmt">Berlaku hingga %1$s</string>
+    <string name="research_progress_autodaily_hint">Aktifkan unggahan otomatis harian agar kuota Anda tetap aktif selama program.</string>
+
+    <!-- Upload settings -->
+    <string name="research_section_upload">Pengaturan unggahan</string>
+    <string name="research_switch_auto_daily">Unggahan otomatis harian</string>
+    <string name="research_switch_auto_daily_note">Mengunggah pembaruan setiap hari; kuota tetap berlaku selama program</string>
+    <string name="research_switch_wifi">Unggah hanya lewat Wi-Fi</string>
+    <string name="research_switch_wifi_note">Diabaikan otomatis saat kuota berakhir dalam 24 jam</string>
+    <string name="research_last_upload">Unggahan terakhir</string>
+    <string name="research_last_upload_never">Belum pernah</string>
+    <string name="research_plaintext_switch">Unggah judul lagu dalam teks biasa</string>
+    <string name="research_plaintext_note">Nonaktif secara default. Hanya hash lagu yang diunggah kecuali Anda mengaktifkan ini.</string>
+
+    <!-- Notices -->
+    <string name="research_section_notices">Pemberitahuan program</string>
+    <string name="research_notices_entry_subtitle">Perubahan aturan dan pengingat tenggat; seluruh riwayat disimpan</string>
+    <string name="research_notices_entry_fmt">Pemberitahuan program · %1$d pos</string>
+    <string name="research_legal_entry_title">Perjanjian &amp; privasi</string>
+    <string name="research_legal_entry_subtitle">Perjanjian program dan suplemen privasi</string>
+    <string name="research_section_data">Data &amp; keluar</string>
+    <string name="research_export_subtitle">Ekspor riwayat mendengarkan yang diunggah dari perangkat ini</string>
+    <string name="research_exit_subtitle">Cabut kunci dan hapus catatan yang diunggah</string>
+    <string name="research_notice_pinned">Disematkan</string>
+    <string name="research_notice_withdrawn">Ditarik</string>
+    <string name="research_notice_type_rule">Aturan</string>
+    <string name="research_notice_type_deadline">Tenggat</string>
+    <string name="research_notice_type_system">Pemberitahuan</string>
+    <string name="research_notice_effective_note">Berlaku sejak diterbitkan</string>
+    <string name="research_notice_withdrawn_note_fmt">Ditarik pada %1$s: %2$s</string>
+    <string name="research_notices_empty">Belum ada pemberitahuan</string>
+    <string name="research_notices_offline">Offline — menampilkan data tersimpan</string>
+    <string name="research_notices_load_more">Muat lebih banyak</string>
+
+    <!-- Legal -->
+    <string name="research_legal_agreement_title">Perjanjian program</string>
+    <string name="research_legal_privacy_title">Suplemen privasi</string>
+    <string name="research_legal_agree">Setuju dan lanjutkan</string>
+    <string name="research_legal_required_note">Baca kedua dokumen sebelum ikut.</string>
+    <string name="research_legal_offline_cached">Offline — menampilkan salinan tersimpan</string>
+    <string name="research_legal_load_failed">Gagal memuat dokumen</string>
+    <string name="research_legal_retry">Coba lagi</string>
+
+    <!-- Exit -->
+    <string name="research_exit">Keluar dan hapus data</string>
+    <string name="research_exit_confirm_title">Keluar dari program?</string>
+    <string name="research_exit_confirm_body_fmt">Kunci Anda langsung dicabut dan Token yang tidak terpakai dihapus. Catatan mendengarkan yang diunggah dihapus dalam 7 hari kerja. Perangkat yang sama tidak dapat ikut kembali selama %1$d hari.</string>
+    <string name="research_exit_confirm">Konfirmasi keluar</string>
+    <string name="research_cancel">Batal</string>
+
+    <!-- Export -->
+    <string name="research_export">Ekspor catatan unggahan saya</string>
+    <string name="research_export_success">Catatan diekspor</string>
+    <string name="research_export_failed">Ekspor gagal</string>
+
+    <!-- Key card -->
+    <string name="research_key_label">Kunci lisensi</string>
+    <string name="research_state_label">Status</string>
+    <string name="research_state_active">Aktif</string>
+    <string name="research_state_pending">Menunggu unggahan pertama</string>
+    <string name="research_state_expired">Kedaluwarsa</string>
+    <string name="research_state_disabled">Dicabut</string>
+
+    <!-- AI quota bar -->
+    <string name="research_quota_bar_label">Kuota AI periode ini</string>
+    <string name="research_quota_bar_remaining_fmt">%1$s Token tersisa</string>
+    <string name="research_quota_exhausted_hint">Kuota periode habis. Unggah sekali untuk mengatur ulang ke 300K, atau gunakan kunci Anda sendiri.</string>
+
+    <!-- Errors / misc -->
+    <string name="research_error_network">Jaringan tidak tersedia — data tetap lokal, coba lagi nanti</string>
+    <string name="research_error_withdraw_network">Permintaan keluar tidak terkirim — coba lagi nanti</string>
+    <string name="research_upload_success_toast">Kuota diperpanjang 5 hari, token diatur ulang</string>
+    <string name="research_days_hours_fmt">%1$d hari %2$d jam</string>
+    <string name="research_days_fmt">%1$d hari</string>
+    <string name="research_hours_fmt">%1$d jam</string>
+</resources>

@@ -57,7 +57,13 @@
 
     <!-- Notices -->
     <string name="research_section_notices">Program notices</string>
+    <string name="research_notices_entry_subtitle">Rule changes and deadline reminders, full history kept</string>
     <string name="research_notices_entry_fmt">Program notices · %1$d posts</string>
+    <string name="research_legal_entry_title">Agreement &amp; privacy</string>
+    <string name="research_legal_entry_subtitle">Program agreement and privacy supplement</string>
+    <string name="research_section_data">Data &amp; exit</string>
+    <string name="research_export_subtitle">Export the listening records uploaded from this device</string>
+    <string name="research_exit_subtitle">Revoke the key and delete uploaded records</string>
     <string name="research_notice_pinned">Pinned</string>
     <string name="research_notice_withdrawn">Withdrawn</string>
     <string name="research_notice_type_rule">Rule</string>

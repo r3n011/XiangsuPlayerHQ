@@ -15,6 +15,9 @@ enum class AiProvider(val displayName: String, val requiresApiKey: Boolean, val 
     OPENROUTER("OpenRouter", requiresApiKey = true),
     OLLAMA("Ollama", requiresApiKey = true),
     MIMO("MiMo (Xiaomi)", requiresApiKey = true),
+    // OpenCode Console / Go：OpenAI 兼容网关（https://opencode.ai/inference/openai/v1）。
+    // 免费档模型仅限 OpenCode 客户端调用，App 内需使用付费或 Go 计划的 API Key。
+    OPENCODE("OpenCode", requiresApiKey = true),
     CUSTOM("Custom Provider", requiresApiKey = true, hasConfigurableUrl = true);
     
     companion object {

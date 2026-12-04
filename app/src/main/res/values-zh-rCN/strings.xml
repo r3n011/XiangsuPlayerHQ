@@ -385,6 +385,15 @@
     <string name="onboarding_theme_dark">深色</string>
     <string name="onboarding_step_finished_title">XiangsuPlayer</string>
     <string name="onboarding_step_finished_desc">都设置好了，接下来交给音乐。</string>
+    <string name="onboarding_features">亮点</string>
+    <string name="onboarding_step_stats_title">听歌统计</string>
+    <string name="onboarding_step_stats_desc">用漂亮的个人统计看看你听了多少。</string>
+    <string name="onboarding_tip_stats_1">最常听的歌手与专辑统计</string>
+    <string name="onboarding_tip_stats_2">播放时长记录</string>
+    <string name="onboarding_tip_stats_3">个人收听洞察</string>
+    <string name="onboarding_tip_finished_1">一切就绪</string>
+    <string name="onboarding_tip_finished_2">探索你的音乐库</string>
+    <string name="onboarding_tip_finished_3">随时在设置里继续调整</string>
     <string name="onboarding_step_media_title">媒体库</string>
     <string name="onboarding_step_media_desc">扫描自动进行，想只收某几个文件夹的歌，也可以自己指定。</string>
     <string name="onboarding_tip_media_1">把手机里的歌一次扫齐</string>

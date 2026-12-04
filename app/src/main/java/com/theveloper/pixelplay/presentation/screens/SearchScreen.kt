@@ -27,6 +27,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,7 +39,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -128,6 +132,9 @@ import com.theveloper.pixelplay.data.model.Artist
 import com.theveloper.pixelplay.data.model.Playlist
 import com.theveloper.pixelplay.data.model.SearchFilterType
 import com.theveloper.pixelplay.data.model.SearchHistoryItem
+import com.theveloper.pixelplay.data.soulseek.SoulseekConnectionState
+import com.theveloper.pixelplay.data.soulseek.SoulseekFormatFilter
+import com.theveloper.pixelplay.data.soulseek.SoulseekSearchResult
 import com.theveloper.pixelplay.data.model.SearchResultItem
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.presentation.components.AutoScrollingText
@@ -144,6 +151,8 @@ import com.theveloper.pixelplay.presentation.viewmodel.LxUiState
 import com.theveloper.pixelplay.presentation.viewmodel.QQMusicViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.QQSearchUiState
 import com.theveloper.pixelplay.presentation.viewmodel.BilibiliMusicViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.SoulseekViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.SoulseekUiState
 import com.theveloper.pixelplay.presentation.viewmodel.BilibiliUiState
 import com.theveloper.pixelplay.data.lx.LxSongInfo
 import com.theveloper.pixelplay.data.lx.LxArtistInfo
@@ -152,8 +161,11 @@ import android.util.Log
 import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
 import com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -215,6 +227,7 @@ fun SearchScreen(
     lxViewModel: LxMusicViewModel = hiltViewModel(),
     qqViewModel: QQMusicViewModel = hiltViewModel(),
     bilibiliViewModel: BilibiliMusicViewModel = hiltViewModel(),
+    soulseekViewModel: SoulseekViewModel = hiltViewModel(),
     toplistViewModel: ToplistViewModel = hiltViewModel(),
     navController: NavHostController,
     onSearchBarActiveChange: (Boolean) -> Unit = {}
@@ -225,6 +238,8 @@ fun SearchScreen(
     var submittedQuery by rememberSaveable { mutableStateOf(playerViewModel.searchQuery) }
     // ⚡ 提交计数：即使关键词与上次相同（如失败后重试），点击搜索/回车也能再次触发在线搜索
     var submitTick by rememberSaveable { mutableStateOf(0) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var showSoulseekConsentDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -337,6 +352,59 @@ fun SearchScreen(
             }
         }
     }
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text(stringResource(R.string.search_history_clear_title)) },
+            text = { Text(stringResource(R.string.search_history_clear_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        playerViewModel.clearSearchHistory()
+                        showClearHistoryDialog = false
+                    }
+                ) {
+                    Text(stringResource(R.string.clear_all))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+    if (showSoulseekConsentDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showSoulseekConsentDialog = false
+                playerViewModel.updateSearchFilter(SearchFilterType.ONLINE)
+            },
+            title = { Text(stringResource(R.string.soulseek_consent_title)) },
+            text = { Text(stringResource(R.string.soulseek_consent_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSoulseekConsentDialog = false
+                        soulseekViewModel.acceptConsent()
+                        if (submittedQuery.isNotBlank()) soulseekViewModel.search(submittedQuery)
+                    }
+                ) {
+                    Text(stringResource(R.string.soulseek_consent_accept))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showSoulseekConsentDialog = false
+                        playerViewModel.updateSearchFilter(SearchFilterType.ONLINE)
+                    }
+                ) {
+                    Text(stringResource(R.string.soulseek_consent_decline))
+                }
+            }
+        )
+    }
     val statusBarTopInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
     val systemNavBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val navBarCompactMode by playerViewModel.navBarCompactMode.collectAsStateWithLifecycle()
@@ -360,6 +428,13 @@ fun SearchScreen(
             .distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = SearchUiSlice())
     val currentFilter = searchUiState.selectedSearchFilter
+    // ⚡ 搜索历史：仅在空白搜索页展示（最近 12 条），点击即重搜、可单条删除/一键清空
+    val searchHistory by remember(playerViewModel) {
+        playerViewModel.playerUiState
+            .map { it.searchHistory }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = persistentListOf<SearchHistoryItem>())
+    LaunchedEffect(playerViewModel) { playerViewModel.loadSearchHistory(limit = 20) }
     // ⚡ 在线子分类归一化：网易云（ONLINE）含「歌曲/歌手/歌单」，其余在线源仅「歌曲/歌单」，
     //    当用户从网易云切到其他在线源时把残留的「歌手」（1）归一为「歌曲」（0）。
     val onlineSubTab = when {
@@ -373,6 +448,7 @@ fun SearchScreen(
         SearchFilterType.ONLINE,
         SearchFilterType.KUWO_MUSIC,
         SearchFilterType.BILIBILI_MUSIC,
+        SearchFilterType.SOULSEEK,
         SearchFilterType.LX_MUSIC -> true
         else -> false
     }
@@ -382,6 +458,17 @@ fun SearchScreen(
         if (isOnlineScope) lastOnlineFilter = currentFilter else lastLocalFilter = currentFilter
     }
     val onlineSearchState by lxViewModel.uiState.collectAsStateWithLifecycle()
+    val soulseekState by soulseekViewModel.uiState.collectAsStateWithLifecycle()
+    // ⚡ 首次进入 Soulseek 来源时先解释 P2P，再建立连接
+    LaunchedEffect(currentFilter, soulseekState.consentAccepted) {
+        if (currentFilter == SearchFilterType.SOULSEEK) {
+            if (!soulseekState.consentAccepted) {
+                showSoulseekConsentDialog = true
+            } else {
+                soulseekViewModel.ensureConnected()
+            }
+        }
+    }
     val toplistUiState by toplistViewModel.uiState.collectAsStateWithLifecycle()
     val genres by playerViewModel.genres.collectAsStateWithLifecycle()
     val stablePlayerState by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
@@ -498,6 +585,9 @@ fun SearchScreen(
             SearchFilterType.BILIBILI_MUSIC -> {
                 bilibiliViewModel.keyword = kw
                 bilibiliViewModel.search()
+            }
+            SearchFilterType.SOULSEEK -> {
+                soulseekViewModel.search(kw)
             }
             else -> Unit
         }
@@ -636,6 +726,25 @@ fun SearchScreen(
                         playerViewModel = playerViewModel,
                         modifier = Modifier.padding(top = 12.dp),
                         header = {
+                            // ⚡ 最近搜索：空白搜索页第一屏可见，点击直接重搜
+                            if (searchHistory.isNotEmpty()) {
+                                RecentSearchesSection(
+                                    items = searchHistory.take(12),
+                                    onQueryClick = { query ->
+                                        searchQuery = query
+                                        playerViewModel.updateSearchQuery(query)
+                                        submittedQuery = query
+                                        submitTick++
+                                        // 重新提交会刷新时间戳，让该词回到列表首位
+                                        playerViewModel.onSearchQuerySubmitted(query)
+                                        keyboardController?.hide()
+                                    },
+                                    onQueryDelete = { query ->
+                                        playerViewModel.deleteSearchHistoryItem(query)
+                                    },
+                                    onClearAll = { showClearHistoryDialog = true },
+                                )
+                            }
                             // ⚡ 排行榜（从首页移动到搜索页：未搜索时展示，对齐 lx-music 发现页；
                             // 仍遵循设置「首页排行榜」开关）
                             if (toplistUiState.enabled) {
@@ -713,6 +822,8 @@ fun SearchScreen(
                                     // 在线组：网易云 / B站 + 内置音源（酷我/QQ音乐/酷狗/咪咕）+ 落雪 JS 音源
                                     SearchFilterChip(SearchFilterType.ONLINE, currentFilter, playerViewModel)
                                     SearchFilterChip(SearchFilterType.BILIBILI_MUSIC, currentFilter, playerViewModel)
+                                    // ⚡ Soulseek P2P：独立在线来源，样式与其它筛选 chip 完全一致
+                                    SearchFilterChip(SearchFilterType.SOULSEEK, currentFilter, playerViewModel)
                                     // ⚡ 内置音源（落雪同款官方搜索，不依赖 JS 导入）：酷我/QQ音乐/酷狗/咪咕
                                     LxSourceFilterChip(
                                         sourceKey = "kw",
@@ -797,6 +908,8 @@ fun SearchScreen(
                                     Triple("qq", true, qqViewModel.uiState.value.searching)
                                 currentFilter == SearchFilterType.BILIBILI_MUSIC ->
                                     Triple("bilibili", true, bilibiliViewModel.uiState.value.searching)
+                                currentFilter == SearchFilterType.SOULSEEK ->
+                                    Triple("soulseek", soulseekState.results.isEmpty(), soulseekState.searching)
                                 else ->
                                     Triple("local", searchResults.isEmpty(), false)
                             },
@@ -1055,6 +1168,24 @@ fun SearchScreen(
                                     loadingSongId = bilibiliViewModel.uiState.value.loadingSongId,
                                     loadingStep = bilibiliViewModel.uiState.value.progressLabel
                                 )
+                            } else if (mode == "soulseek") {
+                                SoulseekSearchResults(
+                                    state = soulseekState,
+                                    isSearching = isSearching as Boolean,
+                                    searchQuery = submittedQuery,
+                                    onRetryConnection = { soulseekViewModel.reconnect() },
+                                    onFilterChange = { soulseekViewModel.setFilter(it) },
+                                    onFreeSlotsChange = { soulseekViewModel.setFreeSlotsOnly(it) },
+                                    onPlayResult = { result ->
+                                        soulseekViewModel.playResult(result) { url, title, artist, cover, songId ->
+                                            playerViewModel.playUrl(url, title, artist, cover, songId)
+                                        }
+                                    },
+                                    currentPlayingSongId = stablePlayerState.currentSong?.id,
+                                    isPlaying = stablePlayerState.isPlaying,
+                                    loadingSongId = soulseekState.loadingSongId,
+                                    stableIdFn = { soulseekViewModel.getStableSongId(it) }
+                                )
                             } else if (isEmpty as Boolean) {
                                 EmptySearchResults(
                                     searchQuery = searchQuery,
@@ -1194,6 +1325,95 @@ fun SearchResultSectionHeader(title: String) {
             .fillMaxWidth()
             .padding(vertical = 8.dp, horizontal = 4.dp)
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecentSearchesSection(
+    items: List<SearchHistoryItem>,
+    onQueryClick: (String) -> Unit,
+    onQueryDelete: (String) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.recent_searches),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            TextButton(onClick = onClearAll) {
+                Text(
+                    text = stringResource(R.string.clear_all),
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2
+        ) {
+            items.forEach { item ->
+                Surface(
+                    onClick = { onQueryClick(item.query) },
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.widthIn(max = 230.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = item.query,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .clickable { onQueryDelete(item.query) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_delete_search_history_item),
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1939,6 +2159,7 @@ fun SearchFilterChip(
             SearchFilterType.KUWO_MUSIC -> stringResource(R.string.search_filter_kuwo)
             SearchFilterType.BILIBILI_MUSIC -> stringResource(R.string.search_filter_bilibili)
             SearchFilterType.LX_MUSIC -> AppLocaleManager.getString(R.string.ui_lx_music)
+            SearchFilterType.SOULSEEK -> AppLocaleManager.getString(R.string.soulseek_source_name)
             SearchFilterType.AI_SEARCH -> AppLocaleManager.getString(R.string.ui_ai_search)
         },
         selected = filterType == currentFilter,
@@ -2879,6 +3100,167 @@ private fun UnifiedOnlineSongItem(
         onFavoriteClick = onToggleFavorite ?: {},
         onClick = onClick
     )
+}
+
+@Composable
+private fun SoulseekSearchResults(
+    state: SoulseekUiState,
+    isSearching: Boolean,
+    searchQuery: String,
+    onRetryConnection: () -> Unit,
+    onFilterChange: (SoulseekFormatFilter) -> Unit,
+    onFreeSlotsChange: (Boolean) -> Unit,
+    onPlayResult: (SoulseekSearchResult) -> Unit,
+    currentPlayingSongId: String?,
+    isPlaying: Boolean,
+    loadingSongId: String?,
+    stableIdFn: (SoulseekSearchResult) -> String,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        val connection = state.connection
+        when (connection) {
+            is SoulseekConnectionState.Error -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.CloudOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.soulseek_state_error, connection.message),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    TextButton(onClick = onRetryConnection) {
+                        Text(stringResource(R.string.soulseek_retry))
+                    }
+                }
+            }
+            SoulseekConnectionState.Connecting -> {
+                if (state.results.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = stringResource(R.string.soulseek_state_connecting),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            else -> Unit
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SearchChip(
+                label = stringResource(R.string.soulseek_filter_all),
+                selected = state.filter == SoulseekFormatFilter.ALL,
+                onClick = { onFilterChange(SoulseekFormatFilter.ALL) }
+            )
+            SearchChip(
+                label = stringResource(R.string.soulseek_filter_lossless),
+                selected = state.filter == SoulseekFormatFilter.LOSSLESS,
+                onClick = { onFilterChange(SoulseekFormatFilter.LOSSLESS) }
+            )
+            SearchChip(
+                label = stringResource(R.string.soulseek_filter_high_bitrate),
+                selected = state.filter == SoulseekFormatFilter.HIGH_BITRATE,
+                onClick = { onFilterChange(SoulseekFormatFilter.HIGH_BITRATE) }
+            )
+            SearchChip(
+                label = stringResource(R.string.soulseek_filter_free_slots),
+                selected = state.freeSlotsOnly,
+                onClick = { onFreeSlotsChange(!state.freeSlotsOnly) }
+            )
+        }
+
+        when {
+            isSearching && state.results.isEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.soulseek_searching),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            state.results.isEmpty() -> EmptySearchResults(searchQuery = searchQuery, colorScheme = MaterialTheme.colorScheme)
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(1),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 4.dp,
+                        bottom = 120.dp
+                    )
+                ) {
+                    items(state.results, key = { stableIdFn(it) }) { result ->
+                        val stableId = stableIdFn(result)
+                        val artistText = result.parsedArtist()
+                        val slotText = when {
+                            result.hasFreeSlot -> stringResource(R.string.soulseek_free_slot)
+                            result.queueLength > 0 ->
+                                stringResource(R.string.soulseek_queue_position, result.queueLength)
+                            else -> ""
+                        }
+                        val subtitle = listOfNotNull(
+                            artistText.takeIf { it.isNotBlank() },
+                            result.qualityBadge,
+                            result.formattedSize,
+                            slotText.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ")
+                        UnifiedOnlineSongItem(
+                            title = result.parsedTitle(),
+                            subtitle = subtitle,
+                            coverUrl = null,
+                            isFavorite = false,
+                            onToggleFavorite = null,
+                            isPlaying = isPlaying && currentPlayingSongId == stableId,
+                            isCurrentSong = currentPlayingSongId == stableId,
+                            showLoading = loadingSongId == result.id,
+                            loadingLabel = stringResource(R.string.soulseek_connecting_peer),
+                            onClick = { onPlayResult(result) }
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ── QQ 音乐搜索结果组件 ──────────────────────────────────────────────

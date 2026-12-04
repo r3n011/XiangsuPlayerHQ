@@ -974,4 +974,17 @@
     <string name="ui_residue_telegram_sync_now">"지금 동기화"</string>
     <string name="ui_residue_time_ago_just_now">"방금"</string>
     <string name="ui_residue_toplist_loading_failed">"로드 실패, 눌러서 재시도"</string>
+    <string name="ui_kugou">KuGou</string>
+    <string name="ui_lrc_red">lrc.red</string>
+    <string name="ui_better_lyrics">Better Lyrics</string>
+    <string name="ui_paxsenix">Apple Music</string>
+    <string name="ui_lyrics_ovh">Lyrics.ovh</string>
+    <string name="lyrics_search_strategy_title">가사 검색 방식</string>
+    <string name="lyrics_search_strategy_auto">자동(모든 소스 병렬, 가장 빠른 결과 사용)</string>
+    <string name="lyrics_search_strategy_priority">우선순위 순서(소스를 하나씩 시도)</string>
+    <string name="lyrics_prefer_synced_title">동기화 가사 우선</string>
+    <string name="lyrics_prefer_synced_subtitle">자동 검색 시 타임스탬프가 있는 버전을 최대 1.2초까지 기다립니다</string>
+    <string name="lyrics_word_sync_badge">단어별</string>
+    <string name="lyrics_plain_badge">일반 텍스트</string>
+    <string name="ui_not_supported_yet">아직 지원되지 않음</string>
 </resources>

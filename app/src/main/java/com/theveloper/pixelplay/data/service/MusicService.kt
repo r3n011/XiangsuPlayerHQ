@@ -1837,42 +1837,56 @@ class MusicService : MediaLibraryService() {
 
     private fun handleUsbDeviceChange() {
         val usbDevice = findUsbAudioDevice()
-        audioEngineSettings.setCurrentUsbDeviceName(if (usbDevice != null) "USB Device" else null)
-        val exclusive = audioEngineSettings.usbExclusiveModeEnabled.value && usbDevice != null
-        val deviceKey = if (usbDevice != null) "usb" else null
-        val stateChanged = exclusive != lastUsbExclusiveEffective || deviceKey != lastUsbDeviceKey
-        lastUsbExclusiveEffective = exclusive
-        lastUsbDeviceKey = deviceKey
+        val exclusiveEnabled = audioEngineSettings.usbExclusiveModeEnabled.value
+        val selectedDevice = audioEngineSettings.getSelectedUsbDevice()
 
-        if (exclusive) {
-            engine.setPreferredAudioDevice(usbDevice)
-            Timber.tag(TAG).d("USB exclusive mode: routing to USB device via AudioManager")
-            // 如果用户已选中 USB 设备但 native 端未激活，则尝试激活 libusb 独占输出
-            val selectedDevice = audioEngineSettings.getSelectedUsbDevice()
-            if (selectedDevice != null && !usbDacManager.exclusiveModeActive.value) {
-                Timber.tag(TAG).d("USB exclusive mode: activating libusb output for %s", selectedDevice.displayName)
-                usbDacManager.requestAndActivateExclusiveMode(selectedDevice) { success ->
-                    Timber.tag(TAG).d("USB exclusive mode activation via handleUsbDeviceChange: success=%s", success)
-                }
-            }
-        } else if (!audioEngineSettings.usbExclusiveModeEnabled.value) {
-            engine.setPreferredAudioDevice(null)
-            // 未开启独占模式时关闭 native 输出
+        if (usbDevice == null) {
+            audioEngineSettings.setCurrentUsbDeviceName(null)
             if (usbDacManager.exclusiveModeActive.value) {
-                serviceScope.launch {
-                    runCatching { usbDacManager.deactivateExclusiveMode() }
+                serviceScope.launch { runCatching { usbDacManager.deactivateExclusiveMode() } }
+            }
+        } else if (exclusiveEnabled) {
+            engine.setPreferredAudioDevice(usbDevice)
+            when {
+                selectedDevice == null -> {
+                    // 插入 DAC 后用户直接打开独占：自动选中第一个音频设备并激活，
+                    // 不再出现「开关拨上又自己弹回」。
+                    serviceScope.launch {
+                        val candidate = runCatching { usbDacManager.scanDevices() }.getOrDefault(emptyList())
+                            .firstOrNull()
+                        if (candidate != null) {
+                            audioEngineSettings.selectUsbDevice(candidate)
+                            usbDacManager.requestAndActivateExclusiveMode(candidate) { success ->
+                                Timber.tag(TAG).d("USB auto-activate (%s): %s", candidate.displayName, success)
+                                if (success) engine.rebuildForUsbExclusiveModeChange()
+                            }
+                        }
+                    }
                 }
+                !usbDacManager.exclusiveModeActive.value -> {
+                    audioEngineSettings.setCurrentUsbDeviceName(selectedDevice.displayName)
+                    usbDacManager.requestAndActivateExclusiveMode(selectedDevice) { success ->
+                        Timber.tag(TAG).d("USB activate (%s): %s", selectedDevice.displayName, success)
+                        if (success) engine.rebuildForUsbExclusiveModeChange()
+                    }
+                }
+                else -> audioEngineSettings.setCurrentUsbDeviceName(selectedDevice.displayName)
+            }
+        } else {
+            engine.setPreferredAudioDevice(null)
+            if (usbDacManager.exclusiveModeActive.value) {
+                serviceScope.launch { runCatching { usbDacManager.deactivateExclusiveMode() } }
             }
         }
 
-        // ⚡ 播放中切换独占 / USB 设备出现或消失时必须重建播放器：
-        //    - AAudio 后端被 libusb forceClaim 踢掉（AAUDIO_ERROR_DISCONNECTED），
-        //      且 useAaudio 只在 buildAudioSink 构建时评估 → 不重建就永远无声；
-        //    - AudioTrack 的优选设备路由只在 track 创建时生效，重建后才会应用到
-        //      新 AudioTrack。
-        //    仅状态实际变化时重建，避免设备增删回调导致的重建风暴。
+        // ⚡ 直写 Sink 只在播放器构建时读取「是否独占」，因此独占实际生效/失效
+        //    必须重建播放器，否则新 AudioSink 不会接管输出。
+        val directActive = usbDacManager.exclusiveModeActive.value
+        val stateChanged = directActive != lastUsbExclusiveEffective
+        lastUsbExclusiveEffective = directActive
+        lastUsbDeviceKey = if (usbDevice != null) "usb" else null
         if (stateChanged) {
-            Timber.tag(TAG).d("USB exclusive effective state changed (exclusive=%s device=%s); rebuilding player", exclusive, deviceKey)
+            Timber.tag(TAG).d("USB direct state changed (active=%s); rebuilding player", directActive)
             engine.rebuildForUsbExclusiveModeChange()
         }
     }

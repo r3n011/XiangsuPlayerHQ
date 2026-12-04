@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Listening Data Research Program -->
+
+    <!-- State cards -->
+    <string name="research_state_not_participating_title">청취 기록을 공유하고 인앱 AI 무료 할당량 받기</string>
+    <string name="research_join">참여</string>
+    <string name="research_not_participating_note">참여하지 않아도 모든 기능이 정상 작동합니다.</string>
+    <string name="research_collecting_title">청취 기록 준비 중</string>
+    <string name="research_collecting_progress_fmt">%1$d / %2$d회 재생 수집됨</string>
+    <string name="research_ready_title">준비 완료 — 업로드하면 30만 Tokens 지급</string>
+    <string name="research_active_quota_fmt">이번 기간 %1$s / %2$s Tokens</string>
+    <string name="research_active_quota_left_fmt">%1$s 남음</string>
+    <string name="research_expires_fmt">할당량 %1$s 후 종료</string>
+    <string name="research_expiring_title">할당량 %1$s 후 종료 — 한 번 업로드하면 5일 연장</string>
+    <string name="research_expired_title">할당량 만료 — 한 번 업로드하면 복구</string>
+    <string name="research_quota_exhausted_title">기간 할당량 소진 — 한 번 업로드하면 30만으로 초기화</string>
+    <string name="research_upload_now">지금 업로드</string>
+    <string name="research_uploading">업로드 중…</string>
+    <string name="research_upload_failed_title">업로드 실패 — 데이터는 아직 기기에 있습니다</string>
+    <string name="research_retry">다시 시도</string>
+    <string name="research_cooldown_title">종료됨, 재참여 대기 중</string>
+    <string name="research_cooldown_left_fmt">%1$d일 후 다시 참여할 수 있습니다</string>
+    <string name="research_cooldown_note">플레이어와 자체 키를 사용하는 AI는 영향을 받지 않습니다.</string>
+    <string name="research_ended_title">프로그램이 종료되었습니다</string>
+    <string name="research_ended_note">지급된 할당량은 만료 전까지 계속 사용할 수 있습니다.</string>
+
+    <!-- Progress card -->
+    <string name="research_progress_title">참여 진행 상황</string>
+    <string name="research_progress_badge_done">준비 완료</string>
+    <string name="research_progress_badge_left_fmt">%1$d개 남음</string>
+    <string name="research_progress_badge_invalid">유효하지 않음</string>
+    <string name="research_row_history">청취 기록</string>
+    <string name="research_row_history_value_fmt">%1$d / %2$d회 재생</string>
+    <string name="research_row_first_upload">첫 업로드</string>
+    <string name="research_row_first_pending">대기 중</string>
+    <string name="research_row_first_done">완료</string>
+    <string name="research_row_period_upload">기간 업로드</string>
+    <string name="research_row_period_left_fmt">%1$d일 남음</string>
+    <string name="research_row_period_uploaded">업로드됨</string>
+    <string name="research_row_tokens">기간 Token</string>
+    <string name="research_row_tokens_invalid_note">만료됨 — 사용하지 않은 Token은 소멸됩니다</string>
+    <string name="research_row_tokens_soon">곧 소진</string>
+    <string name="research_tokens_valid_until_fmt">%1$s까지 유효</string>
+    <string name="research_progress_autodaily_hint">매일 자동 업로드를 켜면 프로그램 기간 동안 할당량이 유지됩니다.</string>
+
+    <!-- Upload settings -->
+    <string name="research_section_upload">업로드 설정</string>
+    <string name="research_switch_auto_daily">매일 자동 업로드</string>
+    <string name="research_switch_auto_daily_note">매일 증분을 업로드하며, 프로그램 기간 동안 할당량이 유지됩니다</string>
+    <string name="research_switch_wifi">Wi-Fi에서만 업로드</string>
+    <string name="research_switch_wifi_note">할당량이 24시간 이내에 종료되면 자동으로 무시됩니다</string>
+    <string name="research_last_upload">마지막 업로드</string>
+    <string name="research_last_upload_never">없음</string>
+    <string name="research_plaintext_switch">곡 이름을 일반 텍스트로 업로드</string>
+    <string name="research_plaintext_note">기본값은 꺼짐입니다. 켜지 않으면 곡 해시만 업로드됩니다.</string>
+
+    <!-- Notices -->
+    <string name="research_section_notices">프로그램 공지</string>
+    <string name="research_notices_entry_subtitle">규칙 변경 및 마감 알림, 전체 기록 보관</string>
+    <string name="research_notices_entry_fmt">프로그램 공지 · %1$d건</string>
+    <string name="research_legal_entry_title">약관 및 개인정보</string>
+    <string name="research_legal_entry_subtitle">프로그램 약관 및 개인정보 보충 조항</string>
+    <string name="research_section_data">데이터 및 탈퇴</string>
+    <string name="research_export_subtitle">이 기기에서 업로드한 청취 기록 내보내기</string>
+    <string name="research_exit_subtitle">키를 해지하고 업로드된 기록 삭제</string>
+    <string name="research_notice_pinned">고정됨</string>
+    <string name="research_notice_withdrawn">철회됨</string>
+    <string name="research_notice_type_rule">규칙</string>
+    <string name="research_notice_type_deadline">마감</string>
+    <string name="research_notice_type_system">공지</string>
+    <string name="research_notice_effective_note">게시 시점부터 시행</string>
+    <string name="research_notice_withdrawn_note_fmt">%1$s에 철회됨: %2$s</string>
+    <string name="research_notices_empty">아직 공지가 없습니다</string>
+    <string name="research_notices_offline">오프라인 — 캐시된 데이터 표시 중</string>
+    <string name="research_notices_load_more">더 불러오기</string>
+
+    <!-- Legal -->
+    <string name="research_legal_agreement_title">프로그램 약관</string>
+    <string name="research_legal_privacy_title">개인정보 보충 조항</string>
+    <string name="research_legal_agree">동의하고 계속</string>
+    <string name="research_legal_required_note">참여 전에 두 문서를 모두 읽어 주세요.</string>
+    <string name="research_legal_offline_cached">오프라인 — 캐시된 사본 표시 중</string>
+    <string name="research_legal_load_failed">문서를 불러오지 못했습니다</string>
+    <string name="research_legal_retry">다시 시도</string>
+
+    <!-- Exit -->
+    <string name="research_exit">탈퇴 및 데이터 삭제</string>
+    <string name="research_exit_confirm_title">프로그램에서 탈퇴할까요?</string>
+    <string name="research_exit_confirm_body_fmt">키가 즉시 해지되며 사용하지 않은 Token은 소멸됩니다. 업로드된 청취 기록은 영업일 기준 7일 이내에 삭제됩니다. 동일 기기는 %1$d일 동안 다시 참여할 수 없습니다.</string>
+    <string name="research_exit_confirm">탈퇴 확인</string>
+    <string name="research_cancel">취소</string>
+
+    <!-- Export -->
+    <string name="research_export">내 업로드 기록 내보내기</string>
+    <string name="research_export_success">기록을 내보냈습니다</string>
+    <string name="research_export_failed">내보내기 실패</string>
+
+    <!-- Key card -->
+    <string name="research_key_label">라이선스 키</string>
+    <string name="research_state_label">상태</string>
+    <string name="research_state_active">활성</string>
+    <string name="research_state_pending">첫 업로드 대기 중</string>
+    <string name="research_state_expired">만료됨</string>
+    <string name="research_state_disabled">해지됨</string>
+
+    <!-- AI quota bar -->
+    <string name="research_quota_bar_label">이번 기간 AI 할당량</string>
+    <string name="research_quota_bar_remaining_fmt">%1$s Tokens 남음</string>
+    <string name="research_quota_exhausted_hint">기간 할당량이 소진되었습니다. 한 번 업로드하면 30만으로 초기화되며, 또는 자체 키를 사용하세요.</string>
+
+    <!-- Errors / misc -->
+    <string name="research_error_network">네트워크를 사용할 수 없습니다 — 데이터는 기기에 보관되며, 나중에 다시 시도하세요</string>
+    <string name="research_error_withdraw_network">탈퇴 요청이 전송되지 않았습니다 — 나중에 다시 시도하세요</string>
+    <string name="research_upload_success_toast">할당량이 5일 연장되고 Token이 초기화되었습니다</string>
+    <string name="research_days_hours_fmt">%1$d일 %2$d시간</string>
+    <string name="research_days_fmt">%1$d일</string>
+    <string name="research_hours_fmt">%1$d시간</string>
+</resources>

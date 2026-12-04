@@ -2,6 +2,7 @@ package com.theveloper.pixelplay.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.theveloper.pixelplay.data.network.lyrics.providers.LyricsSearchStrategy
 import com.theveloper.pixelplay.data.preferences.ApiProviderPreferences
 import com.theveloper.pixelplay.data.preferences.LyricsSourceKey
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,8 +20,17 @@ data class ApiSettingsUiState(
     val lrclibLyricsEnabled: Boolean = true,
     val builtInLyricsEnabled: Boolean = true,
     val bilibiliLyricsEnabled: Boolean = true,
+    val kugouLyricsEnabled: Boolean = true,
+    val lrcRedLyricsEnabled: Boolean = true,
+    val betterLyricsEnabled: Boolean = true,
+    val paxsenixLyricsEnabled: Boolean = true,
+    val lyricsOvhEnabled: Boolean = true,
     /** 歌词来源顺序（列表顺序即优先级，可在 API 管理页上移/下移） */
     val lyricsSourceOrder: List<LyricsSourceKey> = LyricsSourceKey.DEFAULT_ORDER,
+    /** 自动搜索策略 */
+    val searchStrategy: LyricsSearchStrategy = LyricsSearchStrategy.AUTO_FASTEST,
+    /** 是否优先同步歌词 */
+    val preferSyncedLyrics: Boolean = true,
     val musicBrainzEnabled: Boolean = true,
     val deezerArtistEnabled: Boolean = true
 )
@@ -50,7 +60,28 @@ class ApiSettingsViewModel @Inject constructor(
             prefs.bilibiliLyricsEnabled.collect { v -> _uiState.update { it.copy(bilibiliLyricsEnabled = v) } }
         }
         viewModelScope.launch {
+            prefs.kugouLyricsEnabled.collect { v -> _uiState.update { it.copy(kugouLyricsEnabled = v) } }
+        }
+        viewModelScope.launch {
+            prefs.lrcRedLyricsEnabled.collect { v -> _uiState.update { it.copy(lrcRedLyricsEnabled = v) } }
+        }
+        viewModelScope.launch {
+            prefs.betterLyricsEnabled.collect { v -> _uiState.update { it.copy(betterLyricsEnabled = v) } }
+        }
+        viewModelScope.launch {
+            prefs.paxsenixLyricsEnabled.collect { v -> _uiState.update { it.copy(paxsenixLyricsEnabled = v) } }
+        }
+        viewModelScope.launch {
+            prefs.lyricsOvhEnabled.collect { v -> _uiState.update { it.copy(lyricsOvhEnabled = v) } }
+        }
+        viewModelScope.launch {
             prefs.lyricsSourceOrder.collect { v -> _uiState.update { it.copy(lyricsSourceOrder = v) } }
+        }
+        viewModelScope.launch {
+            prefs.lyricsSearchStrategy.collect { v -> _uiState.update { it.copy(searchStrategy = v) } }
+        }
+        viewModelScope.launch {
+            prefs.lyricsPreferSynced.collect { v -> _uiState.update { it.copy(preferSyncedLyrics = v) } }
         }
         viewModelScope.launch {
             prefs.musicBrainzEnabled.collect { v -> _uiState.update { it.copy(musicBrainzEnabled = v) } }
@@ -74,6 +105,27 @@ class ApiSettingsViewModel @Inject constructor(
 
     fun setBilibiliLyricsEnabled(enabled: Boolean) =
         viewModelScope.launch { prefs.setBilibiliLyricsEnabled(enabled) }
+
+    fun setKugouLyricsEnabled(enabled: Boolean) =
+        viewModelScope.launch { prefs.setKugouLyricsEnabled(enabled) }
+
+    fun setLrcRedLyricsEnabled(enabled: Boolean) =
+        viewModelScope.launch { prefs.setLrcRedLyricsEnabled(enabled) }
+
+    fun setBetterLyricsEnabled(enabled: Boolean) =
+        viewModelScope.launch { prefs.setBetterLyricsEnabled(enabled) }
+
+    fun setPaxsenixLyricsEnabled(enabled: Boolean) =
+        viewModelScope.launch { prefs.setPaxsenixLyricsEnabled(enabled) }
+
+    fun setLyricsOvhEnabled(enabled: Boolean) =
+        viewModelScope.launch { prefs.setLyricsOvhEnabled(enabled) }
+
+    fun setLyricsSearchStrategy(strategy: LyricsSearchStrategy) =
+        viewModelScope.launch { prefs.setLyricsSearchStrategy(strategy) }
+
+    fun setLyricsPreferSynced(preferSynced: Boolean) =
+        viewModelScope.launch { prefs.setLyricsPreferSynced(preferSynced) }
 
     /** 把某个歌词来源上移/下移一位（[delta] = -1 上移，+1 下移），顺序即优先级 */
     fun moveLyricsSource(key: LyricsSourceKey, delta: Int) {

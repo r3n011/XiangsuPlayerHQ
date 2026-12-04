@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soulseek_source_name">Soulseek</string>
+    <string name="soulseek_state_connecting">Verbindung zu Soulseek…</string>
+    <string name="soulseek_state_error">Soulseek: %1$s</string>
+    <string name="soulseek_retry">Erneut versuchen</string>
+    <string name="soulseek_searching">Soulseek wird durchsucht…</string>
+    <string name="soulseek_connecting_peer">Verbindung zum Peer…</string>
+    <string name="soulseek_free_slot">Freier Slot</string>
+    <string name="soulseek_queue_position">Warteschlange %1$d</string>
+    <string name="soulseek_filter_all">Alle</string>
+    <string name="soulseek_filter_lossless">Verlustfrei</string>
+    <string name="soulseek_filter_high_bitrate">320k+</string>
+    <string name="soulseek_filter_free_slots">Nur freie Slots</string>
+    <string name="soulseek_consent_title">Über Soulseek (P2P)</string>
+    <string name="soulseek_consent_body">Soulseek ist ein Peer-to-Peer-Netzwerk: Suchen verbinden sich direkt mit den Computern anderer Nutzer, und Audio wird aus deren freigegebenen Dateien gestreamt – nicht von unseren Servern. Verfügbarkeit, Geschwindigkeit und Qualität hängen von diesen Peers ab.\n\nPixelPlay lädt in diesem Modus nur herunter bzw. streamt – es lädt keine deiner lokalen Dateien hoch und teilt sie nicht. Bitte stelle sicher, dass du die Inhalte, nach denen du suchst, nutzen darfst.</string>
+    <string name="soulseek_consent_accept">Verstanden</string>
+    <string name="soulseek_consent_decline">Nicht jetzt</string>
+
+    <string name="soulseek_share_section">Soulseek-Freigabe</string>
+    <string name="soulseek_share_intro_title">So funktioniert die P2P-Freigabe</string>
+    <string name="soulseek_share_intro_subtitle">Die Freigabe ist optional und standardmäßig deaktiviert. Tippe, um die Offenlegung zu lesen und Uploads zu autorisieren.</string>
+    <string name="soulseek_share_guest_title">Suchkonto (automatisch)</string>
+    <string name="soulseek_share_account_title">Freigabekonto</string>
+    <string name="soulseek_share_account_signed_in">Angemeldet – Freigabe verfügbar</string>
+    <string name="soulseek_share_account_signed_out">Nicht angemeldet – Freigabe nicht verfügbar</string>
+    <string name="soulseek_share_account_dialog_title">Soulseek-Konto für die Freigabe</string>
+    <string name="soulseek_share_account_dialog_hint">Die tägliche Suche verwendet ein automatisches Gastkonto. Um Dateien hochzuladen, musst du dich mit deinem eigenen Soulseek-Konto anmelden.</string>
+    <string name="soulseek_share_username">Soulseek-Benutzername</string>
+    <string name="soulseek_share_password">Passwort</string>
+    <string name="soulseek_share_account_save">Anmelden</string>
+    <string name="soulseek_share_account_saved">Konto gespeichert – erneute Verbindung</string>
+    <string name="soulseek_share_settings_section">Freigabeeinstellungen</string>
+    <string name="soulseek_share_enable_title">Meine Musik freigeben (Upload)</string>
+    <string name="soulseek_share_enable_subtitle">Standardmäßig deaktiviert. Erfordert ein Konto, einen Ordner und ausdrückliche Zustimmung; nur WLAN.</string>
+    <string name="soulseek_share_folder_title">Freigegebener Ordner</string>
+    <string name="soulseek_share_folder_none">Kein Ordner ausgewählt – zum Auswählen tippen</string>
+    <string name="soulseek_share_wifi_title">Nur über WLAN hochladen</string>
+    <string name="soulseek_share_wifi_subtitle">Uploads werden bei mobilen Daten automatisch pausiert, sodass die Freigabe nie dein Datenvolumen verbraucht.</string>
+    <string name="soulseek_share_metered_warning">Mobile Daten erkannt – Uploads werden automatisch pausiert.</string>
+    <string name="soulseek_share_index_title">Freigegebene Bibliothek</string>
+    <string name="soulseek_share_index_value">%1$d Dateien · %2$d Ordner</string>
+    <string name="soulseek_share_indexing">Indizierung…</string>
+    <string name="soulseek_share_active_title">Aktive Uploads</string>
+    <string name="soulseek_share_active_value">%1$d Verbindung(en)</string>
+    <string name="soulseek_share_consent_title">Bevor du teilst</string>
+    <string name="soulseek_share_consent_body">Soulseek ist Peer-to-Peer: Wenn du die Freigabe aktivierst, können andere Nutzer Dateien aus dem von dir gewählten Ordner herunterladen, und diese Uploads nutzen deine Upload-Bandbreite.\n\n• Nur der von dir ausgewählte Ordner wird schreibgeschützt freigegeben.\n• Uploads laufen nur über WLAN; mobile Daten pausieren sie automatisch.\n• Teile nur Inhalte, die dir gehören oder die du verteilen darfst.\n• Du kannst die Freigabe jederzeit deaktivieren; sie ist standardmäßig deaktiviert.\n\nMöchtest du das Teilen erlauben?</string>
+    <string name="soulseek_share_error_account">Melde dich zuerst mit deinem Soulseek-Konto an</string>
+    <string name="soulseek_share_error_consent">Bitte lies und akzeptiere zuerst die Offenlegung zur Freigabe</string>
+    <string name="soulseek_share_error_folder">Wähle zuerst einen Ordner zum Teilen</string>
+    <string name="soulseek_share_error_account_invalid">Benutzername und Passwort dürfen nicht leer sein</string>
+</resources>

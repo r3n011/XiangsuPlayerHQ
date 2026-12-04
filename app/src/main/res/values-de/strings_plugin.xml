@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_category_plugins_title">Plugins</string>
+    <string name="settings_category_plugins_subtitle">Plugin-Store und Funktionserweiterungen</string>
+
+    <string name="plugin_refresh">Aktualisieren</string>
+    <string name="plugin_tab_installed">Installiert</string>
+    <string name="plugin_tab_store">Store</string>
+    <string name="plugin_empty_installed">Noch keine Plugins installiert. Öffne den Store-Tab zum Stöbern.</string>
+    <string name="plugin_store_hint">Plugins laufen in einer isolierten QuickJS-Sandbox. Nur im Manifest deklarierte Berechtigungen werden erteilt.</string>
+    <string name="plugin_install">Installieren</string>
+    <string name="plugin_installing">Wird installiert…</string>
+    <string name="plugin_installed">Installiert</string>
+    <string name="plugin_update">Aktualisieren</string>
+    <string name="plugin_retry">Erneut versuchen</string>
+    <string name="plugin_import_local">Lokales Plugin importieren (.zip)</string>
+    <string name="plugin_permissions">Berechtigungen</string>
+    <string name="plugin_high_risk_hint">Enthält Berechtigungen mit hohem Risiko. Lies die Plugin-Vereinbarung, bevor du es aktivierst.</string>
+    <string name="plugin_actions">Player-Aktionen</string>
+    <string name="plugin_open_panel">Plugin-Panel öffnen</string>
+    <string name="plugin_receipts">Letzte Belege</string>
+    <string name="plugin_no_receipts">Noch keine Belege</string>
+    <string name="plugin_clear_data">Daten löschen</string>
+    <string name="plugin_uninstall">Deinstallieren</string>
+    <string name="plugin_agree">Zustimmen und fortfahren</string>
+    <string name="plugin_decline">Ablehnen</string>
+    <string name="plugin_agreement_title">Plugin-Vereinbarung</string>
+    <string name="plugin_store_agreement_title">Bedingungen des Plugin-Stores</string>
+    <string name="plugin_terms">Nutzungsvereinbarung</string>
+    <string name="plugin_privacy">Datenschutzerklärung</string>
+    <string name="plugin_open_center">Plugin-Center öffnen</string>
+    <string name="plugin_state_running">Läuft</string>
+    <string name="plugin_state_disabled">Deaktiviert</string>
+    <string name="plugin_status_online">Online</string>
+    <string name="plugin_status_offline">Deaktiviert</string>
+
+    <string name="plugin_cap_media">Mediensteuerung</string>
+    <string name="plugin_cap_library">Bibliothekszugriff</string>
+    <string name="plugin_cap_notification">Benachrichtigungen</string>
+    <string name="plugin_cap_storage">Lokaler Speicher</string>
+    <string name="plugin_cap_share">Systemfreigabe</string>
+    <string name="plugin_cap_ai">KI-Assistent</string>
+    <string name="plugin_cap_theme">Design</string>
+    <string name="plugin_cap_network">Netzwerk</string>
+    <string name="plugin_cap_lyrics">Songtexte</string>
+    <string name="plugin_cap_cast">Cast</string>
+    <string name="plugin_cap_device">Gerätebrücke</string>
+    <string name="plugin_cap_source">Musikquelle</string>
+    <string name="plugin_cap_clipboard">Zwischenablage</string>
+    <string name="plugin_cap_navigation">Links öffnen</string>
+    <string name="plugin_cap_other">Erweiterung</string>
+
+    <string name="plugin_stat_agreement">Vereinbarung</string>
+    <string name="plugin_stat_agreed">Zugestimmt</string>
+    <string name="plugin_stat_not_agreed">Ausstehend</string>
+    <string name="plugin_stat_actions">Aktionen</string>
+    <string name="plugin_stat_receipts">Belege</string>
+
+    <string name="plugin_toggle_hint">Aktivieren, um das Plugin auszuführen und Aktionen zu empfangen</string>
+    <string name="plugin_dock_title">Player-Aktionen</string>
+    <string name="plugin_dock_hint">Tippen, um einmal auszuführen</string>
+    <string name="plugin_action_once">Einmal ausführen</string>
+</resources>

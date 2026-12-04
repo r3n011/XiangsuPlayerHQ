@@ -57,7 +57,13 @@
 
     <!-- 活动公告 -->
     <string name="research_section_notices">活动公告</string>
+    <string name="research_notices_entry_subtitle">规则变更与截止提醒，保留全部历史</string>
     <string name="research_notices_entry_fmt">活动公告 · 共 %1$d 条</string>
+    <string name="research_legal_entry_title">协议与隐私条款</string>
+    <string name="research_legal_entry_subtitle">活动用户协议、隐私政策补充条款</string>
+    <string name="research_section_data">数据与退出</string>
+    <string name="research_export_subtitle">导出本设备已上传的听歌记录</string>
+    <string name="research_exit_subtitle">密钥失效、删除已上传记录</string>
     <string name="research_notice_pinned">置顶</string>
     <string name="research_notice_withdrawn">已撤回</string>
     <string name="research_notice_type_rule">规则</string>

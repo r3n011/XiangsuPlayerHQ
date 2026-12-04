@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soulseek_source_name">Soulseek</string>
+    <string name="soulseek_state_connecting">Connecting to Soulseek…</string>
+    <string name="soulseek_state_error">Soulseek: %1$s</string>
+    <string name="soulseek_retry">Retry</string>
+    <string name="soulseek_searching">Searching Soulseek…</string>
+    <string name="soulseek_connecting_peer">Connecting to peer…</string>
+    <string name="soulseek_free_slot">Free slot</string>
+    <string name="soulseek_queue_position">Queue %1$d</string>
+    <string name="soulseek_filter_all">All</string>
+    <string name="soulseek_filter_lossless">Lossless</string>
+    <string name="soulseek_filter_high_bitrate">320k+</string>
+    <string name="soulseek_filter_free_slots">Free slots</string>
+    <string name="soulseek_consent_title">About Soulseek (P2P)</string>
+    <string name="soulseek_consent_body">Soulseek is a peer-to-peer network: searches connect directly to other users\' computers, and audio is streamed from their shared files, not from our servers. Availability, speed and quality depend on those peers.\n\nPixelPlay only downloads and streams in this mode — it does not upload or share any of your local files. Please make sure you have the right to access the content you search for.</string>
+    <string name="soulseek_consent_accept">I understand</string>
+    <string name="soulseek_consent_decline">Not now</string>
+
+    <!-- Optional sharing (Phase B) -->
+    <string name="soulseek_share_section">Soulseek sharing</string>
+    <string name="soulseek_share_intro_title">How P2P sharing works</string>
+    <string name="soulseek_share_intro_subtitle">Sharing is optional and off by default. Tap to read the disclosure and authorize uploads.</string>
+    <string name="soulseek_share_guest_title">Search account (automatic)</string>
+    <string name="soulseek_share_account_title">Sharing account</string>
+    <string name="soulseek_share_account_signed_in">Signed in — sharing is available</string>
+    <string name="soulseek_share_account_signed_out">Not signed in — sharing is unavailable</string>
+    <string name="soulseek_share_account_dialog_title">Soulseek account for sharing</string>
+    <string name="soulseek_share_account_dialog_hint">Daily search uses an automatic guest account. To upload files you must sign in with your own Soulseek account.</string>
+    <string name="soulseek_share_username">Soulseek username</string>
+    <string name="soulseek_share_password">Password</string>
+    <string name="soulseek_share_account_save">Sign in</string>
+    <string name="soulseek_share_account_saved">Account saved — reconnecting</string>
+    <string name="soulseek_share_settings_section">Sharing settings</string>
+    <string name="soulseek_share_enable_title">Share my music (upload)</string>
+    <string name="soulseek_share_enable_subtitle">Off by default. Needs an account, a folder and explicit consent; Wi-Fi only.</string>
+    <string name="soulseek_share_folder_title">Shared folder</string>
+    <string name="soulseek_share_folder_none">No folder selected — tap to choose</string>
+    <string name="soulseek_share_wifi_title">Upload over Wi-Fi only</string>
+    <string name="soulseek_share_wifi_subtitle">Uploads pause automatically on mobile data, so sharing never uses your data plan.</string>
+    <string name="soulseek_share_metered_warning">Mobile data detected — uploads are paused automatically.</string>
+    <string name="soulseek_share_index_title">Shared library</string>
+    <string name="soulseek_share_index_value">%1$d files · %2$d folders</string>
+    <string name="soulseek_share_indexing">Indexing…</string>
+    <string name="soulseek_share_active_title">Active uploads</string>
+    <string name="soulseek_share_active_value">%1$d connection(s)</string>
+    <string name="soulseek_share_consent_title">Before you share</string>
+    <string name="soulseek_share_consent_body">Soulseek is peer-to-peer: if you enable sharing, other users can download files from the folder you choose, and those uploads use your upload bandwidth.\n\n• Only the folder you select is shared, read-only.\n• Uploads only run on Wi-Fi; mobile data pauses them automatically.\n• Share only content you own or have the right to distribute.\n• You can turn sharing off at any time; it is off by default.\n\nDo you want to allow sharing?</string>
+    <string name="soulseek_share_error_account">Sign in with your Soulseek account first</string>
+    <string name="soulseek_share_error_consent">Please read and accept the sharing disclosure first</string>
+    <string name="soulseek_share_error_folder">Choose a folder to share first</string>
+    <string name="soulseek_share_error_account_invalid">Username and password cannot be empty</string>
+</resources>

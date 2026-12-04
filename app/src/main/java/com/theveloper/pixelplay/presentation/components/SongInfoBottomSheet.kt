@@ -455,7 +455,24 @@ fun SongInfoBottomSheet(
                                 model = song.albumArtUriString,
                                 contentDescription = stringResource(R.string.widget_album_art),
                                 shape = albumArtShape,
-                                modifier = Modifier.size(80.dp),
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .clickable {
+                                        val isNeteaseSong = song.neteaseId != null ||
+                                            song.contentUriString.startsWith("netease://")
+                                        val neteaseAlbumId = if (isNeteaseSong) {
+                                            neteaseExtra?.album?.id?.takeIf { it > 0L }
+                                        } else {
+                                            null
+                                        }
+                                        when {
+                                            neteaseAlbumId != null ->
+                                                playerViewModel.triggerAlbumNavigationFromPlayer(neteaseAlbumId)
+                                            isNeteaseSong ->
+                                                playerViewModel.triggerAlbumNavigationFromPlayer(song)
+                                            else -> onNavigateToAlbum()
+                                        }
+                                    },
                                 contentScale = ContentScale.Crop
                             )
                             Box(
@@ -766,7 +783,7 @@ fun SongInfoBottomSheet(
                                                         if (albumId > 0L) {
                                                             playerViewModel.triggerAlbumNavigationFromPlayer(albumId)
                                                         } else {
-                                                            onNavigateToAlbum()
+                                                            playerViewModel.triggerAlbumNavigationFromPlayer(song)
                                                         }
                                                     },
                                                     onArtistClick = {

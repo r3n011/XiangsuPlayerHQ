@@ -598,4 +598,14 @@
     <string name="source_badge_kugou">Kugou</string>
     <string name="source_badge_netease">NetEase</string>
     <string name="startup_preparing">Preparando…</string>
+    <string name="search_history_clear_title">Borrar historial de búsqueda</string>
+    <string name="search_history_clear_message">Se eliminarán todas las búsquedas guardadas. No se puede deshacer.</string>
+    <string name="chat_tab_contacts">Contactos</string>
+    <string name="chat_contacts_search">Buscar contactos</string>
+    <string name="chat_contacts_empty">Aún no hay contactos</string>
+    <string name="chat_retry">Reintentar</string>
+    <string name="chat_copy_message">Copiar mensaje</string>
+    <string name="chat_contacts_start_hint">Toca para iniciar un chat</string>
+    <string name="about_acknowledgements_yoplayer_desc">YoPlayer — referencia de salida directa por USB DAC y P2P de Soulseek</string>
+    <string name="about_acknowledgements_musicli_desc">MusicLi — referencia de arquitectura de letras multifuente</string>
 </resources>

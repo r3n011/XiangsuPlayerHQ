@@ -1443,6 +1443,8 @@ private fun AcknowledgementsCard(modifier: Modifier = Modifier) {
     val mineradioUrl = "https://github.com/XxHuberrr/Mineradio"
     val reactorUrl = "https://github.com/wzk112/reactor-audio-visualizer"
     val rhythmUrl = "https://github.com/cromaguy/Rhythm"
+    val yoPlayerUrl = "https://github.com/RDKGL/YoPlayer"
+    val musicLiUrl = "https://github.com/dr-liki/MusicLi"
 
     Surface(
         modifier = modifier,
@@ -1478,6 +1480,22 @@ private fun AcknowledgementsCard(modifier: Modifier = Modifier) {
             }
 
             Spacer(modifier = Modifier.height(14.dp))
+
+            AcknowledgementItem(
+                description = stringResource(R.string.about_acknowledgements_yoplayer_desc),
+                url = yoPlayerUrl,
+                context = context
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            AcknowledgementItem(
+                description = stringResource(R.string.about_acknowledgements_musicli_desc),
+                url = musicLiUrl,
+                context = context
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             AcknowledgementItem(
                 description = stringResource(R.string.about_acknowledgements_blur_desc),
@@ -1545,7 +1563,7 @@ private const val WECHAT_DONATION_URL = "wxp://f2f06CRtHwY4kHMWOVdYXKe4tKimtoMWP
 private const val WECHAT_PACKAGE = "com.tencent.mm"
 
 /** 感谢名单：按捐赠时间倒序，展示与收款记录一致的脱敏昵称 */
-private val DonationSupporters = listOf("*🐬", "2*4", "千缕雾", "Sirian32768", "**谦", "A*K", "Emerson", "刘琦先生", "盘旋在古城上的白色乌鸦", "**涛", "**烽", "**棣", "*竹")
+private val DonationSupporters = listOf("*声", "*🐬", "2*4", "千缕雾", "Sirian32768", "**谦", "A*K", "Emerson", "刘琦先生", "盘旋在古城上的白色乌鸦", "**涛", "**烽", "**棣", "*竹")
 
 /**
  * 一键打开支付宝捐赠：

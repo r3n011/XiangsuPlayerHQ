@@ -56,6 +56,9 @@ class UsbDacManager @Inject constructor(
 
         // 支持的位深度
         val SUPPORTED_BIT_DEPTHS = listOf(16, 24, 32)
+
+        /** USB 直写独占的最低系统版本（低于此版本明确提示不支持）。 */
+        const val MIN_DIRECT_USB_SDK = 34
     }
 
     private val usbManager: UsbManager? by lazy {
@@ -81,6 +84,14 @@ class UsbDacManager @Inject constructor(
     // 当前音频格式
     private val _currentFormat = MutableStateFlow<UsbAudioFormat?>(null)
     val currentFormat: StateFlow<UsbAudioFormat?> = _currentFormat.asStateFlow()
+
+    // 设备能力（UAC 版本 / 位分辨率 / 采样率清单），激活后由 native 描述符解析填充
+    private val _capabilities = MutableStateFlow<UsbDacCapabilities?>(null)
+    val capabilities: StateFlow<UsbDacCapabilities?> = _capabilities.asStateFlow()
+
+    // 最近一次读取的欠载/溢出/错误统计
+    private val _outputStats = MutableStateFlow(UsbOutputStats())
+    val outputStats: StateFlow<UsbOutputStats> = _outputStats.asStateFlow()
 
     // USB 连接缓存
     private val usbConnections = ConcurrentHashMap<String, UsbDeviceConnection>()
@@ -411,6 +422,11 @@ class UsbDacManager @Inject constructor(
      * → 把文件描述符交给 libusb 等时输出（UsbAudioOutput.start）。
      */
     suspend fun activateExclusiveMode(deviceInfo: UsbDeviceInfo): Boolean {
+        if (Build.VERSION.SDK_INT < MIN_DIRECT_USB_SDK) {
+            Timber.w("$TAG: USB 直写独占需要 Android 14+ (SDK ${Build.VERSION.SDK_INT})")
+            _deviceState.value = UsbDeviceState.ERROR
+            return false
+        }
         val manager = usbManager ?: run {
             Timber.w("$TAG: USB Manager not available")
             return false
@@ -514,7 +530,19 @@ class UsbDacManager @Inject constructor(
                     _activeDevice.value = deviceInfo
                     _exclusiveModeActive.value = true
                     _deviceState.value = UsbDeviceState.STREAMING
-                    Timber.i("$TAG: USB DAC activated: ${deviceInfo.displayName}")
+                    _capabilities.value = UsbAudioOutput.getCapabilities()
+                    _currentFormat.value = UsbAudioFormat(
+                        sampleRate = UsbAudioOutput.getSampleRate(),
+                        bitDepth = UsbAudioOutput.getActiveSubframeSize() * 8,
+                        channels = UsbAudioOutput.getChannels(),
+                    )
+                    _outputStats.value = UsbAudioOutput.getStats()
+                    Timber.i(
+                        "$TAG: USB DAC activated: ${deviceInfo.displayName} " +
+                            "(rate=${UsbAudioOutput.getSampleRate()}, " +
+                            "container=${UsbAudioOutput.getActiveSubframeSize() * 8}-bit, " +
+                            "uac2=${_capabilities.value?.isUac2 == true})"
+                    )
                 } else {
                     Timber.e("$TAG: UsbAudioOutput.start failed for ${deviceInfo.deviceName}")
                     closeConnection(deviceInfo.deviceName)
@@ -578,6 +606,7 @@ class UsbDacManager @Inject constructor(
                 _exclusiveModeActive.value = false
                 _deviceState.value = UsbDeviceState.IDLE
                 _currentFormat.value = null
+                _capabilities.value = null
 
                 // 关闭所有连接
                 for (deviceName in usbConnections.keys) {

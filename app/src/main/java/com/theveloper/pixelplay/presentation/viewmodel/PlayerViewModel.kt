@@ -318,6 +318,7 @@ class PlayerViewModel @Inject constructor(
     private val builtInSourceSearchApi: com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi,
     private val neteaseRecommendApi: com.theveloper.pixelplay.data.netease.NeteaseRecommendApi,
     private val homeFeedRepository: com.theveloper.pixelplay.data.netease.HomeFeedRepository,
+    private val neteaseSongInfoRepository: com.theveloper.pixelplay.data.netease.info.NeteaseSongInfoRepository,
     private val bluetoothLyricsManager: com.theveloper.pixelplay.data.service.bluetooth.BluetoothLyricsManager,
     private val dotImageRepositoryProvider: Lazy<com.theveloper.pixelplay.data.repository.DotImageRepository>,
     private val neteaseDownloadService: com.theveloper.pixelplay.data.service.http.NeteaseDownloadService,
@@ -3925,6 +3926,50 @@ class PlayerViewModel @Inject constructor(
         _sheetState.value = PlayerSheetState.COLLAPSED
         if (resetPredictiveState) {
             resetPredictiveBackState()
+        }
+    }
+
+    /**
+     * 从歌曲对象跳转专辑：网易云在线歌曲的 `albumId` 是本地/占位 id，
+     * 必须先用歌曲详情接口解析出真正的网易云专辑 id，否则会显示「未找到专辑」。
+     */
+    fun triggerAlbumNavigationFromPlayer(song: Song) {
+        val neteaseSongId = song.neteaseId
+            ?.takeIf { it > 0L }
+            ?: if (song.contentUriString.startsWith("netease://")) {
+                song.contentUriString.removePrefix("netease://")
+                    .substringBefore('/')
+                    .toLongOrNull()
+                    ?.takeIf { it > 0L }
+            } else if (song.contentUriString.startsWith("cloud://lx/")) {
+                runCatching {
+                    val tail = song.contentUriString.removePrefix("cloud://lx/")
+                    val json = org.json.JSONObject(java.net.URLDecoder.decode(tail, "UTF-8"))
+                    val source = json.optString("source")
+                    if (source.isBlank() || source.equals("wy", ignoreCase = true)) {
+                        json.optString("id").toLongOrNull()?.takeIf { it > 0L }
+                    } else {
+                        null
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+
+        if (neteaseSongId == null) {
+            triggerAlbumNavigationFromPlayer(song.albumId)
+            return
+        }
+
+        viewModelScope.launch {
+            val albumId = runCatching {
+                neteaseSongInfoRepository.load(neteaseSongId)?.album?.id
+            }.getOrNull()
+            if (albumId != null && albumId > 0L) {
+                triggerAlbumNavigationFromPlayer(albumId)
+            } else {
+                sendToast(context.getString(R.string.album_not_found))
+            }
         }
     }
 

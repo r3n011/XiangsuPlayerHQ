@@ -974,4 +974,17 @@
     <string name="ui_residue_telegram_sync_now">"Şimdi senkronize et"</string>
     <string name="ui_residue_time_ago_just_now">"Az önce"</string>
     <string name="ui_residue_toplist_loading_failed">"Yüklenemedi; tekrar denemek için dokunun"</string>
+    <string name="ui_kugou">KuGou</string>
+    <string name="ui_lrc_red">lrc.red</string>
+    <string name="ui_better_lyrics">Better Lyrics</string>
+    <string name="ui_paxsenix">Apple Music</string>
+    <string name="ui_lyrics_ovh">Lyrics.ovh</string>
+    <string name="lyrics_search_strategy_title">Şarkı sözü arama modu</string>
+    <string name="lyrics_search_strategy_auto">Otomatik (tüm kaynaklar paralel, en hızlısı kazanır)</string>
+    <string name="lyrics_search_strategy_priority">Öncelik sırası (kaynakları tek tek dene)</string>
+    <string name="lyrics_prefer_synced_title">Senkron sözleri tercih et</string>
+    <string name="lyrics_prefer_synced_subtitle">Otomatik aramada zaman damgalı sürüm için en fazla 1,2 sn bekle</string>
+    <string name="lyrics_word_sync_badge">Kelime kelime</string>
+    <string name="lyrics_plain_badge">Düz metin</string>
+    <string name="ui_not_supported_yet">Henüz desteklenmiyor</string>
 </resources>

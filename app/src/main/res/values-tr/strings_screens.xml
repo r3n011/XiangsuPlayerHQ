@@ -581,4 +581,14 @@
     <string name="source_badge_kugou">Kugou</string>
     <string name="source_badge_netease">NetEase</string>
     <string name="startup_preparing">Hazırlanıyor…</string>
+    <string name="search_history_clear_title">Arama geçmişini temizle</string>
+    <string name="search_history_clear_message">Kayıtlı tüm aramalar silinir. Bu işlem geri alınamaz.</string>
+    <string name="chat_tab_contacts">Kişiler</string>
+    <string name="chat_contacts_search">Kişi ara</string>
+    <string name="chat_contacts_empty">Henüz kişi yok</string>
+    <string name="chat_retry">Yeniden dene</string>
+    <string name="chat_copy_message">Mesajı kopyala</string>
+    <string name="chat_contacts_start_hint">Sohbet başlatmak için dokunun</string>
+    <string name="about_acknowledgements_yoplayer_desc">YoPlayer — doğrudan USB DAC çıkışı ve Soulseek P2P referansı</string>
+    <string name="about_acknowledgements_musicli_desc">MusicLi — çok kaynaklı şarkı sözü mimarisi referansı</string>
 </resources>

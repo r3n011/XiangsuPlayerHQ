@@ -66,6 +66,7 @@ junit5 = "6.1.0"
 kuromoji = "0.9.0"
 pinyin4j = "2.5.1"
 securityCrypto = "1.1.0"
+documentfile = "1.0.0"
 netty = "4.2.15.Final"
 bouncycastle = "1.84"
 commons-lang3 = "3.20.0"
@@ -140,6 +141,7 @@ google-play-services-cast-framework = { group = "com.google.android.gms", name =
 androidx-animation = { module = "androidx.compose.animation:animation", version.ref = "animation" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugarJdkLibs" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
+androidx-documentfile = { module = "androidx.documentfile:documentfile", version.ref = "documentfile" }
 androidx-constraintlayout-compose = { module = "androidx.constraintlayout:constraintlayout-compose", version.ref = "constraintlayoutCompose" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "coreSplashscreen" }

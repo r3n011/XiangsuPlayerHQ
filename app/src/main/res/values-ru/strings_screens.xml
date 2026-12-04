@@ -599,4 +599,14 @@
     <string name="source_badge_kugou">Kugou</string>
     <string name="source_badge_netease">NetEase</string>
     <string name="startup_preparing">Подготовка…</string>
+    <string name="search_history_clear_title">Очистить историю поиска</string>
+    <string name="search_history_clear_message">Все сохранённые запросы будут удалены. Отменить это нельзя.</string>
+    <string name="chat_tab_contacts">Контакты</string>
+    <string name="chat_contacts_search">Поиск контактов</string>
+    <string name="chat_contacts_empty">Контактов пока нет</string>
+    <string name="chat_retry">Повторить</string>
+    <string name="chat_copy_message">Копировать сообщение</string>
+    <string name="chat_contacts_start_hint">Нажмите, чтобы начать чат</string>
+    <string name="about_acknowledgements_yoplayer_desc">YoPlayer — референс прямого вывода на USB DAC и Soulseek P2P</string>
+    <string name="about_acknowledgements_musicli_desc">MusicLi — референс архитектуры многоисточниковых текстов</string>
 </resources>

@@ -28,8 +28,35 @@ enum class UsbOutputBitDepth(val bits: Int, val bytesPerSample: Int) {
 
 @Singleton
 class AudioEngineSettings @Inject constructor(
+    @ApplicationContext private val context: android.content.Context,
     private val usbDacManager: UsbDacManager
 ) {
+    private companion object {
+        /**
+         * USB 直写（绕过系统混音）依赖的 usbfs/USB Host 行为在 Android 14 起稳定；
+         * 更低版本直接不支持，避免「显示已独占但实际无声」。
+         */
+        const val MIN_USB_DIRECT_SDK = 34
+
+        const val PREFS_NAME = "usb_engine_prefs"
+        const val KEY_EXCLUSIVE = "usb_exclusive_enabled"
+        const val KEY_BIT_DEPTH = "usb_output_bit_depth"
+        const val KEY_DEVICE_NAME = "usb_selected_device_name"
+        const val KEY_DEVICE_PRODUCT = "usb_selected_product"
+        const val KEY_DEVICE_MANUFACTURER = "usb_selected_manufacturer"
+        const val KEY_DEVICE_VID = "usb_selected_vid"
+        const val KEY_DEVICE_PID = "usb_selected_pid"
+        const val KEY_DEVICE_SERIAL = "usb_selected_serial"
+    }
+
+    private val usbPrefs by lazy {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+    }
+
+    /** 当前系统版本是否支持 USB 直写独占。 */
+    val isUsbDirectSupported: Boolean
+        get() = android.os.Build.VERSION.SDK_INT >= MIN_USB_DIRECT_SDK
+
     private val _replayGainEnabled = MutableStateFlow(false)
     private val _replayGainUseAlbumGain = MutableStateFlow(false)
     private val _replayGainPreamp = MutableStateFlow(0.0f)
@@ -60,6 +87,31 @@ class AudioEngineSettings @Inject constructor(
 
     // USB 独占输出位深：16/24/32-bit
     private val _usbOutputBitDepth = MutableStateFlow(UsbOutputBitDepth.BITS_32)
+
+    init {
+        restoreUsbPreferences()
+    }
+
+    private fun restoreUsbPreferences() {
+        _usbOutputBitDepth.value = UsbOutputBitDepth.fromBits(usbPrefs.getInt(KEY_BIT_DEPTH, 32))
+        val deviceName = usbPrefs.getString(KEY_DEVICE_NAME, null)
+        if (!deviceName.isNullOrBlank()) {
+            val restored = UsbDeviceInfo(
+                deviceName = deviceName,
+                productName = usbPrefs.getString(KEY_DEVICE_PRODUCT, "").orEmpty(),
+                manufacturerName = usbPrefs.getString(KEY_DEVICE_MANUFACTURER, "").orEmpty(),
+                vendorId = usbPrefs.getInt(KEY_DEVICE_VID, 0),
+                productId = usbPrefs.getInt(KEY_DEVICE_PID, 0),
+                serialNumber = usbPrefs.getString(KEY_DEVICE_SERIAL, null),
+                isAudioDevice = true,
+            )
+            _selectedUsbDevice.value = restored
+            _currentUsbDeviceName.value = restored.displayName
+        }
+        // 独占开关不自动恢复：重启后必须重新拿到 USB 权限/设备事件，
+        // 否则 UI 会显示「已独占」但实际没有输出。
+        _usbExclusiveModeEnabled.value = false
+    }
 
     val replayGainEnabled: StateFlow<Boolean> = _replayGainEnabled.asStateFlow()
     val replayGainUseAlbumGain: StateFlow<Boolean> = _replayGainUseAlbumGain.asStateFlow()
@@ -147,7 +199,12 @@ class AudioEngineSettings @Inject constructor(
     }
 
     fun setUsbExclusiveModeEnabled(enabled: Boolean) {
+        if (enabled && !isUsbDirectSupported) {
+            _usbExclusiveModeEnabled.value = false
+            return
+        }
         _usbExclusiveModeEnabled.value = enabled
+        usbPrefs.edit().putBoolean(KEY_EXCLUSIVE, enabled).apply()
         if (enabled) {
             val device = _selectedUsbDevice.value
             if (device != null) {
@@ -174,6 +231,14 @@ class AudioEngineSettings @Inject constructor(
     fun selectUsbDevice(device: UsbDeviceInfo) {
         _selectedUsbDevice.value = device
         _currentUsbDeviceName.value = device.displayName
+        usbPrefs.edit()
+            .putString(KEY_DEVICE_NAME, device.deviceName)
+            .putString(KEY_DEVICE_PRODUCT, device.productName)
+            .putString(KEY_DEVICE_MANUFACTURER, device.manufacturerName)
+            .putInt(KEY_DEVICE_VID, device.vendorId)
+            .putInt(KEY_DEVICE_PID, device.productId)
+            .putString(KEY_DEVICE_SERIAL, device.serialNumber)
+            .apply()
     }
 
     fun getSelectedUsbDevice(): UsbDeviceInfo? {
@@ -190,9 +255,11 @@ class AudioEngineSettings @Inject constructor(
 
     fun setUsbOutputBitDepth(bits: Int) {
         _usbOutputBitDepth.value = UsbOutputBitDepth.fromBits(bits)
+        usbPrefs.edit().putInt(KEY_BIT_DEPTH, _usbOutputBitDepth.value.bits).apply()
     }
 
     fun setUsbOutputBitDepthEnum(depth: UsbOutputBitDepth) {
         _usbOutputBitDepth.value = depth
+        usbPrefs.edit().putInt(KEY_BIT_DEPTH, depth.bits).apply()
     }
 }

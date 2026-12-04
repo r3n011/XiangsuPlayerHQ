@@ -2083,29 +2083,46 @@ class DualPlayerEngine @Inject constructor(
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParams: Boolean
             ): AudioSink {
-                // ⚡ 恢复原版播放输出：始终使用系统 AudioTrack（Media3 默认后端），
-                // 不再注入自定义 AAudio AudioOutputProvider —— AAudio 后端在播放到
-                // 曲尾时 framesRead 位置基准抖动会导致 hasPendingData() 永远 true、
-                // EOS 永远不达，歌曲播完无法自动切歌（"回跳 3 秒反复 / 不自动下一首"）。
-                // USB 独占在 AudioProcessor 层镜像输出到 DAC，不受输出后端影响。
-                return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(effectiveFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                    .setAudioProcessorChain(
-                        DefaultAudioSink.DefaultAudioProcessorChain(
-                            HiResSampleRateCapAudioProcessor(),
-                            SurroundDownmixProcessor(),
-                            com.theveloper.pixelplay.data.service.audioengine.HiFiEngineAudioProcessor().also {
-                                hiFiEngineProcessor = it
-                                audioProcessorProvider.registerProcessor(it)
-                            },
-                            // ⚡ 频谱采集：透传但偷看 PCM，供 Glyph Matrix 可视化驱动（不改声音）
-                            audioVisualizer.createProcessor(),
-                            // ⚡ USB 独占输出：镜像最终 PCM 到 USB DAC（激活时）
-                            com.theveloper.pixelplay.data.service.audioengine.UsbExclusiveAudioProcessor()
+                // ⚡ USB 独占：优先直写 DAC（ForwardingAudioSink 包装），
+                //   未激活时完全委托系统 AudioTrack，行为不变。
+                val usbExclusive = audioEngineSettings.usbExclusiveModeEnabled.value &&
+                    com.theveloper.pixelplay.data.service.usb.UsbAudioOutput.isActive()
+                val baseSink = if (usbExclusive) {
+                    // bit-perfect 路径：只保留频谱采集（透传），旁路 192k 限制、
+                    // 环绕下混与自定义 DSP；音量在 native 侧 0 dB 透传。
+                    DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(effectiveFloatOutput)
+                        .setEnableAudioOutputPlaybackParameters(false)
+                        .setAudioProcessorChain(
+                            DefaultAudioSink.DefaultAudioProcessorChain(
+                                audioVisualizer.createProcessor()
+                            )
                         )
-                    )
-                    .build()
+                        .build()
+                } else {
+                    DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(effectiveFloatOutput)
+                        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                        .setAudioProcessorChain(
+                            DefaultAudioSink.DefaultAudioProcessorChain(
+                                HiResSampleRateCapAudioProcessor(),
+                                SurroundDownmixProcessor(),
+                                com.theveloper.pixelplay.data.service.audioengine.HiFiEngineAudioProcessor().also {
+                                    hiFiEngineProcessor = it
+                                    audioProcessorProvider.registerProcessor(it)
+                                },
+                                // ⚡ 频谱采集：透传但偷看 PCM，供 Glyph Matrix 可视化驱动（不改声音）
+                                audioVisualizer.createProcessor()
+                            )
+                        )
+                        .build()
+                }
+                return com.theveloper.pixelplay.data.service.audioengine.DirectUsbAudioSink(
+                    baseSink,
+                    preferredOutputBytes = {
+                        (audioEngineSettings.usbOutputBitDepth.value.bits / 8).coerceIn(2, 4)
+                    },
+                )
             }
 
             override fun buildVideoRenderers(
@@ -2233,8 +2250,20 @@ class DualPlayerEngine @Inject constructor(
             }
         val dataSourceFactory = DefaultDataSource.Factory(context, okHttpDataSourceFactory)
         val resolvingFactory = ResolvingDataSource.Factory(dataSourceFactory, resolver)
-        val wavConversionFactory = com.theveloper.pixelplay.utils.WavConversionDataSource.Factory(context, resolvingFactory)
-        val extractorsFactory = DefaultExtractorsFactory()
+        val usbDirectMode = audioEngineSettings.usbExclusiveModeEnabled.value
+        // DoP 需要 DAC 至少支持 DSD64 对应的 176.4 kHz；能力不足时保持原有 DSD→PCM 解码。
+        val dopCapable = usbDirectMode &&
+            com.theveloper.pixelplay.data.service.usb.UsbAudioOutput.isActive() &&
+            (com.theveloper.pixelplay.data.service.usb.UsbAudioOutput.getCapabilities()
+                ?.sampleRates?.maxOrNull() ?: 0) >= 176_400
+        // USB 直写时可播放 DSD（DoP）：DFF 若先被 WavConversionDataSource 转成 PCM
+        // 就再也拿不到原始 DSD 位流，所以独占时跳过这层包装（WAV 由默认提取器处理）。
+        val mediaDataSourceFactory = if (dopCapable) {
+            resolvingFactory
+        } else {
+            com.theveloper.pixelplay.utils.WavConversionDataSource.Factory(context, resolvingFactory)
+        }
+        val baseExtractorsFactory = DefaultExtractorsFactory()
             // FLAG_WORKAROUND_IGNORE_EDIT_LISTS intentionally removed: it breaks Opus files
             // by discarding the edit list that encodes the pre-skip (encoder delay), causing
             // ExoPlayer to seek ~44-52s into the track on first playback.
@@ -2243,17 +2272,24 @@ class DualPlayerEngine @Inject constructor(
             // on the exact frame instead of jumping ±30 s on a VBR file.
             .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING)
             .setFlacExtractorFlags(FlacExtractor.FLAG_DISABLE_ID3_METADATA)
+        val extractorsFactory = if (dopCapable) {
+            com.theveloper.pixelplay.data.dsd.DsdDopExtractors.factory(baseExtractorsFactory)
+        } else {
+            baseExtractorsFactory
+        }
 
         val loadControl = buildAdaptiveLoadControl()
 
         return ExoPlayer.Builder(context, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(wavConversionFactory, extractorsFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(mediaDataSourceFactory, extractorsFactory))
             .setLoadControl(loadControl)
             .build().apply {
             setAudioAttributes(audioAttributes, false)
             val offloadPreferences = TrackSelectionParameters.AudioOffloadPreferences.Builder()
                 .setAudioOffloadMode(
-                    if (audioOffloadEnabled && !streamingModeEnabled) {
+                    if (audioOffloadEnabled && !streamingModeEnabled &&
+                        !audioEngineSettings.usbExclusiveModeEnabled.value
+                    ) {
                         TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
                     } else {
                         TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
@@ -3579,6 +3615,8 @@ class DualPlayerEngine @Inject constructor(
         cancelAudioOffloadFallback()
         scope.coroutineContext[Job]?.cancel()
         abandonAudioFocus()
+        // 释放 USB 独占接口与 native 线程，避免 Service 销毁后仍持续发送静音流。
+        runCatching { com.theveloper.pixelplay.data.service.usb.UsbAudioOutput.stop() }
         if (::playerA.isInitialized) {
             removeMasterPlayerListeners(playerA)
             onPlayerAboutToBeReleasedListener?.invoke(playerA)

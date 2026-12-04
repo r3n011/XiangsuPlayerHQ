@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Programm zur Hördaten-Studie -->
+
+    <!-- Statuskarten -->
+    <string name="research_state_not_participating_title">Hörverlauf teilen und kostenloses KI-Kontingent in der App erhalten</string>
+    <string name="research_join">Beitreten</string>
+    <string name="research_not_participating_note">Alles funktioniert auch ohne Beitritt.</string>
+    <string name="research_collecting_title">Hörverlauf wird vorbereitet</string>
+    <string name="research_collecting_progress_fmt">%1$d / %2$d Wiedergaben erfasst</string>
+    <string name="research_ready_title">Bereit – hochladen und 300K Tokens erhalten</string>
+    <string name="research_active_quota_fmt">Dieser Zeitraum %1$s / %2$s Tokens</string>
+    <string name="research_active_quota_left_fmt">Noch %1$s</string>
+    <string name="research_expires_fmt">Kontingent endet in %1$s</string>
+    <string name="research_expiring_title">Kontingent endet in %1$s – einmal hochladen, um um 5 Tage zu verlängern</string>
+    <string name="research_expired_title">Kontingent abgelaufen – einmal hochladen zum Wiederherstellen</string>
+    <string name="research_quota_exhausted_title">Zeitraumkontingent aufgebraucht – einmal hochladen, um 300K zurückzusetzen</string>
+    <string name="research_upload_now">Jetzt hochladen</string>
+    <string name="research_uploading">Wird hochgeladen…</string>
+    <string name="research_upload_failed_title">Upload fehlgeschlagen – deine Daten bleiben lokal</string>
+    <string name="research_retry">Erneut versuchen</string>
+    <string name="research_cooldown_title">Beendet, Abklingphase läuft</string>
+    <string name="research_cooldown_left_fmt">Noch %1$d Tage, bis du wieder beitreten kannst</string>
+    <string name="research_cooldown_note">Player und KI mit eigenem Key sind nicht betroffen.</string>
+    <string name="research_ended_title">Das Programm wurde beendet</string>
+    <string name="research_ended_note">Ausgegebenes Kontingent bleibt bis zum Ablauf nutzbar.</string>
+
+    <!-- Fortschrittskarte -->
+    <string name="research_progress_title">Teilnahmefortschritt</string>
+    <string name="research_progress_badge_done">Bereit</string>
+    <string name="research_progress_badge_left_fmt">Noch %1$d</string>
+    <string name="research_progress_badge_invalid">Ungültig</string>
+    <string name="research_row_history">Hörprotokolle</string>
+    <string name="research_row_history_value_fmt">%1$d / %2$d Wiedergaben</string>
+    <string name="research_row_first_upload">Erster Upload</string>
+    <string name="research_row_first_pending">Ausstehend</string>
+    <string name="research_row_first_done">Erledigt</string>
+    <string name="research_row_period_upload">Zeitraum-Upload</string>
+    <string name="research_row_period_left_fmt">Noch %1$d Tage</string>
+    <string name="research_row_period_uploaded">Hochgeladen</string>
+    <string name="research_row_tokens">Zeitraum-Tokens</string>
+    <string name="research_row_tokens_invalid_note">Abgelaufen – ungenutzte Tokens verfallen</string>
+    <string name="research_row_tokens_soon">Läuft bald ab</string>
+    <string name="research_tokens_valid_until_fmt">Gültig bis %1$s</string>
+    <string name="research_progress_autodaily_hint">Aktiviere den täglichen Auto-Upload, damit dein Kontingent während des Programms erhalten bleibt.</string>
+
+    <!-- Upload-Einstellungen -->
+    <string name="research_section_upload">Upload-Einstellungen</string>
+    <string name="research_switch_auto_daily">Täglicher Auto-Upload</string>
+    <string name="research_switch_auto_daily_note">Lädt tägliche Zuwächse hoch; das Kontingent bleibt während des Programms gültig</string>
+    <string name="research_switch_wifi">Nur über Wi-Fi hochladen</string>
+    <string name="research_switch_wifi_note">Wird automatisch ignoriert, wenn das Kontingent innerhalb von 24 Stunden endet</string>
+    <string name="research_last_upload">Letzter Upload</string>
+    <string name="research_last_upload_never">Nie</string>
+    <string name="research_plaintext_switch">Songnamen im Klartext hochladen</string>
+    <string name="research_plaintext_note">Standardmäßig aus. Es werden nur Song-Hashes hochgeladen, sofern du dies nicht aktivierst.</string>
+
+    <!-- Hinweise -->
+    <string name="research_section_notices">Programmhinweise</string>
+    <string name="research_notices_entry_subtitle">Regeländerungen und Frist-Erinnerungen, vollständiger Verlauf bleibt erhalten</string>
+    <string name="research_notices_entry_fmt">Programmhinweise · %1$d Beiträge</string>
+    <string name="research_legal_entry_title">Vereinbarung &amp; Datenschutz</string>
+    <string name="research_legal_entry_subtitle">Programmvereinbarung und Datenschutzergänzung</string>
+    <string name="research_section_data">Daten &amp; Beenden</string>
+    <string name="research_export_subtitle">Die von diesem Gerät hochgeladenen Hörprotokolle exportieren</string>
+    <string name="research_exit_subtitle">Key widerrufen und hochgeladene Protokolle löschen</string>
+    <string name="research_notice_pinned">Angepinnt</string>
+    <string name="research_notice_withdrawn">Zurückgezogen</string>
+    <string name="research_notice_type_rule">Regel</string>
+    <string name="research_notice_type_deadline">Frist</string>
+    <string name="research_notice_type_system">Hinweis</string>
+    <string name="research_notice_effective_note">Gültig ab Veröffentlichung</string>
+    <string name="research_notice_withdrawn_note_fmt">Zurückgezogen am %1$s: %2$s</string>
+    <string name="research_notices_empty">Noch keine Hinweise</string>
+    <string name="research_notices_offline">Offline – zwischengespeicherte Daten werden angezeigt</string>
+    <string name="research_notices_load_more">Mehr laden</string>
+
+    <!-- Rechtliches -->
+    <string name="research_legal_agreement_title">Programmvereinbarung</string>
+    <string name="research_legal_privacy_title">Datenschutzergänzung</string>
+    <string name="research_legal_agree">Zustimmen und fortfahren</string>
+    <string name="research_legal_required_note">Lies beide Dokumente, bevor du beitrittst.</string>
+    <string name="research_legal_offline_cached">Offline – zwischengespeicherte Kopie wird angezeigt</string>
+    <string name="research_legal_load_failed">Dokument konnte nicht geladen werden</string>
+    <string name="research_legal_retry">Erneut versuchen</string>
+
+    <!-- Beenden -->
+    <string name="research_exit">Beenden und Daten löschen</string>
+    <string name="research_exit_confirm_title">Programm beenden?</string>
+    <string name="research_exit_confirm_body_fmt">Dein Key wird sofort widerrufen und ungenutzte Tokens werden gelöscht. Hochgeladene Hörprotokolle werden innerhalb von 7 Werktagen gelöscht. Dasselbe Gerät kann %1$d Tage lang nicht erneut beitreten.</string>
+    <string name="research_exit_confirm">Beenden bestätigen</string>
+    <string name="research_cancel">Abbrechen</string>
+
+    <!-- Export -->
+    <string name="research_export">Meine Upload-Protokolle exportieren</string>
+    <string name="research_export_success">Protokolle exportiert</string>
+    <string name="research_export_failed">Export fehlgeschlagen</string>
+
+    <!-- Key-Karte -->
+    <string name="research_key_label">Lizenzschlüssel</string>
+    <string name="research_state_label">Status</string>
+    <string name="research_state_active">Aktiv</string>
+    <string name="research_state_pending">Warten auf ersten Upload</string>
+    <string name="research_state_expired">Abgelaufen</string>
+    <string name="research_state_disabled">Widerrufen</string>
+
+    <!-- KI-Kontingentleiste -->
+    <string name="research_quota_bar_label">KI-Kontingent dieses Zeitraums</string>
+    <string name="research_quota_bar_remaining_fmt">Noch %1$s Tokens</string>
+    <string name="research_quota_exhausted_hint">Zeitraumkontingent aufgebraucht. Einmal hochladen, um 300K zurückzusetzen, oder eigenen Key verwenden.</string>
+
+    <!-- Fehler / Sonstiges -->
+    <string name="research_error_network">Netzwerk nicht verfügbar – Daten bleiben lokal, versuche es später erneut</string>
+    <string name="research_error_withdraw_network">Austrittsanfrage wurde nicht übermittelt – versuche es später erneut</string>
+    <string name="research_upload_success_toast">Kontingent um 5 Tage verlängert, Tokens zurückgesetzt</string>
+    <string name="research_days_hours_fmt">%1$dd %2$dh</string>
+    <string name="research_days_fmt">%1$d Tage</string>
+    <string name="research_hours_fmt">%1$d Stunden</string>
+</resources>

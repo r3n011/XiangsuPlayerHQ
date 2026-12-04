@@ -2,6 +2,8 @@ package com.theveloper.pixelplay.data.research
 
 import com.theveloper.pixelplay.BuildConfig
 import com.theveloper.pixelplay.di.ResearchOkHttpClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -15,10 +17,11 @@ import javax.inject.Singleton
 /**
  * 「听歌数据研究计划」API 客户端（规范 03 §2 接口总览）。
  *
- * - 注册与公告/协议：无需签名
- * - 其余接口：密钥 + HMAC 请求签名（[ResearchSigner]，body 哈希对实际发送字节计算）
+ * - 注册与公告/协议：无需签名；其余接口：密钥 + HMAC 请求签名
+ * - ⚡ 所有请求都在 Dispatchers.IO 执行（OkHttp execute 是阻塞调用；
+ *   曾经在主线程直接调用 → NetworkOnMainThreadException，表现为「网络不可用」）
  * - 统一错误体 { error: { code, message, retryAfter } } → [ResearchApiException]
- * - 上游密钥只在服务端；客户端只连自家域名，不接触上游地址
+ * - 上游密钥只在服务端；客户端只连自家域名
  */
 @Singleton
 class ResearchApi @Inject constructor(
@@ -34,45 +37,40 @@ class ResearchApi @Inject constructor(
     }
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
-    /* ── 端点路径（canonical 签名用原样 path+query，不含域名） ── */
-
-    private fun legalPath(key: String, version: String?): String {
-        val base = "/activity/v1/legal/$key"
-        return if (version.isNullOrBlank()) base else "$base?version=$version"
-    }
-
     /* ── 注册（无需签名） ── */
 
-    fun enroll(request: ResearchEnrollRequest): ResearchEnrollResponse {
-        val body = json.encodeToString(ResearchEnrollRequest.serializer(), request)
-        val response = post(P_ENROLL, body, signed = false)
-        return parseBody(response, ResearchEnrollResponse.serializer())
-    }
+    suspend fun enroll(request: ResearchEnrollRequest): ResearchEnrollResponse =
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(ResearchEnrollRequest.serializer(), request)
+            val response = post(P_ENROLL, body, signed = false)
+            parseBody(response, ResearchEnrollResponse.serializer())
+        }
 
     /* ── 听歌事件上传（签名，幂等） ── */
 
-    fun listen(request: ResearchListenRequest): ResearchListenResponse {
-        val body = json.encodeToString(ResearchListenRequest.serializer(), request)
-        val response = post(P_LISTEN, body, signed = true)
-        return parseBody(response, ResearchListenResponse.serializer())
-    }
+    suspend fun listen(request: ResearchListenRequest): ResearchListenResponse =
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(ResearchListenRequest.serializer(), request)
+            val response = post(P_LISTEN, body, signed = true)
+            parseBody(response, ResearchListenResponse.serializer())
+        }
 
     /* ── 状态查询（签名，GET 空 body） ── */
 
-    fun me(): ResearchMeResponse {
+    suspend fun me(): ResearchMeResponse = withContext(Dispatchers.IO) {
         val response = get(P_ME, signed = true)
-        return parseBody(response, ResearchMeResponse.serializer())
+        parseBody(response, ResearchMeResponse.serializer())
     }
 
     /** 导出本设备上传记录（原始 JSON 字符串，由仓库层落盘） */
-    fun exportRaw(): String {
+    suspend fun exportRaw(): String = withContext(Dispatchers.IO) {
         val response = get(P_EXPORT, signed = true)
-        return parseRaw(response)
+        parseRaw(response)
     }
 
     /* ── 设置 / 退出（签名） ── */
 
-    fun setAutoDaily(autoDaily: Boolean) {
+    suspend fun setAutoDaily(autoDaily: Boolean): Unit = withContext(Dispatchers.IO) {
         val body = json.encodeToString(
             ResearchSettingsRequest.serializer(),
             ResearchSettingsRequest(autoDaily)
@@ -80,7 +78,7 @@ class ResearchApi @Inject constructor(
         post(P_SETTINGS, body, signed = true).use { /* 204 或空体即成功 */ }
     }
 
-    fun deleteMe() {
+    suspend fun deleteMe(): Unit = withContext(Dispatchers.IO) {
         val request = signedRequestBuilder("DELETE", P_ME, ByteArray(0))
             .delete(ByteArray(0).toRequestBody(jsonMedia))
             .build()
@@ -91,49 +89,61 @@ class ResearchApi @Inject constructor(
 
     /* ── 公告与协议（无需签名） ── */
 
-    fun notice(): ResearchNoticeFeed {
+    suspend fun notice(): ResearchNoticeFeed = withContext(Dispatchers.IO) {
         val response = get(P_NOTICE, signed = false)
-        return parseBody(response, ResearchNoticeFeed.serializer())
+        parseBody(response, ResearchNoticeFeed.serializer())
     }
 
-    fun notices(limit: Int = 20, cursor: String?): ResearchNoticePage {
-        val path = buildString {
-            append(P_NOTICES)
-            append("?limit=").append(limit)
-            if (!cursor.isNullOrBlank()) append("&cursor=").append(java.net.URLEncoder.encode(cursor, "UTF-8"))
+    suspend fun notices(limit: Int = 20, cursor: String?): ResearchNoticePage =
+        withContext(Dispatchers.IO) {
+            val path = buildString {
+                append(P_NOTICES)
+                append("?limit=").append(limit)
+                if (!cursor.isNullOrBlank()) {
+                    append("&cursor=").append(java.net.URLEncoder.encode(cursor, "UTF-8"))
+                }
+            }
+            val response = get(path, signed = false)
+            parseBody(response, ResearchNoticePage.serializer())
         }
-        val response = get(path, signed = false)
-        return parseBody(response, ResearchNoticePage.serializer())
+
+    suspend fun legalSummary(): ResearchLegalSummary = withContext(Dispatchers.IO) {
+        val response = get(P_LEGAL, signed = false)
+        parseBody(response, ResearchLegalSummary.serializer())
     }
 
-    fun legalSummary(): ResearchLegalSummary {
-        val response = get("/activity/v1/legal", signed = false)
-        return parseBody(response, ResearchLegalSummary.serializer())
-    }
-
-    fun legalDocument(key: String, version: String? = null): ResearchLegalDocument {
-        val response = get(legalPath(key, version), signed = false)
-        val wrapped = parseBody(response, ResearchLegalDocumentResponse.serializer())
-        return wrapped.document
-    }
+    suspend fun legalDocument(key: String, version: String? = null): ResearchLegalDocument =
+        withContext(Dispatchers.IO) {
+            val response = get(legalPath(key, version), signed = false)
+            val wrapped = parseBody(response, ResearchLegalDocumentResponse.serializer())
+            wrapped.document
+        }
 
     /* ── AI 转发（签名；流式由调用方按 SSE 读取） ── */
 
-    fun aiModels(): ResearchAiModelsResponse {
+    suspend fun aiModels(): ResearchAiModelsResponse = withContext(Dispatchers.IO) {
         val response = get(P_AI_MODELS, signed = true)
-        return parseBody(response, ResearchAiModelsResponse.serializer())
+        parseBody(response, ResearchAiModelsResponse.serializer())
     }
 
     /** 发起 ai/chat，返回未关闭的 [Response]；非流式由调用方解析，流式按 SSE 逐帧读 */
-    fun aiChatRaw(request: ResearchAiChatRequest): Response {
+    suspend fun aiChatRaw(request: ResearchAiChatRequest): Response = withContext(Dispatchers.IO) {
         val body = json.encodeToString(ResearchAiChatRequest.serializer(), request)
-        return post(P_AI_CHAT, body, signed = true, longReadTimeout = true)
+        post(P_AI_CHAT, body, signed = true, longReadTimeout = true)
     }
 
-    /** 就地解析非流式 AI 响应体（usage 透传上游；quota 从响应头取，见 [quotaFromHeaders]） */
-    fun parseAiChatBody(response: Response): String = parseRaw(response)
+    /** 就地解析非流式 AI 响应体（usage 透传上游；quota 从响应头取，见 [quotaFromHeaders]）。
+     *  读 body 同属网络 IO，必须切到 IO 线程（主线程直接读会抛 NetworkOnMainThreadException） */
+    suspend fun parseAiChatBody(response: Response): String = withContext(Dispatchers.IO) {
+        parseRaw(response)
+    }
 
-    /* ── 内部工具 ── */
+    /* ── 内部工具（均需在 IO 上下文调用） ── */
+
+    private fun legalPath(key: String, version: String?): String {
+        val base = "$P_LEGAL/$key"
+        return if (version.isNullOrBlank()) base else "$base?version=$version"
+    }
 
     private fun signedRequestBuilder(
         method: String,
@@ -174,7 +184,12 @@ class ResearchApi @Inject constructor(
         return client.newCall(builder.build()).execute()
     }
 
-    private fun post(path: String, jsonBody: String, signed: Boolean, longReadTimeout: Boolean = false): Response {
+    private fun post(
+        path: String,
+        jsonBody: String,
+        signed: Boolean,
+        longReadTimeout: Boolean = false
+    ): Response {
         val rawBody = jsonBody.toByteArray(Charsets.UTF_8)
         val requestBody: RequestBody = rawBody.toRequestBody(jsonMedia)
         val builder = if (signed) {
@@ -240,6 +255,7 @@ class ResearchApi @Inject constructor(
         private const val P_ME = "/activity/v1/me"
         private const val P_EXPORT = "/activity/v1/export"
         private const val P_SETTINGS = "/activity/v1/settings"
+        private const val P_LEGAL = "/activity/v1/legal"
         private const val P_AI_CHAT = "/activity/v1/ai/chat"
         private const val P_AI_MODELS = "/activity/v1/ai/models"
         private const val P_NOTICE = "/activity/v1/notice"

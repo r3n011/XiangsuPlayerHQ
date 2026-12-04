@@ -406,6 +406,15 @@
     <string name="onboarding_theme_dark">Dark</string>
     <string name="onboarding_step_finished_title">XiangsuPlayer</string>
     <string name="onboarding_step_finished_desc">That\'s everything set up — the rest is just music.</string>
+    <string name="onboarding_features">Highlights</string>
+    <string name="onboarding_step_stats_title">Listening Stats</string>
+    <string name="onboarding_step_stats_desc">See how much you listen with beautiful personal statistics.</string>
+    <string name="onboarding_tip_stats_1">Top artist and album statistics</string>
+    <string name="onboarding_tip_stats_2">Playback time tracking</string>
+    <string name="onboarding_tip_stats_3">Personal listening insights</string>
+    <string name="onboarding_tip_finished_1">Everything is set up and ready</string>
+    <string name="onboarding_tip_finished_2">Explore your music library</string>
+    <string name="onboarding_tip_finished_3">Tweak more in Settings anytime</string>
     <string name="onboarding_step_media_title">Media Library</string>
     <string name="onboarding_step_media_desc">Scanning runs by itself. Want only a few folders in? Just pick them.</string>
     <string name="onboarding_tip_media_1">Pull in every song on your phone in one scan</string>

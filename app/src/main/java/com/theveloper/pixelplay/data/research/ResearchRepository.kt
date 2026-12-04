@@ -91,8 +91,10 @@ class ResearchRepository @Inject constructor(
     private val authStore: ResearchAuthStore,
     private val api: ResearchApi,
     private val researchEventDao: ResearchEventDao,
+    private val eventRecorder: com.theveloper.pixelplay.data.research.ResearchEventRecorder,
     private val aiUsageDao: com.theveloper.pixelplay.data.database.AiUsageDao,
     private val userPreferencesRepository: UserPreferencesRepository,
+    private val playbackStatsRepository: com.theveloper.pixelplay.data.stats.PlaybackStatsRepository,
     private val workManager: androidx.work.WorkManager,
     @com.theveloper.pixelplay.di.AppScope private val appScope: CoroutineScope
 ) {
@@ -104,8 +106,29 @@ class ResearchRepository @Inject constructor(
     private val _lastLegalSource = MutableStateFlow<Map<String, String>>(emptyMap())
     val lastLegalSource: StateFlow<Map<String, String>> = _lastLegalSource.asStateFlow()
 
+    /** 最近一次协议拉取的精确失败原因（异常类名 + 消息），诊断行直接显示 */
+    private val _lastLegalError = MutableStateFlow<String?>(null)
+    val lastLegalError: StateFlow<String?> = _lastLegalError.asStateFlow()
+
     private val uploadMutex = Mutex()
-    private var lastFailedBatchId: String? = null
+
+    /** 参与前历史听歌记录导入（规范更新 2026-11-28）：首次上传含参与前的历史，凑满 20 条即激活。逐条换算哈希入队，只导入一次 */
+    suspend fun importExistingHistoryIfNeeded() {
+        if (userPreferencesRepository.researchHistoryImportedFlow.first()) return
+        userPreferencesRepository.setResearchHistoryImported(true)
+        val events = playbackStatsRepository.exportEventsForBackup()
+        var imported = 0
+        for (event in events.sortedBy { it.timestamp }) {
+            eventRecorder.recordSession(
+                songId = event.songId,
+                listenedMs = event.durationMs,
+                playedAtSec = (event.startTimestamp ?: event.timestamp) / 1000
+            )
+            imported++
+        }
+        Timber.tag("ResearchRepo").d("history import done: %d events", imported)
+        refresh(showLoading = false)
+    }
 
     private val legalCacheDir: File by lazy {
         File(context.filesDir, "research_legal").apply { mkdirs() }
@@ -286,9 +309,13 @@ class ResearchRepository @Inject constructor(
      */
     suspend fun loadLegalDocument(key: String, version: String? = null): ResearchLegalDocument? {
         val remote = runCatching { api.legalDocument(key, version) }
-            .onFailure { Timber.w(it, "ResearchRepository: legal/%s fetch failed", key) }
+            .onFailure {
+                Timber.w(it, "ResearchRepository: legal/%s fetch failed", key)
+                _lastLegalError.value = "${it.javaClass.simpleName}: ${it.message}"
+            }
             .getOrNull()
         if (remote != null) {
+            _lastLegalError.value = null
             Timber.tag("ResearchRepo").d("legal/%s loaded from server, contentLen=%d", key, remote.content.length)
             writeCachedFile("legal_$key.txt", remote.content)
             _lastLegalSource.value = _lastLegalSource.value + (key to "server")
@@ -329,7 +356,7 @@ class ResearchRepository @Inject constructor(
         return ResearchLegalDocument(
             key = key,
             title = if (key == "privacy") "隐私政策补充条款" else "活动用户协议",
-            version = "2026-11",
+            version = "2026-12",
             content = content
         )
     }
@@ -340,8 +367,8 @@ class ResearchRepository @Inject constructor(
      * @return true 注册成功；false 失败（错误已写入 uiState.uploadError）
      */
     suspend fun consentAndEnroll(): Boolean {
-        val agreementVersion = _uiState.value.legalAgreementVersion.ifBlank { "2026-11" }
-        val privacyVersion = _uiState.value.legalPrivacyVersion.ifBlank { "2026-11" }
+        val agreementVersion = _uiState.value.legalAgreementVersion.ifBlank { "2026-12" }
+        val privacyVersion = _uiState.value.legalPrivacyVersion.ifBlank { "2026-12" }
         val request = ResearchEnrollRequest(
             deviceCode = authStore.getOrCreateDeviceCode(),
             appVersion = BuildConfig.VERSION_NAME,
@@ -362,9 +389,11 @@ class ResearchRepository @Inject constructor(
             authStore.signKey = response.auth.signKey
             authStore.serverTimeOffsetSec = response.serverTime - System.currentTimeMillis() / 1000
             userPreferencesRepository.setResearchConsent(agreementVersion, privacyVersion, response.serverTime)
-            lastFailedBatchId = null
             refresh(showLoading = false)
-            // 已达标（旧队列残留）时自动触发首次上传
+            // 规范更新：首次上传含参与前的历史——先把播放历史导入事件队列，再判断门槛
+            importExistingHistoryIfNeeded()
+            refresh(showLoading = false)
+            // 已达标（历史导入 + 旧队列残留）时自动触发首次上传
             if (_uiState.value.phase == ResearchPhase.READY_FIRST_UPLOAD) {
                 uploadNow()
             }
@@ -385,7 +414,13 @@ class ResearchRepository @Inject constructor(
             false
         } catch (error: Exception) {
             Timber.w(error, "ResearchRepository: enroll network error")
-            _uiState.update { it.copy(uploadError = NETWORK_ERROR_HINT) }
+            // 精确异常透出（类名 + 消息），便于定位 App 内网络层问题
+            _uiState.update {
+                it.copy(
+                    uploadError = "网络错误：" + error.javaClass.simpleName + ": " +
+                        (error.message ?: "无消息")
+                )
+            }
             false
         }
     }
@@ -412,47 +447,50 @@ class ResearchRepository @Inject constructor(
                 return false
             }
 
-            var batchId = lastFailedBatchId ?: "b_${System.currentTimeMillis() / 1000}_" +
-                UUID.randomUUID().toString().take(8)
-            val events = researchEventDao.pendingBatch(MAX_BATCH).map { entity ->
-                ResearchListenEventPayload(
-                    songKey = entity.songKey,
-                    titleHash = entity.titleHash,
-                    artistHash = entity.artistHash,
-                    albumHash = entity.albumHash,
-                    source = entity.source,
-                    playedAt = entity.playedAt,
-                    durationSec = entity.durationSec,
-                    playedSec = entity.playedSec,
-                    completed = entity.completed,
-                    skipped = entity.skipped,
-                    playMode = entity.playMode,
-                    quality = entity.quality,
-                    title = entity.plainTitle,
-                    artist = entity.plainArtist,
-                    album = entity.plainAlbum
+            // 历史多就连续多批（规范更新：单批 ≤1000、服务端不限总条数）
+            var totalAccepted = 0
+            var batches = 0
+            while (batches < MAX_BATCHES_PER_CALL) {
+                val pending = researchEventDao.pendingBatch(MAX_BATCH)
+                if (pending.isEmpty()) break
+                // batchId 由队首事件 id 决定（确定性）：失败重试自动复用同一 id，幂等
+                val batchId = "b_" + pending.first().id
+                val events = pending.map { entity ->
+                    ResearchListenEventPayload(
+                        songKey = entity.songKey,
+                        titleHash = entity.titleHash,
+                        artistHash = entity.artistHash,
+                        albumHash = entity.albumHash,
+                        source = entity.source,
+                        playedAt = entity.playedAt,
+                        durationSec = entity.durationSec,
+                        playedSec = entity.playedSec,
+                        completed = entity.completed,
+                        skipped = entity.skipped,
+                        playMode = entity.playMode,
+                        quality = entity.quality,
+                        title = entity.plainTitle,
+                        artist = entity.plainArtist,
+                        album = entity.plainAlbum
+                    )
+                }
+                if (events.isEmpty()) break
+
+                val request = ResearchListenRequest(
+                    deviceCode = authStore.getOrCreateDeviceCode(),
+                    batchId = batchId,
+                    uploadedAt = System.currentTimeMillis() / 1000,
+                    events = events
                 )
-            }
-            if (events.isEmpty()) {
-                _uiState.update { it.copy(uploadInProgress = false) }
-                refresh(showLoading = false)
-                return true
+                val response = api.listen(request)
+                // 成功：删除已传事件（pendingBatch 与 events 同序，取最早的 N 条即本批）
+                deleteUploadedBatch(events.size)
+                totalAccepted += response.accepted
+                batches++
             }
 
-            val request = ResearchListenRequest(
-                deviceCode = authStore.getOrCreateDeviceCode(),
-                batchId = batchId,
-                uploadedAt = System.currentTimeMillis() / 1000,
-                events = events
-            )
-            val response = api.listen(request)
-            // 成功：删除已传事件（pendingBatch 与 events 同序，取最早的 N 条即本批）
-            deleteUploadedBatch(events.size)
-            lastFailedBatchId = null
-            userPreferencesRepository.setResearchLastUpload(
-                System.currentTimeMillis() / 1000,
-                response.accepted
-            )
+            val nowSec = System.currentTimeMillis() / 1000
+            userPreferencesRepository.setResearchLastUpload(nowSec, totalAccepted)
 
             // 上传后 /me 刷新资格与额度（响应只带 accepted/nextUploadAfter）
             refresh(showLoading = false)
@@ -460,8 +498,8 @@ class ResearchRepository @Inject constructor(
                 it.copy(
                     uploadInProgress = false,
                     uploadError = null,
-                    lastUploadAt = System.currentTimeMillis() / 1000,
-                    lastUploadCount = response.accepted
+                    lastUploadAt = nowSec,
+                    lastUploadCount = totalAccepted
                 )
             }
             return true
@@ -483,11 +521,14 @@ class ResearchRepository @Inject constructor(
             return false
         } catch (error: Exception) {
             Timber.w(error, "ResearchRepository: upload network error")
-            // 失败保留本地事件，记录 batchId 供重试复用（幂等）
-            lastFailedBatchId = lastFailedBatchId ?: "b_${System.currentTimeMillis() / 1000}_" +
-                UUID.randomUUID().toString().take(8)
+            // 失败保留本地事件；batchId 由队首事件 id 确定性生成，重试天然幂等
             _uiState.update {
-                it.copy(uploadInProgress = false, uploadError = NETWORK_ERROR_HINT, phase = ResearchPhase.UPLOAD_FAILED)
+                it.copy(
+                    uploadInProgress = false,
+                    uploadError = "网络错误：" + error.javaClass.simpleName + ": " +
+                        (error.message ?: "无消息"),
+                    phase = ResearchPhase.UPLOAD_FAILED
+                )
             }
             return false
         }
@@ -527,7 +568,9 @@ class ResearchRepository @Inject constructor(
     /* ── 设置 ─────────────────────────────────────────────────────────── */
 
     suspend fun setAutoDaily(enabled: Boolean) {
+        // 乐观更新：先写入本地并立即刷新 UI，再异步同步服务端（避免开关点了不动）
         userPreferencesRepository.setResearchAutoDaily(enabled)
+        _uiState.update { it.copy(autoDaily = enabled) }
         runCatching { api.setAutoDaily(enabled) }
             .onFailure { Timber.w(it, "ResearchRepository: setAutoDaily failed; 本地已记，稍后随上传同步") }
         refresh(showLoading = false)
@@ -535,10 +578,12 @@ class ResearchRepository @Inject constructor(
 
     suspend fun setWifiOnly(enabled: Boolean) {
         userPreferencesRepository.setResearchWifiOnly(enabled)
+        _uiState.update { it.copy(wifiOnly = enabled) }
     }
 
     suspend fun setPlaintextEnabled(enabled: Boolean) {
         userPreferencesRepository.setResearchPlaintextEnabled(enabled)
+        _uiState.update { it.copy(plaintextEnabled = enabled) }
     }
 
     /* ── 退出与冷却 ───────────────────────────────────────────────────── */
@@ -600,12 +645,20 @@ class ResearchRepository @Inject constructor(
 
     /* ── AI 代理（规范 03 §7：参与且额度充足时聊天走 /ai/chat） ────────── */
 
-    /** 会话生效且本周期还有剩余额度 → AI 走活动代理；否则回落用户自填 Key */
+    /**
+     * 会话生效且本周期还有剩余额度 → AI 走活动代理；否则回落用户自填 Key。
+     *
+     * ⚡ 冷启动竞态：额度数据来自 /me，网络未返回前 quotaLimitTokens=0。
+     *    此时不能直接判定「无额度」（否则有额度的用户也会被踢到自填 Key 链路，
+     *    表现为「明明有额度却报 no api key」）。额度未知时仍允许尝试，
+     *    由服务端返回 QUOTA_EXCEEDED / KEY_PENDING 等真实原因，上层展示精确提示。
+     */
     fun isAiProxyAvailable(): Boolean {
         val state = _uiState.value
         if (!authStore.hasSession()) return false
         val phase = state.phase
         if (phase != ResearchPhase.ACTIVE && phase != ResearchPhase.EXPIRING_SOON) return false
+        if (state.quotaLimitTokens <= 0) return true   // 额度尚未加载：交给服务端判定
         return state.quotaRemainingTokens > 0
     }
 
@@ -715,6 +768,7 @@ class ResearchRepository @Inject constructor(
 
     companion object {
         private const val MAX_BATCH = 1000
+        private const val MAX_BATCHES_PER_CALL = 8
         private const val DEFAULT_MIN_EVENTS = 20
         private const val DEBUG_MIN_EVENTS = 2
         private const val URGENT_WINDOW_SEC = 24L * 3600

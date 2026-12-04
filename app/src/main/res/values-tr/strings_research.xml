@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Listening Data Research Program (听歌数据研究计划) -->
+
+    <!-- State cards -->
+    <string name="research_state_not_participating_title">Uygulama içi ücretsiz AI kotası için dinleme geçmişinizi paylaşın</string>
+    <string name="research_join">Katıl</string>
+    <string name="research_not_participating_note">Katılmadan da her şey çalışır.</string>
+    <string name="research_collecting_title">Dinleme geçmişiniz hazırlanıyor</string>
+    <string name="research_collecting_progress_fmt">%1$d / %2$d çalma toplandı</string>
+    <string name="research_ready_title">Hazır — 300K Token almak için yükleyin</string>
+    <string name="research_active_quota_fmt">Bu dönem %1$s / %2$s Token</string>
+    <string name="research_active_quota_left_fmt">%1$s kaldı</string>
+    <string name="research_expires_fmt">Kota %1$s içinde sona eriyor</string>
+    <string name="research_expiring_title">Kota %1$s içinde sona eriyor — 5 gün uzatmak için bir kez yükleyin</string>
+    <string name="research_expired_title">Kota sona erdi — geri yüklemek için bir kez yükleyin</string>
+    <string name="research_quota_exhausted_title">Dönem kotası tükendi — 300K\'ya sıfırlamak için bir kez yükleyin</string>
+    <string name="research_upload_now">Şimdi yükle</string>
+    <string name="research_uploading">Yükleniyor…</string>
+    <string name="research_upload_failed_title">Yükleme başarısız — verileriniz hâlâ yerel</string>
+    <string name="research_retry">Yeniden dene</string>
+    <string name="research_cooldown_title">Çıkıldı, bekleme süresi</string>
+    <string name="research_cooldown_left_fmt">Yeniden katılmanız için %1$d gün</string>
+    <string name="research_cooldown_note">Oynatıcı ve kendi anahtarınızla AI etkilenmez.</string>
+    <string name="research_ended_title">Program sona erdi</string>
+    <string name="research_ended_note">Verilen kota süresi dolana kadar kullanılabilir kalır.</string>
+
+    <!-- Progress card -->
+    <string name="research_progress_title">Katılım ilerlemesi</string>
+    <string name="research_progress_badge_done">Hazır</string>
+    <string name="research_progress_badge_left_fmt">%1$d kaldı</string>
+    <string name="research_progress_badge_invalid">Geçersiz</string>
+    <string name="research_row_history">Dinleme kayıtları</string>
+    <string name="research_row_history_value_fmt">%1$d / %2$d çalma</string>
+    <string name="research_row_first_upload">İlk yükleme</string>
+    <string name="research_row_first_pending">Beklemede</string>
+    <string name="research_row_first_done">Tamamlandı</string>
+    <string name="research_row_period_upload">Dönem yüklemesi</string>
+    <string name="research_row_period_left_fmt">%1$d gün kaldı</string>
+    <string name="research_row_period_uploaded">Yüklendi</string>
+    <string name="research_row_tokens">Dönem Tokenları</string>
+    <string name="research_row_tokens_invalid_note">Süresi doldu — kullanılmayan Tokenlar geçersiz olur</string>
+    <string name="research_row_tokens_soon">Tükeniyor</string>
+    <string name="research_tokens_valid_until_fmt">%1$s tarihine kadar geçerli</string>
+    <string name="research_progress_autodaily_hint">Program boyunca kotanızı canlı tutmak için günlük otomatik yüklemeyi açın.</string>
+
+    <!-- Upload settings -->
+    <string name="research_section_upload">Yükleme ayarları</string>
+    <string name="research_switch_auto_daily">Günlük otomatik yükleme</string>
+    <string name="research_switch_auto_daily_note">Her gün artışlar yüklenir; program boyunca kota geçerli kalır</string>
+    <string name="research_switch_wifi">Yalnızca Wi-Fi üzerinden yükle</string>
+    <string name="research_switch_wifi_note">Kota 24 saat içinde sona erdiğinde otomatik olarak yok sayılır</string>
+    <string name="research_last_upload">Son yükleme</string>
+    <string name="research_last_upload_never">Hiçbir zaman</string>
+    <string name="research_plaintext_switch">Şarkı adlarını düz metin olarak yükle</string>
+    <string name="research_plaintext_note">Varsayılan olarak kapalı. Bunu etkinleştirmediğiniz sürece yalnızca şarkı karmaları yüklenir.</string>
+
+    <!-- Notices -->
+    <string name="research_section_notices">Program bildirimleri</string>
+    <string name="research_notices_entry_subtitle">Kural değişiklikleri ve son tarih hatırlatmaları, tüm geçmiş saklanır</string>
+    <string name="research_notices_entry_fmt">Program bildirimleri · %1$d gönderi</string>
+    <string name="research_legal_entry_title">Sözleşme ve gizlilik</string>
+    <string name="research_legal_entry_subtitle">Program sözleşmesi ve gizlilik eki</string>
+    <string name="research_section_data">Veriler ve çıkış</string>
+    <string name="research_export_subtitle">Bu cihazdan yüklenen dinleme kayıtlarını dışa aktar</string>
+    <string name="research_exit_subtitle">Anahtarı iptal et ve yüklenen kayıtları sil</string>
+    <string name="research_notice_pinned">Sabitlendi</string>
+    <string name="research_notice_withdrawn">Geri çekildi</string>
+    <string name="research_notice_type_rule">Kural</string>
+    <string name="research_notice_type_deadline">Son tarih</string>
+    <string name="research_notice_type_system">Bildirim</string>
+    <string name="research_notice_effective_note">Yayınlandığı andan itibaren geçerli</string>
+    <string name="research_notice_withdrawn_note_fmt">%1$s tarihinde geri çekildi: %2$s</string>
+    <string name="research_notices_empty">Henüz bildirim yok</string>
+    <string name="research_notices_offline">Çevrimdışı — önbelleklenmiş veriler gösteriliyor</string>
+    <string name="research_notices_load_more">Daha fazla yükle</string>
+
+    <!-- Legal -->
+    <string name="research_legal_agreement_title">Program sözleşmesi</string>
+    <string name="research_legal_privacy_title">Gizlilik eki</string>
+    <string name="research_legal_agree">Kabul et ve devam et</string>
+    <string name="research_legal_required_note">Katılmadan önce iki belgeyi de okuyun.</string>
+    <string name="research_legal_offline_cached">Çevrimdışı — önbelleklenmiş kopya gösteriliyor</string>
+    <string name="research_legal_load_failed">Belge yüklenemedi</string>
+    <string name="research_legal_retry">Yeniden dene</string>
+
+    <!-- Exit -->
+    <string name="research_exit">Çık ve verileri sil</string>
+    <string name="research_exit_confirm_title">Programdan çıkılsın mı?</string>
+    <string name="research_exit_confirm_body_fmt">Anahtarınız hemen iptal edilir ve kullanılmayan Tokenlar temizlenir. Yüklenen dinleme kayıtları 7 iş günü içinde silinir. Aynı cihaz %1$d gün boyunca yeniden katılamaz.</string>
+    <string name="research_exit_confirm">Çıkışı onayla</string>
+    <string name="research_cancel">İptal</string>
+
+    <!-- Export -->
+    <string name="research_export">Yükleme kayıtlarımı dışa aktar</string>
+    <string name="research_export_success">Kayıtlar dışa aktarıldı</string>
+    <string name="research_export_failed">Dışa aktarma başarısız</string>
+
+    <!-- Key card -->
+    <string name="research_key_label">Lisans anahtarı</string>
+    <string name="research_state_label">Durum</string>
+    <string name="research_state_active">Etkin</string>
+    <string name="research_state_pending">İlk yükleme bekleniyor</string>
+    <string name="research_state_expired">Süresi doldu</string>
+    <string name="research_state_disabled">İptal edildi</string>
+
+    <!-- AI quota bar -->
+    <string name="research_quota_bar_label">Bu dönem AI kotası</string>
+    <string name="research_quota_bar_remaining_fmt">%1$s Token kaldı</string>
+    <string name="research_quota_exhausted_hint">Dönem kotası tükendi. 300K\'ya sıfırlamak için bir kez yükleyin veya kendi anahtarınızı kullanın.</string>
+
+    <!-- Errors / misc -->
+    <string name="research_error_network">Ağ kullanılamıyor — veriler yerel kalır, daha sonra tekrar deneyin</string>
+    <string name="research_error_withdraw_network">Çıkış isteği iletilemedi — daha sonra tekrar deneyin</string>
+    <string name="research_upload_success_toast">Kota 5 gün yenilendi, Tokenlar sıfırlandı</string>
+    <string name="research_days_hours_fmt">%1$dg %2$dsa</string>
+    <string name="research_days_fmt">%1$d gün</string>
+    <string name="research_hours_fmt">%1$d saat</string>
+</resources>

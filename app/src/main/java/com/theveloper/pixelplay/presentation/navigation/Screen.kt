@@ -43,6 +43,17 @@ sealed class Screen(val route: String) {
         fun createRoute(entryId: String) = "toplist_detail/$entryId"
     }
     object RecentlyPlayed : Screen("recently_played")
+    object HomeFeedTracks : Screen("home_feed_tracks/{section}") {
+        fun createRoute(section: String) = "home_feed_tracks/$section"
+    }
+
+    /** 首页在线推荐卡片的分区 id（与 HomeScreen 卡片 id 保持一致）。 */
+    object HomeFeedSection {
+        const val DAILY_RECOMMEND = "daily_recommend"
+        const val FOR_YOU = "for_you"
+        const val TODAY_TRENDING = "today_trending"
+        const val TODAY_HOT = "today_hot"
+    }
     object Stats : Screen("stats")
     object GenreDetail : Screen("genre_detail/{genreId}") { // New screen
         fun createRoute(genreId: String) = "genre_detail/$genreId"

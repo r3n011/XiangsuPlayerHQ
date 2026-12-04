@@ -458,6 +458,7 @@ private fun getSettingsCategoryTitles(): Map<String, String> {
         SettingsCategory.DEVELOPER.id to stringResource(R.string.settings_search_category_developer),
         SettingsCategory.EQUALIZER.id to stringResource(R.string.settings_search_category_equalizer),
         SettingsCategory.USB_EXCLUSIVE.id to stringResource(R.string.settings_category_usb_exclusive_title),
+        SettingsCategory.SOULSEEK_SHARING.id to stringResource(R.string.settings_category_soulseek_title),
         SettingsCategory.DEVICE_CAPABILITIES.id to stringResource(R.string.settings_search_category_device_capabilities),
         SettingsCategory.GLYPH_MATRIX.id to stringResource(R.string.settings_category_glyph_matrix_title),
         SettingsCategory.UPDATES.id to stringResource(R.string.settings_category_updates_title),
@@ -1467,6 +1468,7 @@ private fun getCategoryColors(category: SettingsCategory, isDark: Boolean): Pair
             SettingsCategory.LIBRARY -> Color(0xFF004A77) to Color(0xFFC2E7FF) 
             SettingsCategory.DOWNLOAD -> Color(0xFF3B3B6B) to Color(0xFFDDE1FF)
             SettingsCategory.USB_EXCLUSIVE -> Color(0xFF4A3000) to Color(0xFFFFDF9E)
+            SettingsCategory.SOULSEEK_SHARING -> Color(0xFF004E5A) to Color(0xFFB8F0F6)
             SettingsCategory.APPEARANCE -> Color(0xFF7D5260) to Color(0xFFFFD8E4) 
             SettingsCategory.PLAYBACK -> Color(0xFF633B48) to Color(0xFFFFD8EC) 
             SettingsCategory.BEHAVIOR -> Color(0xFF3E4C63) to Color(0xFFD7E3FF)
@@ -1488,6 +1490,7 @@ private fun getCategoryColors(category: SettingsCategory, isDark: Boolean): Pair
             SettingsCategory.LIBRARY -> Color(0xFFD7E3FF) to Color(0xFF005AC1)
             SettingsCategory.DOWNLOAD -> Color(0xFFDDE1FF) to Color(0xFF2A2A5A)
             SettingsCategory.USB_EXCLUSIVE -> Color(0xFFFFDF9E) to Color(0xFF3D2A00)
+            SettingsCategory.SOULSEEK_SHARING -> Color(0xFFB8F0F6) to Color(0xFF002F36)
             SettingsCategory.APPEARANCE -> Color(0xFFFFD8E4) to Color(0xFF631835)
             SettingsCategory.PLAYBACK -> Color(0xFFFFD8EC) to Color(0xFF631B4B)
             SettingsCategory.BEHAVIOR -> Color(0xFFD7E3FF) to Color(0xFF253347)

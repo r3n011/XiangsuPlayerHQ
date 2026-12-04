@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_category_plugins_title">플러그인</string>
+    <string name="settings_category_plugins_subtitle">플러그인 스토어 및 기능 확장</string>
+
+    <string name="plugin_refresh">새로고침</string>
+    <string name="plugin_tab_installed">설치됨</string>
+    <string name="plugin_tab_store">스토어</string>
+    <string name="plugin_empty_installed">설치된 플러그인이 없습니다. 스토어 탭에서 둘러보세요.</string>
+    <string name="plugin_store_hint">플러그인은 격리된 QuickJS 샌드박스에서 실행됩니다. 매니페스트에 선언된 권한만 부여됩니다.</string>
+    <string name="plugin_install">설치</string>
+    <string name="plugin_installing">설치 중…</string>
+    <string name="plugin_installed">설치됨</string>
+    <string name="plugin_update">업데이트</string>
+    <string name="plugin_retry">다시 시도</string>
+    <string name="plugin_import_local">로컬 플러그인 가져오기 (.zip)</string>
+    <string name="plugin_permissions">권한</string>
+    <string name="plugin_high_risk_hint">고위험 권한이 포함되어 있습니다. 활성화하기 전에 플러그인 약관을 읽어 주세요.</string>
+    <string name="plugin_actions">플레이어 동작</string>
+    <string name="plugin_open_panel">플러그인 패널 열기</string>
+    <string name="plugin_receipts">최근 실행 기록</string>
+    <string name="plugin_no_receipts">아직 실행 기록이 없습니다</string>
+    <string name="plugin_clear_data">데이터 지우기</string>
+    <string name="plugin_uninstall">제거</string>
+    <string name="plugin_agree">동의하고 계속</string>
+    <string name="plugin_decline">거부</string>
+    <string name="plugin_agreement_title">플러그인 약관</string>
+    <string name="plugin_store_agreement_title">플러그인 스토어 약관</string>
+    <string name="plugin_terms">사용자 약관</string>
+    <string name="plugin_privacy">개인정보 처리방침</string>
+    <string name="plugin_open_center">플러그인 센터 열기</string>
+    <string name="plugin_state_running">실행 중</string>
+    <string name="plugin_state_disabled">비활성화됨</string>
+    <string name="plugin_status_online">온라인</string>
+    <string name="plugin_status_offline">비활성화됨</string>
+
+    <string name="plugin_cap_media">미디어 제어</string>
+    <string name="plugin_cap_library">라이브러리 접근</string>
+    <string name="plugin_cap_notification">알림</string>
+    <string name="plugin_cap_storage">로컬 저장소</string>
+    <string name="plugin_cap_share">시스템 공유</string>
+    <string name="plugin_cap_ai">AI 어시스턴트</string>
+    <string name="plugin_cap_theme">테마</string>
+    <string name="plugin_cap_network">네트워크</string>
+    <string name="plugin_cap_lyrics">가사</string>
+    <string name="plugin_cap_cast">캐스트</string>
+    <string name="plugin_cap_device">기기 브리지</string>
+    <string name="plugin_cap_source">음원</string>
+    <string name="plugin_cap_clipboard">클립보드</string>
+    <string name="plugin_cap_navigation">링크 열기</string>
+    <string name="plugin_cap_other">확장</string>
+
+    <string name="plugin_stat_agreement">약관</string>
+    <string name="plugin_stat_agreed">동의함</string>
+    <string name="plugin_stat_not_agreed">대기 중</string>
+    <string name="plugin_stat_actions">동작</string>
+    <string name="plugin_stat_receipts">실행 기록</string>
+
+    <string name="plugin_toggle_hint">활성화하면 플러그인을 실행하고 동작을 수신합니다</string>
+    <string name="plugin_dock_title">플레이어 동작</string>
+    <string name="plugin_dock_hint">탭하여 한 번 실행</string>
+    <string name="plugin_action_once">한 번 실행</string>
+</resources>

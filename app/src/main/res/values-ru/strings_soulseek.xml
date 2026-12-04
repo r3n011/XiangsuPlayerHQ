@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soulseek_source_name">Soulseek</string>
+    <string name="soulseek_state_connecting">Подключение к Soulseek…</string>
+    <string name="soulseek_state_error">Soulseek: %1$s</string>
+    <string name="soulseek_retry">Повторить</string>
+    <string name="soulseek_searching">Поиск в Soulseek…</string>
+    <string name="soulseek_connecting_peer">Подключение к пиру…</string>
+    <string name="soulseek_free_slot">Свободный слот</string>
+    <string name="soulseek_queue_position">Очередь %1$d</string>
+    <string name="soulseek_filter_all">Все</string>
+    <string name="soulseek_filter_lossless">Без потерь</string>
+    <string name="soulseek_filter_high_bitrate">320k+</string>
+    <string name="soulseek_filter_free_slots">Только свободные слоты</string>
+    <string name="soulseek_consent_title">О Soulseek (P2P)</string>
+    <string name="soulseek_consent_body">Soulseek — одноранговая сеть: поиск подключается напрямую к компьютерам других пользователей, а аудио передаётся из их общих файлов, а не с наших серверов. Доступность, скорость и качество зависят от этих узлов.\n\nВ этом режиме PixelPlay только скачивает и воспроизводит поток — он не загружает и не раздаёт ваши локальные файлы. Убедитесь, что имеете право доступа к искомому контенту.</string>
+    <string name="soulseek_consent_accept">Понятно</string>
+    <string name="soulseek_consent_decline">Не сейчас</string>
+    <!-- Optional sharing (Phase B) -->
+    <string name="soulseek_share_section">Общий доступ Soulseek</string>
+    <string name="soulseek_share_intro_title">Как работает общий доступ P2P</string>
+    <string name="soulseek_share_intro_subtitle">Общий доступ необязателен и по умолчанию отключён. Нажмите, чтобы прочитать уведомление и разрешить загрузки.</string>
+    <string name="soulseek_share_guest_title">Аккаунт для поиска (автоматический)</string>
+    <string name="soulseek_share_account_title">Аккаунт для общего доступа</string>
+    <string name="soulseek_share_account_signed_in">Вы вошли — общий доступ доступен</string>
+    <string name="soulseek_share_account_signed_out">Вы не вошли — общий доступ недоступен</string>
+    <string name="soulseek_share_account_dialog_title">Аккаунт Soulseek для общего доступа</string>
+    <string name="soulseek_share_account_dialog_hint">Ежедневный поиск использует автоматический гостевой аккаунт. Чтобы загружать файлы, войдите в свой аккаунт Soulseek.</string>
+    <string name="soulseek_share_username">Имя пользователя Soulseek</string>
+    <string name="soulseek_share_password">Пароль</string>
+    <string name="soulseek_share_account_save">Войти</string>
+    <string name="soulseek_share_account_saved">Аккаунт сохранён — переподключение</string>
+    <string name="soulseek_share_settings_section">Настройки общего доступа</string>
+    <string name="soulseek_share_enable_title">Делиться моей музыкой (загрузка)</string>
+    <string name="soulseek_share_enable_subtitle">По умолчанию отключено. Требуются аккаунт, папка и явное согласие; только Wi-Fi.</string>
+    <string name="soulseek_share_folder_title">Общая папка</string>
+    <string name="soulseek_share_folder_none">Папка не выбрана — нажмите, чтобы выбрать</string>
+    <string name="soulseek_share_wifi_title">Загружать только через Wi-Fi</string>
+    <string name="soulseek_share_wifi_subtitle">При мобильном интернете загрузки автоматически приостанавливаются, поэтому общий доступ никогда не расходует ваш трафик.</string>
+    <string name="soulseek_share_metered_warning">Обнаружен мобильный интернет — загрузки автоматически приостановлены.</string>
+    <string name="soulseek_share_index_title">Общая библиотека</string>
+    <string name="soulseek_share_index_value">%1$d файлов · %2$d папок</string>
+    <string name="soulseek_share_indexing">Индексация…</string>
+    <string name="soulseek_share_active_title">Активные загрузки</string>
+    <string name="soulseek_share_active_value">%1$d соединение(й)</string>
+    <string name="soulseek_share_consent_title">Прежде чем делиться</string>
+    <string name="soulseek_share_consent_body">Soulseek — одноранговая сеть: если вы включите общий доступ, другие пользователи смогут скачивать файлы из выбранной вами папки, и эти загрузки будут использовать вашу исходящую полосу пропускания.\n\n• Общий доступ предоставляется только к выбранной папке, в режиме только для чтения.\n• Загрузки выполняются только через Wi-Fi; мобильный интернет автоматически приостанавливает их.\n• Делитесь только тем контентом, которым владеете или на распространение которого имеете право.\n• Вы можете отключить общий доступ в любой момент; по умолчанию он отключён.\n\nРазрешить общий доступ?</string>
+    <string name="soulseek_share_error_account">Сначала войдите в свой аккаунт Soulseek</string>
+    <string name="soulseek_share_error_consent">Сначала прочитайте и примите уведомление об общем доступе</string>
+    <string name="soulseek_share_error_folder">Сначала выберите папку для общего доступа</string>
+    <string name="soulseek_share_error_account_invalid">Имя пользователя и пароль не могут быть пустыми</string>
+</resources>

@@ -18,7 +18,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForwardIos
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -354,83 +358,59 @@ private fun ParticipatingContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-    }
-
-    // 公告入口
-    SettingsSubsection(title = stringResource(R.string.research_section_notices)) {
-        SettingsCard(modifier = Modifier.clickable { onOpenNotices() }) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.research_section_notices),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                if (uiState.hasUnreadNotice) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.error),
-                    )
-                    Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.height(14.dp))
+                // 立即上传（显式按钮：规范 §2 结构第 4 项）
+                Button(
+                    onClick = { viewModel.uploadNow() },
+                    enabled = !uiState.uploadInProgress && uiState.collectedEvents > 0,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (uiState.uploadInProgress) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.research_uploading))
+                    } else {
+                        Text(stringResource(R.string.research_upload_now))
+                    }
                 }
-                Icon(
-                    Icons.Rounded.ArrowForwardIos,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
             }
         }
     }
 
-    // 协议与隐私
-    SettingsCard(modifier = Modifier.clickable { onOpenLegal() }) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.research_legal_agreement_title) + " / " +
-                    stringResource(R.string.research_legal_privacy_title),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                Icons.Rounded.ArrowForwardIos,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
-            )
-        }
-    }
-
-    // 导出
-    SettingsCard(modifier = Modifier.clickable { onExport() }) {
-        Text(
-            text = stringResource(R.string.research_export),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(16.dp),
+    // 公告 / 协议 / 导出 / 退出：统一走标准设置条目行（图标 + 标题 + 副标题 + 箭头）
+    SettingsSubsection(title = stringResource(R.string.research_section_notices)) {
+        ResearchActionRow(
+            icon = Icons.Rounded.Campaign,
+            title = stringResource(R.string.research_section_notices),
+            subtitle = stringResource(R.string.research_notices_entry_subtitle),
+            showDot = uiState.hasUnreadNotice,
+            onClick = onOpenNotices,
+        )
+        ResearchActionRow(
+            icon = Icons.Rounded.Description,
+            title = stringResource(R.string.research_legal_entry_title),
+            subtitle = stringResource(R.string.research_legal_entry_subtitle),
+            onClick = onOpenLegal,
         )
     }
 
-    Spacer(Modifier.height(8.dp))
-
-    // 退出并删除数据
-    SettingsCard(modifier = Modifier.clickable { onConfirmExit() }) {
-        Text(
-            text = stringResource(R.string.research_exit),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(16.dp),
+    SettingsSubsection(title = stringResource(R.string.research_section_data)) {
+        ResearchActionRow(
+            icon = Icons.Rounded.FileDownload,
+            title = stringResource(R.string.research_export),
+            subtitle = stringResource(R.string.research_export_subtitle),
+            onClick = onExport,
+        )
+        ResearchActionRow(
+            icon = Icons.Rounded.DeleteOutline,
+            title = stringResource(R.string.research_exit),
+            subtitle = stringResource(R.string.research_exit_subtitle),
+            isDanger = true,
+            onClick = onConfirmExit,
         )
     }
 
@@ -441,6 +421,70 @@ private fun ParticipatingContent(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
+}
+
+/** 标准设置条目行（与其它设置页一致：40dp 圆角图标底 + 标题/副标题 + 箭头） */
+@Composable
+private fun ResearchActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    showDot: Boolean = false,
+    isDanger: Boolean = false,
+) {
+    val accent = if (isDanger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    SettingsCard(modifier = Modifier.clickable { onClick() }) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (isDanger) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.error),
+                )
+                Spacer(Modifier.width(10.dp))
+            }
+            Icon(
+                Icons.Rounded.ArrowForwardIos,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -683,20 +727,24 @@ private fun Badge(text: String, color: Color) {
 
 /* ── 通用小件 ─────────────────────────────────────────────────────────── */
 
+/** 分区标题 + 内容（与设置页其它分区完全一致：labelMedium/primary、start 12dp、底部 10dp） */
 @Composable
 private fun SettingsSubsection(title: String, content: @Composable () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-        Spacer(Modifier.height(8.dp))
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 4.dp),
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp)),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         content()
-        Spacer(Modifier.height(10.dp))
     }
+    Spacer(modifier = Modifier.height(10.dp))
 }
 
 @Composable

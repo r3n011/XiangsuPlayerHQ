@@ -608,4 +608,14 @@
     <string name="source_badge_kugou">Kugou</string>
     <string name="source_badge_netease">NetEase</string>
     <string name="startup_preparing">준비 중…</string>
+    <string name="search_history_clear_title">검색 기록 지우기</string>
+    <string name="search_history_clear_message">저장된 검색어가 모두 삭제되며 되돌릴 수 없습니다.</string>
+    <string name="chat_tab_contacts">연락처</string>
+    <string name="chat_contacts_search">연락처 검색</string>
+    <string name="chat_contacts_empty">아직 연락처가 없습니다</string>
+    <string name="chat_retry">다시 시도</string>
+    <string name="chat_copy_message">메시지 복사</string>
+    <string name="chat_contacts_start_hint">탭하여 채팅 시작</string>
+    <string name="about_acknowledgements_yoplayer_desc">YoPlayer — USB DAC 직접 출력 및 Soulseek P2P 참고 구현</string>
+    <string name="about_acknowledgements_musicli_desc">MusicLi — 다중 소스 가사 아키텍처 참고</string>
 </resources>

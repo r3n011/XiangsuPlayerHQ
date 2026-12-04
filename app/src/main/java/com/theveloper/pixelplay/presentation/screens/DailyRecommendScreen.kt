@@ -173,7 +173,7 @@ fun DailyRecommendScreen(
             onAddToPlayList = { /* 播放列表页提供，此处占位 */ },
             onDeleteFromDevice = playerViewModel::deleteFromDevice,
             onNavigateToAlbum = {
-                navController.navigateSafely(Screen.AlbumDetail.createRoute(song.albumId))
+                playerViewModel.triggerAlbumNavigationFromPlayer(song)
                 showSongInfoSheet = false
             },
             onNavigateToArtist = {

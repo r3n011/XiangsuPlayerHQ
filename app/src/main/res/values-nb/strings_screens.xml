@@ -608,4 +608,14 @@
     <string name="source_badge_kugou">Kugou</string>
     <string name="source_badge_netease">NetEase</string>
     <string name="startup_preparing">Forbereder…</string>
+    <string name="search_history_clear_title">Slett søkehistorikk</string>
+    <string name="search_history_clear_message">Dette fjerner alle lagrede søk. Det kan ikke angres.</string>
+    <string name="chat_tab_contacts">Kontakter</string>
+    <string name="chat_contacts_search">Søk i kontakter</string>
+    <string name="chat_contacts_empty">Ingen kontakter ennå</string>
+    <string name="chat_retry">Prøv igjen</string>
+    <string name="chat_copy_message">Kopier melding</string>
+    <string name="chat_contacts_start_hint">Trykk for å starte en samtale</string>
+    <string name="about_acknowledgements_yoplayer_desc">YoPlayer – referanse for direkte USB-DAC-utgang og Soulseek P2P</string>
+    <string name="about_acknowledgements_musicli_desc">MusicLi – referanse for flerkilde-tekstarkitektur</string>
 </resources>

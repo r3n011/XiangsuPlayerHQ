@@ -11,6 +11,12 @@ interface LyricsRepository {
     suspend fun getStoredLyrics(song: Song): Pair<Lyrics, String>?
 
     /**
+     * 已存的原始歌词文本（DB / JSON / 内存 / Song 内联），不发网络请求。
+     * 供 AI 翻译等只需要正文、不关心解析结果的地方使用。
+     */
+    suspend fun getStoredRawLyrics(song: Song): String?
+
+    /**
      * Get lyrics for a song with source preference support.
      * 
      * @param song The song to get lyrics for

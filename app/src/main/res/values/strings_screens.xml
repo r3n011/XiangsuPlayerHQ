@@ -172,6 +172,8 @@
     <string name="playlist_search_hint">Search songs in this playlist</string>
     <string name="playlist_search_result_count">%1$d songs</string>
     <string name="recent_searches">Recent searches</string>
+    <string name="search_history_clear_title">Clear search history</string>
+    <string name="search_history_clear_message">This removes every saved search. It cannot be undone.</string>
     <string name="clear_all">Clear all</string>
     <string name="cd_search_history_icon">History</string>
     <string name="cd_delete_search_history_item">Delete search history item</string>
@@ -555,4 +557,6 @@
     <string name="audiobook_search_clear">Clear</string>
     <string name="audiobook_search_initial">Type a keyword to search audiobooks</string>
     <string name="audiobook_search_empty">No audiobooks found for “%1$s”</string>
+    <string name="about_acknowledgements_yoplayer_desc">YoPlayer — reference for direct USB DAC output and Soulseek P2P</string>
+    <string name="about_acknowledgements_musicli_desc">MusicLi — reference for the multi-source lyrics architecture</string>
 </resources>

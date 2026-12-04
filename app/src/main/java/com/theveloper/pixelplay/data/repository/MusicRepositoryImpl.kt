@@ -112,6 +112,8 @@ class MusicRepositoryImpl @Inject constructor(
     companion object {
         /** Maximum number of search results to load at once to avoid memory issues with large libraries. */
         private const val SEARCH_RESULTS_LIMIT = 100
+        /** 搜索历史最多保留条数（超出按时间淘汰）。 */
+        private const val MAX_SEARCH_HISTORY_ENTRIES = 50
         private const val UNKNOWN_GENRE_NAME = "Unknown"
         private const val UNKNOWN_GENRE_ID = "unknown"
     }
@@ -684,15 +686,24 @@ class MusicRepositoryImpl @Inject constructor(
                 SearchFilterType.KUWO_MUSIC -> flowOf(emptyList())
                 SearchFilterType.BILIBILI_MUSIC -> flowOf(emptyList())
                 SearchFilterType.LX_MUSIC -> flowOf(emptyList())
+                SearchFilterType.SOULSEEK -> flowOf(emptyList())
                 SearchFilterType.AI_SEARCH -> flowOf(emptyList())
             }
         }.flowOn(Dispatchers.Default)
     }
 
     override suspend fun addSearchHistoryItem(query: String) {
+        val normalized = query.trim()
+            .replace(Regex("\\s+"), " ")
+            .take(200)
+        if (normalized.isBlank()) return
         withContext(Dispatchers.IO) {
-            searchHistoryDao.deleteByQuery(query)
-            searchHistoryDao.insert(SearchHistoryEntity(query = query, timestamp = System.currentTimeMillis()))
+            // 关键词相同（忽略大小写）视为同一条：删除旧记录再插入，等价于「置顶并刷新时间」
+            searchHistoryDao.deleteByQuery(normalized)
+            searchHistoryDao.insert(
+                SearchHistoryEntity(query = normalized, timestamp = System.currentTimeMillis())
+            )
+            searchHistoryDao.pruneTo(MAX_SEARCH_HISTORY_ENTRIES)
         }
     }
 
@@ -1338,6 +1349,10 @@ class MusicRepositoryImpl @Inject constructor(
 
     override suspend fun getStoredLyrics(song: Song): Pair<Lyrics, String>? {
         return lyricsRepository.getStoredLyrics(song)
+    }
+
+    override suspend fun getStoredRawLyrics(song: Song): String? {
+        return lyricsRepository.getStoredRawLyrics(song)
     }
 
     /**

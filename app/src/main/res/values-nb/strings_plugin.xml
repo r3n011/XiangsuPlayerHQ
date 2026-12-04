@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_category_plugins_title">Programtillegg</string>
+    <string name="settings_category_plugins_subtitle">Butikk for programtillegg og funksjonsutvidelser</string>
+
+    <string name="plugin_refresh">Oppdater</string>
+    <string name="plugin_tab_installed">Installert</string>
+    <string name="plugin_tab_store">Butikk</string>
+    <string name="plugin_empty_installed">Ingen programtillegg er installert ennå. Åpne Butikk-fanen for å bla gjennom.</string>
+    <string name="plugin_store_hint">Programtillegg kjører i en isolert QuickJS-sandkasse. Bare tillatelser som er deklarert i manifestet, gis.</string>
+    <string name="plugin_install">Installer</string>
+    <string name="plugin_installing">Installerer…</string>
+    <string name="plugin_installed">Installert</string>
+    <string name="plugin_update">Oppdater</string>
+    <string name="plugin_retry">Prøv igjen</string>
+    <string name="plugin_import_local">Importer lokalt programtillegg (.zip)</string>
+    <string name="plugin_permissions">Tillatelser</string>
+    <string name="plugin_high_risk_hint">Inneholder høyrisikotillatelser. Les avtalen for programtillegget før du aktiverer det.</string>
+    <string name="plugin_actions">Spillerhandlinger</string>
+    <string name="plugin_open_panel">Åpne programtilleggspanel</string>
+    <string name="plugin_receipts">Nylige kvitteringer</string>
+    <string name="plugin_no_receipts">Ingen kvitteringer ennå</string>
+    <string name="plugin_clear_data">Slett data</string>
+    <string name="plugin_uninstall">Avinstaller</string>
+    <string name="plugin_agree">Godta og fortsett</string>
+    <string name="plugin_decline">Avslå</string>
+    <string name="plugin_agreement_title">Avtale for programtillegg</string>
+    <string name="plugin_store_agreement_title">Vilkår for programtilleggsbutikken</string>
+    <string name="plugin_terms">Brukeravtale</string>
+    <string name="plugin_privacy">Personvernerklæring</string>
+    <string name="plugin_open_center">Åpne programtilleggssenter</string>
+    <string name="plugin_state_running">Kjører</string>
+    <string name="plugin_state_disabled">Deaktivert</string>
+    <string name="plugin_status_online">Tilkoblet</string>
+    <string name="plugin_status_offline">Deaktivert</string>
+
+    <string name="plugin_cap_media">Mediekontroll</string>
+    <string name="plugin_cap_library">Bibliotekstilgang</string>
+    <string name="plugin_cap_notification">Varsler</string>
+    <string name="plugin_cap_storage">Lokal lagring</string>
+    <string name="plugin_cap_share">Systemdeling</string>
+    <string name="plugin_cap_ai">AI-assistent</string>
+    <string name="plugin_cap_theme">Tema</string>
+    <string name="plugin_cap_network">Nettverk</string>
+    <string name="plugin_cap_lyrics">Tekster</string>
+    <string name="plugin_cap_cast">Cast</string>
+    <string name="plugin_cap_device">Enhetsbro</string>
+    <string name="plugin_cap_source">Musikkilde</string>
+    <string name="plugin_cap_clipboard">Utklippstavle</string>
+    <string name="plugin_cap_navigation">Åpne lenker</string>
+    <string name="plugin_cap_other">Utvidelse</string>
+
+    <string name="plugin_stat_agreement">Avtale</string>
+    <string name="plugin_stat_agreed">Godtatt</string>
+    <string name="plugin_stat_not_agreed">Venter</string>
+    <string name="plugin_stat_actions">Handlinger</string>
+    <string name="plugin_stat_receipts">Kvitteringer</string>
+
+    <string name="plugin_toggle_hint">Aktiver for å kjøre programtillegget og motta handlinger</string>
+    <string name="plugin_dock_title">Spillerhandlinger</string>
+    <string name="plugin_dock_hint">Trykk for å kjøre én gang</string>
+    <string name="plugin_action_once">Kjør én gang</string>
+</resources>

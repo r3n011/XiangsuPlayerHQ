@@ -962,6 +962,8 @@ fun FullPlayerContent(
             currentPlaybackQueue = currentPlaybackQueue,
             currentMediaItemIndex = currentQueueIndex ?: currentMediaItemIndex,
             carouselStyle = carouselStyle,
+            // ⚡ Expressive 布局的暂停缩放由外层 Rhythm 0.85 统一负责，关闭内层 0.95 叠加
+            applyPausedScale = playerStyle != PlayerStyle.EXPRESSIVE,
             // ⚡ 沉浸式封面展开时，普通封面卡片淡出并轻微缩小（收回观感的一部分）
             immersiveCoverDim = immersiveFraction,
             canvasArtwork = canvasArtwork,
@@ -978,7 +980,7 @@ fun FullPlayerContent(
             requestedScrollIndex = pendingCarouselIndex,
             onSongSelected = onAlbumSongSelected,
             onAlbumClick = { albumSong ->
-                playerViewModel.triggerAlbumNavigationFromPlayer(albumSong.albumId)
+                playerViewModel.triggerAlbumNavigationFromPlayer(albumSong)
             },
             modifier = modifier
         )
@@ -2001,7 +2003,7 @@ fun FullPlayerContent(
             },
             onViewAlbum = {
                 showPlayerMoreSheet = false
-                playerViewModel.triggerAlbumNavigationFromPlayer(song.albumId)
+                playerViewModel.triggerAlbumNavigationFromPlayer(song)
             },
             // ⚡ 菜单跟随「播放器取色」（封面派生配色），而不是 App 主题色
             scheme = LocalMaterialTheme.current
@@ -2257,10 +2259,13 @@ private fun FullPlayerAlbumCoverSection(
     canvasArtwork: CanvasArtwork? = null,
     canvasIsPlaying: () -> Boolean = { true },
     // ⚡ 沉浸式封面展开进度（1 = 完全展开）：普通封面卡片按其淡出 + 轻微缩小
-    immersiveCoverDim: Float = 0f
+    immersiveCoverDim: Float = 0f,
+    // ⚡ Expressive 布局传 false：外层 FullPlayerExpressiveContent 已有 Rhythm 0.85 暂停缩放，
+    //    内层再叠 0.95 会让图片与形状裁切边缘错位（表现为「封面缩了、裁切边框没缩」）
+    applyPausedScale: Boolean = true
 ) {
     val shouldDelay = loadingTweaks.delayAll || loadingTweaks.delayAlbumCarousel
-    val shouldApplyPausedScale = !isPlayingProvider() && !playWhenReadyProvider()
+    val shouldApplyPausedScale = applyPausedScale && !isPlayingProvider() && !playWhenReadyProvider()
     // Use a short deterministic tween instead of spring(StiffnessLow). The original
     // spring took ~1s to settle, producing ~60 frames of graphicsLayer invalidations
     // that overlapped with any subsequent sheet-collapse gesture. A 260 ms tween

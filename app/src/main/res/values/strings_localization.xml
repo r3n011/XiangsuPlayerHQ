@@ -870,6 +870,18 @@
     <string name="ui_your_netease_session_has_expired_sign_in_again_and_retry">"网易云登录状态已失效，请重新登录后再试"</string>
     <string name="ui_zongzi_is_here_let_us_start_the_day_with_ready">"粽子来啦～新的一天从好歌开始，第一首送上《%1$s》，准备好了吗？我们一起出发。"</string>
     <string name="ui_lrclib" translatable="false">LRCLIB</string>
+    <string name="ui_kugou" translatable="false">酷狗音乐</string>
+    <string name="ui_lrc_red" translatable="false">lrc.red</string>
+    <string name="ui_better_lyrics" translatable="false">Better Lyrics</string>
+    <string name="ui_paxsenix" translatable="false">Apple Music</string>
+    <string name="ui_lyrics_ovh" translatable="false">Lyrics.ovh</string>
+    <string name="lyrics_search_strategy_title">"歌词搜索方式"</string>
+    <string name="lyrics_search_strategy_auto">"自动（多源并发，最快返回）"</string>
+    <string name="lyrics_search_strategy_priority">"按顺序（依次尝试，更省流量）"</string>
+    <string name="lyrics_prefer_synced_title">"优先同步歌词"</string>
+    <string name="lyrics_prefer_synced_subtitle">"自动搜索时优先采用带时间轴的版本，最多多等 1.2 秒"</string>
+    <string name="lyrics_word_sync_badge">"逐字"</string>
+    <string name="lyrics_plain_badge">"纯文本"</string>
     <string name="ui_chart_top500" translatable="false">TOP500</string>
     <string name="ui_residue_action_queue_next">"下一首"</string>
     <string name="ui_residue_action_save">"保存"</string>

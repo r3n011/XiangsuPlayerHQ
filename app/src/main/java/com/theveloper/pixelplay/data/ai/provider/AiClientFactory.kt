@@ -82,6 +82,13 @@ class AiClientFactory @Inject constructor() {
                 defaultModelId = "MiMo-V2.5",
                 providerName = "MiMo"
             )
+            // OpenCode Console / Go：OpenAI 兼容网关，Authorization: Bearer <Console 创建的 API Key>
+            AiProvider.OPENCODE -> GenericOpenAiClient(
+                apiKey = apiKey,
+                baseUrl = baseUrl.ifBlank { "https://opencode.ai/inference/openai/v1" },
+                defaultModelId = "kimi-k3",
+                providerName = "OpenCode"
+            )
             AiProvider.CUSTOM -> GenericOpenAiClient(
                 apiKey = apiKey,
                 baseUrl = baseUrl,

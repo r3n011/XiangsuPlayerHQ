@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="soulseek_source_name">Soulseek</string>
+    <string name="soulseek_state_connecting">Soulseek\'e bağlanılıyor…</string>
+    <string name="soulseek_state_error">Soulseek: %1$s</string>
+    <string name="soulseek_retry">Yeniden dene</string>
+    <string name="soulseek_searching">Soulseek\'te aranıyor…</string>
+    <string name="soulseek_connecting_peer">Eşe bağlanılıyor…</string>
+    <string name="soulseek_free_slot">Boş yuva</string>
+    <string name="soulseek_queue_position">Sıra %1$d</string>
+    <string name="soulseek_filter_all">Tümü</string>
+    <string name="soulseek_filter_lossless">Kayıpsız</string>
+    <string name="soulseek_filter_high_bitrate">320k+</string>
+    <string name="soulseek_filter_free_slots">Yalnızca boş yuvalar</string>
+    <string name="soulseek_consent_title">Soulseek (P2P) hakkında</string>
+    <string name="soulseek_consent_body">Soulseek bir eşler arası ağdır: aramalar doğrudan diğer kullanıcıların bilgisayarlarına bağlanır ve ses, bizim sunucularımızdan değil, onların paylaştığı dosyalardan akışla alınır. Kullanılabilirlik, hız ve kalite bu eşlere bağlıdır.\n\nBu modda PixelPlay yalnızca indirir ve akış yapar — yerel dosyalarınızı yüklemez veya paylaşmaz. Aradığınız içeriğe erişme hakkınız olduğundan emin olun.</string>
+    <string name="soulseek_consent_accept">Anladım</string>
+    <string name="soulseek_consent_decline">Şimdi değil</string>
+    <!-- Optional sharing (Phase B) -->
+    <string name="soulseek_share_section">Soulseek paylaşımı</string>
+    <string name="soulseek_share_intro_title">P2P paylaşımı nasıl çalışır</string>
+    <string name="soulseek_share_intro_subtitle">Paylaşım isteğe bağlıdır ve varsayılan olarak kapalıdır. Açıklamayı okumak ve yüklemelere izin vermek için dokunun.</string>
+    <string name="soulseek_share_guest_title">Arama hesabı (otomatik)</string>
+    <string name="soulseek_share_account_title">Paylaşım hesabı</string>
+    <string name="soulseek_share_account_signed_in">Oturum açıldı — paylaşım kullanılabilir</string>
+    <string name="soulseek_share_account_signed_out">Oturum açılmadı — paylaşım kullanılamıyor</string>
+    <string name="soulseek_share_account_dialog_title">Paylaşım için Soulseek hesabı</string>
+    <string name="soulseek_share_account_dialog_hint">Günlük arama otomatik bir misafir hesabı kullanır. Dosya yüklemek için kendi Soulseek hesabınızla oturum açmanız gerekir.</string>
+    <string name="soulseek_share_username">Soulseek kullanıcı adı</string>
+    <string name="soulseek_share_password">Parola</string>
+    <string name="soulseek_share_account_save">Oturum aç</string>
+    <string name="soulseek_share_account_saved">Hesap kaydedildi — yeniden bağlanılıyor</string>
+    <string name="soulseek_share_settings_section">Paylaşım ayarları</string>
+    <string name="soulseek_share_enable_title">Müziğimi paylaş (yükleme)</string>
+    <string name="soulseek_share_enable_subtitle">Varsayılan olarak kapalı. Bir hesap, bir klasör ve açık onay gerektirir; yalnızca Wi-Fi.</string>
+    <string name="soulseek_share_folder_title">Paylaşılan klasör</string>
+    <string name="soulseek_share_folder_none">Klasör seçilmedi — seçmek için dokunun</string>
+    <string name="soulseek_share_wifi_title">Yalnızca Wi-Fi üzerinden yükle</string>
+    <string name="soulseek_share_wifi_subtitle">Mobil veride yüklemeler otomatik olarak duraklatılır, böylece paylaşım veri planınızı asla kullanmaz.</string>
+    <string name="soulseek_share_metered_warning">Mobil veri algılandı — yüklemeler otomatik olarak duraklatıldı.</string>
+    <string name="soulseek_share_index_title">Paylaşılan kitaplık</string>
+    <string name="soulseek_share_index_value">%1$d dosya · %2$d klasör</string>
+    <string name="soulseek_share_indexing">Dizinleniyor…</string>
+    <string name="soulseek_share_active_title">Etkin yüklemeler</string>
+    <string name="soulseek_share_active_value">%1$d bağlantı</string>
+    <string name="soulseek_share_consent_title">Paylaşmadan önce</string>
+    <string name="soulseek_share_consent_body">Soulseek eşler arasıdır: paylaşımı etkinleştirirseniz diğer kullanıcılar seçtiğiniz klasördeki dosyaları indirebilir ve bu yüklemeler yükleme bant genişliğinizi kullanır.\n\n• Yalnızca seçtiğiniz klasör salt okunur olarak paylaşılır.\n• Yüklemeler yalnızca Wi-Fi üzerinden çalışır; mobil veri bunları otomatik olarak duraklatır.\n• Yalnızca sahip olduğunuz veya dağıtma hakkına sahip olduğunuz içerikleri paylaşın.\n• Paylaşımı istediğiniz zaman kapatabilirsiniz; varsayılan olarak kapalıdır.\n\nPaylaşıma izin vermek istiyor musunuz?</string>
+    <string name="soulseek_share_error_account">Önce Soulseek hesabınızla oturum açın</string>
+    <string name="soulseek_share_error_consent">Lütfen önce paylaşım açıklamasını okuyup kabul edin</string>
+    <string name="soulseek_share_error_folder">Önce paylaşılacak bir klasör seçin</string>
+    <string name="soulseek_share_error_account_invalid">Kullanıcı adı ve parola boş olamaz</string>
+</resources>

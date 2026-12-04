@@ -974,4 +974,17 @@
     <string name="ui_residue_telegram_sync_now">"Synkroniser nå"</string>
     <string name="ui_residue_time_ago_just_now">"Akkurat nå"</string>
     <string name="ui_residue_toplist_loading_failed">"Kunne ikke laste inn. Trykk for å prøve igjen."</string>
+    <string name="ui_kugou">KuGou</string>
+    <string name="ui_lrc_red">lrc.red</string>
+    <string name="ui_better_lyrics">Better Lyrics</string>
+    <string name="ui_paxsenix">Apple Music</string>
+    <string name="ui_lyrics_ovh">Lyrics.ovh</string>
+    <string name="lyrics_search_strategy_title">Tekstsøkemodus</string>
+    <string name="lyrics_search_strategy_auto">Automatisk (alle kilder parallelt, raskeste vinner)</string>
+    <string name="lyrics_search_strategy_priority">Prioritetsrekkefølge (prøv kildene én om gangen)</string>
+    <string name="lyrics_prefer_synced_title">Foretrekk synkroniserte tekster</string>
+    <string name="lyrics_prefer_synced_subtitle">Ved automatisk søk, vent opptil 1,2 s på en versjon med tidsstempler</string>
+    <string name="lyrics_word_sync_badge">Ord for ord</string>
+    <string name="lyrics_plain_badge">Ren tekst</string>
+    <string name="ui_not_supported_yet">Støttes ikke ennå</string>
 </resources>

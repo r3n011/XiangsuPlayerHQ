@@ -121,8 +121,8 @@ android {
         minSdk = 23
         targetSdk = 36
         multiDexEnabled = true
-        versionCode = 77
-        versionName = "1.8.5"
+        versionCode = 78
+        versionName = "1.8.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -420,6 +420,7 @@ dependencies {
     add("fullImplementation", libs.credentials.play.services.auth)
     add("fullImplementation", libs.googleid)
     implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.documentfile)
     add("fullImplementation", libs.google.play.services.cast.framework)
     // ⚡ lite 以「运行时存在但零激活」策略带入 GMS 库：main 里保留的少量 GMS 类型引用
     //    （签名/惰性分支）不再触发 NoClassDefFoundError（ART 方法验证期即解析 invoke 引用）；

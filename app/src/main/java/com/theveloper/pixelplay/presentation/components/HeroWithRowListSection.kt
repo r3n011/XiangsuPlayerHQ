@@ -76,24 +76,10 @@ fun HeroWithRowListSection(
     val heroIndex = 0
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // ── 区块标题（只有一个主标题，不堆副标题）──
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HomeSectionHeader(title = title, modifier = Modifier.weight(1f))
-            if (onSeeAll != null) {
-                IconButton(onClick = onSeeAll) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+        // ── 区块标题（与首页原生卡片统一：标题 + 64×40 箭头按钮）──
+        HomeSectionHeader(title = title, onSeeAll = onSeeAll)
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         // ── Hero 卡 ──
         HeroCard(
@@ -132,14 +118,10 @@ private fun HeroCard(
     // ⚡ 参照仓库里 MostListenedRankCard 的设计语言：整块用「配色派生的彩色卡」，
     //    文字用该色系自己的 on-color，读起来像一张有颜色的实体卡片，
     //    而不是一堆灰底列表。本应用主题本身跟随封面取色，所以这里直接吃主题角色。
+    // ⚡ 与 MostListenedRankCard / 原生卡片统一：单色 tinted 容器，而不是双色渐变
     val scheme = MaterialTheme.colorScheme
-    val gradient = Brush.linearGradient(
-        colors = listOf(
-            scheme.primaryContainer,
-            scheme.secondaryContainer
-        )
-    )
-    val onCard = scheme.onPrimaryContainer
+    val cardContainer = scheme.secondaryContainer.copy(alpha = 0.55f)
+    val onCard = scheme.onSurface
 
     val shape = AbsoluteSmoothCornerShape(
         cornerRadius = cornerRadius,
@@ -151,7 +133,7 @@ private fun HeroCard(
             .fillMaxWidth()
             .heightIn(min = 148.dp)
             .clip(shape)
-            .background(gradient)
+            .background(cardContainer)
             .clickable(onClick = onClick)
             .padding(14.dp),
         // ⚡ 必须显式居中：Box 默认 TopStart 会把内容贴到最小高度的顶部，
@@ -195,10 +177,10 @@ private fun HeroCard(
                     Text(
                         text = timeLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = onCard.copy(alpha = 0.9f),
+                        color = onCard.copy(alpha = 0.85f),
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(onCard.copy(alpha = 0.14f))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }

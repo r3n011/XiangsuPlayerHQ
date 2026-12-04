@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Listening Data Research Program -->
+
+    <!-- State cards -->
+    <string name="research_state_not_participating_title">Del lyttehistorikken din og få gratis AI-kvote i appen</string>
+    <string name="research_join">Bli med</string>
+    <string name="research_not_participating_note">Alt fungerer fint uten å bli med.</string>
+    <string name="research_collecting_title">Forbereder lyttehistorikken din</string>
+    <string name="research_collecting_progress_fmt">Samlet inn %1$d / %2$d avspillinger</string>
+    <string name="research_ready_title">Klar — last opp for å få 300K Tokens</string>
+    <string name="research_active_quota_fmt">Denne perioden %1$s / %2$s Tokens</string>
+    <string name="research_active_quota_left_fmt">%1$s igjen</string>
+    <string name="research_expires_fmt">Kvoten utløper om %1$s</string>
+    <string name="research_expiring_title">Kvoten utløper om %1$s — last opp én gang for å forlenge med 5 dager</string>
+    <string name="research_expired_title">Kvoten er utløpt — last opp én gang for å gjenopprette</string>
+    <string name="research_quota_exhausted_title">Periodens kvote er brukt opp — last opp én gang for å nullstille til 300K</string>
+    <string name="research_upload_now">Last opp nå</string>
+    <string name="research_uploading">Laster opp…</string>
+    <string name="research_upload_failed_title">Opplasting mislyktes — dataene ligger fortsatt lokalt</string>
+    <string name="research_retry">Prøv igjen</string>
+    <string name="research_cooldown_title">Avmeldt, nedkjøling pågår</string>
+    <string name="research_cooldown_left_fmt">%1$d dager til du kan bli med igjen</string>
+    <string name="research_cooldown_note">Spilleren og AI med din egen nøkkel påvirkes ikke.</string>
+    <string name="research_ended_title">Programmet er avsluttet</string>
+    <string name="research_ended_note">Tildelt kvote kan brukes til den utløper.</string>
+
+    <!-- Progress card -->
+    <string name="research_progress_title">Fremdrift for deltakelse</string>
+    <string name="research_progress_badge_done">Klar</string>
+    <string name="research_progress_badge_left_fmt">%1$d igjen</string>
+    <string name="research_progress_badge_invalid">Ugyldig</string>
+    <string name="research_row_history">Lyttehistorikk</string>
+    <string name="research_row_history_value_fmt">%1$d / %2$d avspillinger</string>
+    <string name="research_row_first_upload">Første opplasting</string>
+    <string name="research_row_first_pending">Venter</string>
+    <string name="research_row_first_done">Fullført</string>
+    <string name="research_row_period_upload">Periodens opplasting</string>
+    <string name="research_row_period_left_fmt">%1$d dager igjen</string>
+    <string name="research_row_period_uploaded">Lastet opp</string>
+    <string name="research_row_tokens">Periodens tokens</string>
+    <string name="research_row_tokens_invalid_note">Utløpt — ubrukte tokens går tapt</string>
+    <string name="research_row_tokens_soon">Snart tom</string>
+    <string name="research_tokens_valid_until_fmt">Gyldig til %1$s</string>
+    <string name="research_progress_autodaily_hint">Slå på daglig automatisk opplasting for å holde kvoten aktiv gjennom programmet.</string>
+
+    <!-- Upload settings -->
+    <string name="research_section_upload">Innstillinger for opplasting</string>
+    <string name="research_switch_auto_daily">Daglig automatisk opplasting</string>
+    <string name="research_switch_auto_daily_note">Laster opp endringer hver dag; kvoten forblir gyldig gjennom programmet</string>
+    <string name="research_switch_wifi">Last bare opp over Wi-Fi</string>
+    <string name="research_switch_wifi_note">Ignoreres automatisk når kvoten utløper innen 24 timer</string>
+    <string name="research_last_upload">Siste opplasting</string>
+    <string name="research_last_upload_never">Aldri</string>
+    <string name="research_plaintext_switch">Last opp sangtitler som ren tekst</string>
+    <string name="research_plaintext_note">Av som standard. Bare sangehasher lastes opp med mindre du aktiverer dette.</string>
+
+    <!-- Notices -->
+    <string name="research_section_notices">Programvarsler</string>
+    <string name="research_notices_entry_subtitle">Regelendringer og fristpåminnelser, hele historikken bevares</string>
+    <string name="research_notices_entry_fmt">Programvarsler · %1$d innlegg</string>
+    <string name="research_legal_entry_title">Avtale og personvern</string>
+    <string name="research_legal_entry_subtitle">Programavtale og personverntillegg</string>
+    <string name="research_section_data">Data og avmelding</string>
+    <string name="research_export_subtitle">Eksporter lyttehistorikken som er lastet opp fra denne enheten</string>
+    <string name="research_exit_subtitle">Tilbakekall nøkkelen og slett opplastede poster</string>
+    <string name="research_notice_pinned">Festet</string>
+    <string name="research_notice_withdrawn">Trukket tilbake</string>
+    <string name="research_notice_type_rule">Regel</string>
+    <string name="research_notice_type_deadline">Frist</string>
+    <string name="research_notice_type_system">Varsel</string>
+    <string name="research_notice_effective_note">Gjelder fra publisering</string>
+    <string name="research_notice_withdrawn_note_fmt">Trukket tilbake %1$s: %2$s</string>
+    <string name="research_notices_empty">Ingen varsler ennå</string>
+    <string name="research_notices_offline">Frakoblet — viser bufret data</string>
+    <string name="research_notices_load_more">Last inn flere</string>
+
+    <!-- Legal -->
+    <string name="research_legal_agreement_title">Programavtale</string>
+    <string name="research_legal_privacy_title">Personverntillegg</string>
+    <string name="research_legal_agree">Godta og fortsett</string>
+    <string name="research_legal_required_note">Les begge dokumentene før du blir med.</string>
+    <string name="research_legal_offline_cached">Frakoblet — viser bufret kopi</string>
+    <string name="research_legal_load_failed">Kunne ikke laste dokumentet</string>
+    <string name="research_legal_retry">Prøv igjen</string>
+
+    <!-- Exit -->
+    <string name="research_exit">Meld av og slett data</string>
+    <string name="research_exit_confirm_title">Meld deg av programmet?</string>
+    <string name="research_exit_confirm_body_fmt">Nøkkelen tilbakekalles umiddelbart og ubrukte tokens slettes. Opplastede lytteposter slettes innen 7 virkedager. Samme enhet kan ikke bli med igjen på %1$d dager.</string>
+    <string name="research_exit_confirm">Bekreft avmelding</string>
+    <string name="research_cancel">Avbryt</string>
+
+    <!-- Export -->
+    <string name="research_export">Eksporter opplastingspostene mine</string>
+    <string name="research_export_success">Poster eksportert</string>
+    <string name="research_export_failed">Eksporten mislyktes</string>
+
+    <!-- Key card -->
+    <string name="research_key_label">Lisensnøkkel</string>
+    <string name="research_state_label">Status</string>
+    <string name="research_state_active">Aktiv</string>
+    <string name="research_state_pending">Venter på første opplasting</string>
+    <string name="research_state_expired">Utløpt</string>
+    <string name="research_state_disabled">Tilbakekalt</string>
+
+    <!-- AI quota bar -->
+    <string name="research_quota_bar_label">AI-kvote for denne perioden</string>
+    <string name="research_quota_bar_remaining_fmt">%1$s Tokens igjen</string>
+    <string name="research_quota_exhausted_hint">Periodens kvote er brukt opp. Last opp én gang for å nullstille til 300K, eller bruk din egen nøkkel.</string>
+
+    <!-- Errors / misc -->
+    <string name="research_error_network">Nettverket er utilgjengelig — dataene blir lokalt, prøv igjen senere</string>
+    <string name="research_error_withdraw_network">Avmeldingsforespørselen ble ikke levert — prøv igjen senere</string>
+    <string name="research_upload_success_toast">Kvoten er forlenget med 5 dager, tokens nullstilt</string>
+    <string name="research_days_hours_fmt">%1$d d %2$d t</string>
+    <string name="research_days_fmt">%1$d dager</string>
+    <string name="research_hours_fmt">%1$d timer</string>
+</resources>

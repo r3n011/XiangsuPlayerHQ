@@ -1,0 +1,63 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="settings_category_plugins_title">Плагины</string>
+    <string name="settings_category_plugins_subtitle">Магазин плагинов и расширения возможностей</string>
+
+    <string name="plugin_refresh">Обновить</string>
+    <string name="plugin_tab_installed">Установленные</string>
+    <string name="plugin_tab_store">Магазин</string>
+    <string name="plugin_empty_installed">Плагины пока не установлены. Откройте вкладку «Магазин», чтобы просмотреть.</string>
+    <string name="plugin_store_hint">Плагины работают в изолированной песочнице QuickJS. Предоставляются только разрешения, объявленные в манифесте.</string>
+    <string name="plugin_install">Установить</string>
+    <string name="plugin_installing">Установка…</string>
+    <string name="plugin_installed">Установлено</string>
+    <string name="plugin_update">Обновить</string>
+    <string name="plugin_retry">Повторить</string>
+    <string name="plugin_import_local">Импортировать локальный плагин (.zip)</string>
+    <string name="plugin_permissions">Разрешения</string>
+    <string name="plugin_high_risk_hint">Содержит разрешения высокого риска. Прочитайте соглашение плагина перед включением.</string>
+    <string name="plugin_actions">Действия плеера</string>
+    <string name="plugin_open_panel">Открыть панель плагина</string>
+    <string name="plugin_receipts">Последние квитанции</string>
+    <string name="plugin_no_receipts">Квитанций пока нет</string>
+    <string name="plugin_clear_data">Очистить данные</string>
+    <string name="plugin_uninstall">Удалить</string>
+    <string name="plugin_agree">Принять и продолжить</string>
+    <string name="plugin_decline">Отклонить</string>
+    <string name="plugin_agreement_title">Соглашение плагина</string>
+    <string name="plugin_store_agreement_title">Условия Магазина плагинов</string>
+    <string name="plugin_terms">Пользовательское соглашение</string>
+    <string name="plugin_privacy">Политика конфиденциальности</string>
+    <string name="plugin_open_center">Открыть центр плагинов</string>
+    <string name="plugin_state_running">Работает</string>
+    <string name="plugin_state_disabled">Отключено</string>
+    <string name="plugin_status_online">В сети</string>
+    <string name="plugin_status_offline">Отключено</string>
+
+    <string name="plugin_cap_media">Управление медиа</string>
+    <string name="plugin_cap_library">Доступ к библиотеке</string>
+    <string name="plugin_cap_notification">Уведомления</string>
+    <string name="plugin_cap_storage">Локальное хранилище</string>
+    <string name="plugin_cap_share">Системный обмен</string>
+    <string name="plugin_cap_ai">Помощник ИИ</string>
+    <string name="plugin_cap_theme">Тема</string>
+    <string name="plugin_cap_network">Сеть</string>
+    <string name="plugin_cap_lyrics">Тексты песен</string>
+    <string name="plugin_cap_cast">Трансляция</string>
+    <string name="plugin_cap_device">Мост к устройствам</string>
+    <string name="plugin_cap_source">Музыкальный источник</string>
+    <string name="plugin_cap_clipboard">Буфер обмена</string>
+    <string name="plugin_cap_navigation">Открытие ссылок</string>
+    <string name="plugin_cap_other">Расширение</string>
+
+    <string name="plugin_stat_agreement">Соглашение</string>
+    <string name="plugin_stat_agreed">Принято</string>
+    <string name="plugin_stat_not_agreed">Ожидает</string>
+    <string name="plugin_stat_actions">Действия</string>
+    <string name="plugin_stat_receipts">Квитанции</string>
+
+    <string name="plugin_toggle_hint">Включите, чтобы запустить плагин и получать действия</string>
+    <string name="plugin_dock_title">Действия плеера</string>
+    <string name="plugin_dock_hint">Нажмите, чтобы выполнить один раз</string>
+    <string name="plugin_action_once">Выполнить один раз</string>
+</resources>
