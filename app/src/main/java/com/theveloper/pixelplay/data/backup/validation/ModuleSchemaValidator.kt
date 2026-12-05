@@ -45,8 +45,12 @@ class ModuleSchemaValidator @Inject constructor(
             }
         }
 
-        // Most modules are JSON arrays
-        if (section != BackupSection.QUICK_FILL && section != BackupSection.EQUALIZER) {
+        // Most modules are JSON arrays. COOKIES is a JSON object
+        // ({netease:{...}, qqmusic:{...}, bilibili:{...}}) and is validated separately.
+        if (section != BackupSection.QUICK_FILL &&
+            section != BackupSection.EQUALIZER &&
+            section != BackupSection.COOKIES
+        ) {
             if (!jsonElement.isJsonArray) {
                 errors.add(ValidationError("NOT_ARRAY", "Module '${section.key}' should be a JSON array.", module = section.key))
                 return BackupValidationResult.Invalid(errors)
@@ -60,10 +64,10 @@ class ModuleSchemaValidator @Inject constructor(
 
         // Per-module validation
         when (section) {
-            BackupSection.PLAYLISTS,
-            BackupSection.COOKIES -> {
+            BackupSection.PLAYLISTS -> {
                 // Already handled above for object/legacy compatibility.
             }
+            BackupSection.COOKIES -> validateCookies(jsonElement, errors)
             BackupSection.FAVORITES -> validateFavorites(jsonElement.asJsonArray, errors)
             BackupSection.LYRICS -> validateLyrics(jsonElement.asJsonArray, errors)
             BackupSection.SEARCH_HISTORY -> validateSearchHistory(jsonElement.asJsonArray, errors)
@@ -90,6 +94,64 @@ class ModuleSchemaValidator @Inject constructor(
         } else {
             BackupValidationResult.Valid
         }
+    }
+
+    private fun validateCookies(
+        jsonElement: com.google.gson.JsonElement,
+        errors: MutableList<ValidationError>
+    ) {
+        // 兼容旧版：cookies 曾经是 PreferenceBackupEntry 数组
+        if (jsonElement.isJsonArray) {
+            validatePreferenceEntries(jsonElement, BackupSection.COOKIES.key, errors)
+            return
+        }
+        if (!jsonElement.isJsonObject) {
+            errors.add(
+                ValidationError(
+                    "INVALID_COOKIE_PAYLOAD",
+                    "Module '${BackupSection.COOKIES.key}' should be a JSON object (or legacy array).",
+                    module = BackupSection.COOKIES.key
+                )
+            )
+            return
+        }
+
+        val allowedSources = setOf("netease", "qqmusic", "bilibili")
+        jsonElement.asJsonObject.entrySet()
+            .filter { it.key in allowedSources && it.value.isJsonObject }
+            .forEach { (source, entries) ->
+                val count = entries.asJsonObject.size()
+                if (count > MAX_ENTRIES_PER_MODULE) {
+                    errors.add(
+                        ValidationError(
+                            "TOO_MANY_ENTRIES",
+                            "Cookie source '$source' has $count entries (max $MAX_ENTRIES_PER_MODULE).",
+                            module = BackupSection.COOKIES.key
+                        )
+                    )
+                }
+                entries.asJsonObject.entrySet().forEach { (key, value) ->
+                    if (!value.isJsonPrimitive || !value.asJsonPrimitive.isString) {
+                        errors.add(
+                            ValidationError(
+                                "INVALID_COOKIE_VALUE",
+                                "Cookie '$source/$key' must be a string.",
+                                module = BackupSection.COOKIES.key,
+                                severity = Severity.WARNING
+                            )
+                        )
+                    } else if (value.asString.length > MAX_STRING_LENGTH) {
+                        errors.add(
+                            ValidationError(
+                                "COOKIE_TOO_LONG",
+                                "Cookie '$source/$key' exceeds $MAX_STRING_LENGTH characters.",
+                                module = BackupSection.COOKIES.key,
+                                severity = Severity.WARNING
+                            )
+                        )
+                    }
+                }
+            }
     }
 
     private fun validatePlaylistsModule(
