@@ -164,6 +164,8 @@ fun ExternalPlayerOverlay(
                     // 有正确的分母，拖动也能落到正确位置。
                     val totalDuration = stablePlayerState.totalDuration
                         .takeIf { it > 0L }
+                        // 冷启动时状态同步器还没跑起来；直接问引擎要真实时长
+                        ?: playerViewModel.currentEffectiveDurationMs().takeIf { it > 0L }
                         ?: currentSong.duration.coerceAtLeast(0L)
                     val rawPosition = if (isRemotePlaybackActive) remotePosition else playbackPosition
                     val position = rawPosition.coerceIn(0L, totalDuration)

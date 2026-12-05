@@ -8037,6 +8037,9 @@ class PlayerViewModel @Inject constructor(
         playbackStateHolder.seekTo(position)
     }
 
+    /** 有效时长（外部拉起冷启动时 StateFlow 可能为 0，内部会回落到引擎 player）。 */
+    fun currentEffectiveDurationMs(): Long = playbackStateHolder.effectiveDurationMs()
+
     // ─── 漫游模式方法 ───────────────────────────────────────────────────
     companion object {
         // 播放历史上限（与 PlaybackStatsRepository.MAX_PLAYBACK_HISTORY_LIMIT 保持一致）

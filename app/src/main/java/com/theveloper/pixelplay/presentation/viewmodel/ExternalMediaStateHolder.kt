@@ -157,6 +157,7 @@ class ExternalMediaStateHolder @Inject constructor(
         var storeDateAddedSeconds: Long? = null
         var storeDataPath: String? = null
         var storeMediaId: Long? = null
+        var storeAlbumId: Long? = null
 
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -167,6 +168,7 @@ class ExternalMediaStateHolder @Inject constructor(
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.YEAR,
             MediaStore.Audio.Media.DATE_ADDED,
@@ -211,6 +213,9 @@ class ExternalMediaStateHolder @Inject constructor(
 
                     val dataPathIndex = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
                     if (dataPathIndex != -1) storeDataPath = cursor.getString(dataPathIndex)
+
+                    val albumIdIndex = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+                    if (albumIdIndex != -1) storeAlbumId = cursor.getLong(albumIdIndex)
                 }
             }
         } catch (e: Exception) {
@@ -220,12 +225,16 @@ class ExternalMediaStateHolder @Inject constructor(
         // Fallback or read from file metadata
         val metadata = AudioMetadataReader.read(context, uri) ?: return@withContext null
 
-        // Try to persist artwork
+        // 封面兜底链（与主界面 MediaItemBuilder.artworkUri 对齐）：
+        //   ① 文件内嵌图 → ② MediaStore 专辑封面 → ③ 同目录 cover/folder 图。
+        //   外部拉起时很多文件（尤其 FLAC/DSF 分轨）本身不带内嵌封面，
+        //   只走①就会恒为「没有封面」。
         val albumArtUriString = metadata.artwork?.let { artwork ->
-             if (isValidImageData(artwork.bytes)) {
-                 persistExternalAlbumArt(uri, artwork.bytes, artwork.mimeType)
-             } else null
-        }
+            if (isValidImageData(artwork.bytes)) {
+                persistExternalAlbumArt(uri, artwork.bytes, artwork.mimeType)
+            } else null
+        } ?: resolveMediaStoreAlbumArt(storeAlbumId)
+            ?: resolveFolderArtwork(storeDataPath)
 
         val finalTitle = storeTitle ?: metadata.title ?: displayName ?: "Unknown Title"
         val finalArtist = storeArtist ?: metadata.artist ?: "Unknown Artist"
@@ -336,6 +345,47 @@ class ExternalMediaStateHolder @Inject constructor(
         }.onFailure { throwable ->
             Timber.w(throwable, "Unable to persist external audio for playback uri: $uri")
         }.getOrNull()
+    }
+
+    /**
+     * MediaStore 专辑封面：`content://media/external/audio/albumart/<albumId>`。
+     * 只做「能不能打开」的探测，不读整张图（Coil 之后会按需加载）。
+     */
+    private fun resolveMediaStoreAlbumArt(albumId: Long?): String? {
+        if (albumId == null || albumId <= 0L) return null
+        val artUri = runCatching {
+            android.content.ContentUris.withAppendedId(
+                Uri.parse("content://media/external/audio/albumart"),
+                albumId
+            )
+        }.getOrNull() ?: return null
+        val readable = runCatching {
+            context.contentResolver.openInputStream(artUri)?.use { true } ?: false
+        }.getOrDefault(false)
+        return if (readable) artUri.toString() else null
+    }
+
+    /** 同目录封面文件兜底：cover / folder / front / album 的常见命名与扩展名。 */
+    private fun resolveFolderArtwork(filePath: String?): String? {
+        if (filePath.isNullOrBlank()) return null
+        val dir = runCatching { File(filePath).parentFile }.getOrNull() ?: return null
+        if (!dir.isDirectory) return null
+        val names = listOf(
+            "cover", "folder", "front", "album", "AlbumArt"
+        )
+        val exts = listOf("jpg", "jpeg", "png", "webp")
+        for (base in names) {
+            for (ext in exts) {
+                // 同时匹配大小写两种写法（cover.jpg / Cover.JPG）
+                for (candidate in listOf("$base.$ext", "${base.capitalize()}.${ext.uppercase()}")) {
+                    val file = File(dir, candidate)
+                    if (file.isFile && file.length() > 0) {
+                        return Uri.fromFile(file).toString()
+                    }
+                }
+            }
+        }
+        return null
     }
 
     private fun persistExternalAlbumArt(uri: Uri, data: ByteArray, mimeType: String? = null): String? {

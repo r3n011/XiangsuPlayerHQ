@@ -254,6 +254,13 @@ class PlaybackStateHolder @Inject constructor(
         // 注意：不覆盖 scope（见 scope 字段注释），只记录回调。
         this.onCastSeekBlocked = onCastSeekBlocked
 
+        // ⚡ 进度轮询必须在这里就启动。
+        //    原来只有 Web 远控 / 投屏 / PlayerViewModel 的某条播放路径会调它，
+        //    「从文件管理器拉起」这种冷启动场景谁都没调 → _currentPosition 永远不动，
+        //    外部播放器的进度条就卡在某个百分比上一动不动（拖回去又被拉回同一个值）。
+        //    startProgressUpdates 内部有 `if (progressJob?.isActive == true) return`，重复调用安全。
+        startProgressUpdates()
+
         // Observe transcoding progress and update player state
         scope?.launch {
             TranscodeProgressManager.progress.collect { progress ->
@@ -577,6 +584,21 @@ class PlaybackStateHolder @Inject constructor(
                 controller.play()
             }
         }
+    }
+
+    /**
+     * 有效时长：优先用稳定状态里的 totalDuration；为 0 时直接问引擎当前的 player。
+     *
+     * 从文件管理器冷启动播放器时，MediaController 还没连上、状态同步器没跑起来，
+     * `stablePlayerState.totalDuration` 会一直是 0 —— 外部播放器的进度条分母为 0，
+     * 滑条就永远贴 0、拖了也弹回去。引擎的 `masterPlayer.duration` 在 prepare 后
+     * 总是有效的，用它兜底即可。
+     */
+    fun effectiveDurationMs(): Long {
+        val stable = _stablePlayerState.value.totalDuration
+        if (stable > 0L) return stable
+        val engineDuration = runCatching { dualPlayerEngine.masterPlayer.duration }.getOrDefault(0L)
+        return engineDuration.coerceAtLeast(0L)
     }
 
     fun seekTo(position: Long) {
