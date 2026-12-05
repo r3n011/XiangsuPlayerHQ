@@ -336,7 +336,7 @@ internal class IsolationBackgroundState(
     }
 
     /** 提取封面调色板（阻塞，建议在后台线程调用）并开始 1s 的 OkLab 过渡。 */
-    fun applyPalette(palette: List<FloatArray>) {
+    fun applyPalette(palette: List<FloatArray>, darkMode: Boolean = true) {
         // ⚡ 智能亮度：先算封面整体明度（四主色 OkLab L 均值），再按它自适应压暗曲线——
         //    亮封面压得更狠、上限更低（不然整屏发白发灰、盖住歌词），暗封面压得轻、
         //    下限抬高（不然整屏糊成死黑）。中档封面（0.26~0.50）保持原有参数不变。
@@ -351,11 +351,18 @@ internal class IsolationBackgroundState(
         // ⚡ 可见性再平衡：此前 L×0.70 + 亮部上限 0.56 + 彩度×0.9 的三重压暗太狠，
         //    加上页面遮罩后流体几乎看不出「绚丽」。这里整体上调亮度与上限，
         //    彩度不再衰减；亮封面的收敛幅度保留（避免整屏发白发灰），暗封面更亮。
-        val lFactor = 0.78f + 0.14f * tDark - 0.14f * tBright
-        val lFloor = 0.045f + 0.075f * tDark
-        val lCap = 0.64f - 0.14f * tBright
+        // ⚡ 两套策略：深色模式压暗取色（下方文字用亮色），浅色模式反过来 —
+        //    保持高明度、只留淡彩，否则黑字压在深饱和流体上完全看不清。
+        val lFactor = if (darkMode) 0.78f + 0.14f * tDark - 0.14f * tBright else 0.98f
+        val lFloor = if (darkMode) 0.045f + 0.075f * tDark else 0.74f
+        val lCap = if (darkMode) 0.64f - 0.14f * tBright else 0.93f
+        val chromaScale = if (darkMode) 1f else 0.55f
         // 兜底（Cloudy 模糊封面）层的遮罩强度跟随同一套自适应：亮封面多压、暗封面少压
-        fallbackScrimAlpha = 0.16f + 0.10f * tBright - 0.08f * tDark
+        fallbackScrimAlpha = if (darkMode) {
+            0.16f + 0.10f * tBright - 0.08f * tDark
+        } else {
+            0.10f
+        }
 
         val next = FloatArray(12)
         for (i in 0 until 4) {
@@ -366,6 +373,10 @@ internal class IsolationBackgroundState(
             //    彩度保持原值（绚丽感主要来自彩度），并给暗部兜一个下限免得死黑。
             //    压暗系数 / 上下限按封面明度自适应（见上方「智能亮度」）。
             lab[0] = (lab[0] * lFactor).coerceIn(lFloor, lCap)
+            if (chromaScale != 1f) {
+                lab[1] *= chromaScale
+                lab[2] *= chromaScale
+            }
             lab.copyInto(next, i * 3)
         }
         transitionTo(next)

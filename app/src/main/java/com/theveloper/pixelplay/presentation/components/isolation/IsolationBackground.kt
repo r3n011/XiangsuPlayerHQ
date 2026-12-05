@@ -315,9 +315,11 @@ internal fun IsolationBackground(
 
     val context = LocalContext.current
     val imageLoader = context.imageLoader
+    // 浅色 / 深色两套取色策略：浅色要高明度淡彩（否则深色文字看不清），深色要压暗高饱和
+    val isDarkTheme = com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme.current
     // 兜底档的封面模糊背景直接复用取色管线解码好的位图（Coil 缓存实例，勿 recycle）
     var coverBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(albumArtUri) {
+    LaunchedEffect(albumArtUri, isDarkTheme) {
         if (albumArtUri.isNullOrBlank()) {
             coverBitmap = null
             state.applyDefaultColors()
@@ -348,7 +350,7 @@ internal fun IsolationBackground(
         //    （迷你播放器/播放器封面等）再绘制时就会抛
         //    "Canvas: trying to use a recycled bitmap"。生命周期交给 Coil 管理。
         state.rollRandomParameters()
-        state.applyPalette(palette.palette)
+        state.applyPalette(palette.palette, darkMode = isDarkTheme)
     }
 
     // ⚡ 跟随歌曲律动：读取全局 AudioVisualizer 的低频段电平（播放时约 60Hz 发布），

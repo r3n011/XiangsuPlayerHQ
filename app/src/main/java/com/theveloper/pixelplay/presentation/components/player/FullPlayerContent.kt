@@ -4093,13 +4093,37 @@ private fun SongMetadataDisplaySection(
     }
 }
 
+/**
+ * DSD 文件（DSF/DFF）显示 `DSD64 / DSD128 / DSD256 / DSD512`，而不是把 DSD 位率
+ * 当成 PCM 采样率显示成 `2822.4 kHz`（DSD64 的位率是 2 822 400 Hz ≈ 44100 × 64）。
+ */
+private fun dsdRateLabel(mimeType: String?, sampleRate: Int?): String? {
+    val mime = mimeType?.lowercase(Locale.ROOT) ?: return null
+    if (!mime.contains("dsd") && !mime.contains("dsf") && !mime.contains("dff")) return null
+    val rate = sampleRate?.takeIf { it > 0 } ?: return null
+    val multiple = rate / 44_100
+    return when {
+        multiple >= 512 -> "DSD512"
+        multiple >= 256 -> "DSD256"
+        multiple >= 128 -> "DSD128"
+        multiple >= 64 -> "DSD64"
+        else -> "DSD"
+    }
+}
+
 private fun formatAudioMetaLabel(mimeType: String?, bitrate: Int?, sampleRate: Int?): String? {
     val formatLabel = mimeTypeToFormat(mimeType)
         .takeIf { it != "-" }
         ?.uppercase(Locale.getDefault())
 
     val parts = buildList {
-        sampleRate?.takeIf { it > 0 }?.let { add(String.format(Locale.US, "%.1f kHz", it / 1000.0)) }
+        // DSD（DSF/DFF）不显示 kHz —— 2822.4 kHz 是 DSD 位率，不是 PCM 采样率
+        val dsdLabel = dsdRateLabel(mimeType, sampleRate)
+        if (dsdLabel != null) {
+            add(dsdLabel)
+        } else {
+            sampleRate?.takeIf { it > 0 }?.let { add(String.format(Locale.US, "%.1f kHz", it / 1000.0)) }
+        }
         bitrate?.takeIf { it > 0 }?.let { bitrateValue ->
             val kbpsLabel = "${bitrateValue / 1000} kbps"
             if (formatLabel != null) {
