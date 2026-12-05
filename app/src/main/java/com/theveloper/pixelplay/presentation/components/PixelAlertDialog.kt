@@ -15,26 +15,15 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.theveloper.pixelplay.data.preferences.dataStore
-import com.theveloper.pixelplay.presentation.components.sheet.DialogWindowBlurEffect
-import com.theveloper.pixelplay.presentation.components.sheet.rememberCardBounceAlpha
-import com.theveloper.pixelplay.presentation.components.sheet.rememberCardBounceScale
 import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
 import com.theveloper.pixelplay.ui.theme.LocalAppFontFamily
-import kotlinx.coroutines.flow.map
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
 /**
@@ -75,32 +64,15 @@ fun PixelAlertDialog(
     )
     val blockShape = AbsoluteSmoothCornerShape(22.dp, 60)
 
-    // 全局「禁用模糊」开关：开着就完全不糊（半径 0 + 清 FLAG），和歌词页/播放器同一语义
-    val context = LocalContext.current
-    val blurDisabledFlow = remember(context) {
-        context.dataStore.data.map { it[booleanPreferencesKey("disable_blur_all_over")] ?: false }
-    }
-    val blurDisabled by blurDisabledFlow.collectAsStateWithLifecycle(initialValue = false)
-
-    // 入场：0.90 → 1.0 的轻微过冲 + 淡入
-    val bounceScale = rememberCardBounceScale()
-    val bounceAlpha = rememberCardBounceAlpha()
-
     BasicAlertDialog(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         properties = properties,
     ) {
-        DialogWindowBlurEffect(enabled = !blurDisabled)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .graphicsLayer {
-                    scaleX = bounceScale.value
-                    scaleY = bounceScale.value
-                    alpha = bounceAlpha.value
-                },
+                .widthIn(max = 420.dp),
             shape = cardShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,

@@ -142,6 +142,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
+import coil.imageLoader
+import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -668,6 +670,17 @@ fun FullPlayerContent(
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "immersiveFraction"
     )
+    // ⚡ 沉浸清晰层预热：与 ImmersiveCoverBackdrop 的清晰层完全同一 ImageRequest
+    //    （同 model + 同 size 1024 → 同 Coil 内存缓存键）。切歌时就预解码，
+    //    展开动画首帧直接命中缓存，消除「放大到一半全屏图才出现」的空档。
+    LaunchedEffect(song?.albumArtUriString) {
+        val artUri = song?.albumArtUriString?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        runCatching {
+            context.imageLoader.enqueue(
+                ImageRequest.Builder(context).data(artUri).size(1024).build()
+            )
+        }
+    }
     // ⚡ 封面在窗口中的位置：沉浸清晰层从该矩形缩放展开，收起时回到这里
     var albumCoverBoundsInWindow by remember { mutableStateOf<Rect?>(null) }
     val playerOnBaseColor =
