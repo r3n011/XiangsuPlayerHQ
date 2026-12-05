@@ -16,6 +16,9 @@
 [![Android](https://img.shields.io/badge/Android-9%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/r3n011/XiangsuPlayerHQ/releases)
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 [![QQ Group](https://img.shields.io/badge/QQ%E7%BE%A4-907852088-12B7F5?style=for-the-badge&logo=tencentqq&logoColor=white)](https://qm.qq.com/q/31XTTiZqg0)
+<a href="https://github.com/rigatoni534/PastaPlayer/releases">
+        <img src="https://img.shields.io/github/downloads/r3n011/XiangsuPlayerHQ/total?logo=github&style=for-the-badge" alt="Total Downloads">
+    </a>
 
 </div>
 
