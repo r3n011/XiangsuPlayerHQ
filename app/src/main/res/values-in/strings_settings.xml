@@ -1292,6 +1292,7 @@
     <string name="setcat_new_top_bar_subtitle">Bilah atas menggunakan masker blur progresif dengan kapsul judul yang menyusut. Matikan untuk menggunakan bilah atas solid biasa di mana-mana.</string>
     <string name="setcat_new_top_bar_title">Gaya Bilah Atas Baru</string>
     <string name="setcat_player_bg_style_desc">Gaya latar pemutar: gradien cerah, warna palet sampul, atau warna tema biasa.</string>
+    <string name="setcat_background_overridden_by_custom">Gambar latar kustom sedang aktif. Opsi ini disimpan tetapi tidak dapat digunakan hingga gambar kustom dimatikan.</string>
     <string name="setcat_player_bg_style_title">Latar pemutar</string>
     <string name="setcat_player_controls_group">Kontrol pemutar</string>
     <string name="setcat_player_cover_style_default">Carousel bawaan</string>
@@ -1318,6 +1319,8 @@
     <string name="setcat_player_style_expressive">Ekspresif</string>
     <string name="setcat_player_style_label">Gaya pemutar</string>
     <string name="setcat_player_theme_immersive">Sampul imersif (blur diperluas)</string>
+    <string name="setcat_immersive_pause_shrink_title">Kecilkan ke sampul saat dijeda</string>
+    <string name="setcat_immersive_pause_shrink_subtitle">Jika dimatikan, sampul imersif tetap terbuka saat dijeda dan hanya gerakan latar yang berhenti.</string>
     <string name="setcat_scroll_hide_chrome_subtitle">Geser bilah navigasi ke bawah dan geser mini player saat menggulir ke atas; keduanya kembali saat Anda menggulir balik</string>
     <string name="setcat_scroll_hide_chrome_title">Sembunyikan saat menggulir</string>
     <string name="setcat_startup_animation_desc">Transisi yang diputar saat masuk ke layar utama setelah peluncuran.</string>

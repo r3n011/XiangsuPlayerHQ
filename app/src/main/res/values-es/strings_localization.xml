@@ -392,7 +392,8 @@
     <string name="ui_invalid_playback_url">"Enlace de reproducción no válido"</string>
     <string name="ui_invalid_share_link">"Enlace para compartir no válido"</string>
     <string name="ui_invitation_sent">"Invitación enviada"</string>
-    <string name="ui_invite_code_lagbwt">"Código de invitación: LAGBWT"</string>
+    <string name="ui_mimo_invite_code">"NJHKYD"</string>
+    <string name="ui_mimo_register_cta">"Regístrate y obtén tu crédito"</string>
     <string name="ui_japan">"Japón"</string>
     <string name="ui_jasmine">"Jazmín"</string>
     <string name="ui_javascript_engine_information">"Información del motor JS"</string>
@@ -823,7 +824,7 @@
     <string name="ui_top_songs">"Canciones más escuchadas"</string>
     <string name="ui_trending_pop">"Tendencias pop"</string>
     <string name="ui_trial_credit_is_valid_for_40_days">"El crédito de prueba es válido por 40 días"</string>
-    <string name="ui_try_xiaomi_models_including_mimo_v2_5_register_with_the">"Prueba los mejores modelos de Xiaomi, incluido MiMo V2.5. Regístrate con el código de invitación: ambos obtienen ¥10 en crédito de prueba para la API y 10 % de descuento en el primer pedido."</string>
+    <string name="ui_try_xiaomi_models_including_mimo_v2_5_register_with_the">"Prueba los mejores modelos de Xiaomi, incluido MiMo V2.6. Regístrate con el código de invitación: ambos obtienen ¥10 en crédito de prueba para la API y 10 % de descuento en el primer pedido. El código se rellena automáticamente al registrarte y el crédito es válido durante 40 días."</string>
     <string name="ui_understanding_your_request">"Entendiendo tu petición…"</string>
     <string name="ui_understanding_your_request_and_choosing_search_keywords">"Analizando tu petición y eligiendo palabras clave de búsqueda…"</string>
     <string name="ui_unexpected_kugou_personal_fm_response_error_code">"Respuesta inesperada de FM personal de Kugou (error_code=%1$s)"</string>

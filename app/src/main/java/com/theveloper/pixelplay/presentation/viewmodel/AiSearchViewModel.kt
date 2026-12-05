@@ -39,7 +39,8 @@ data class AiChatMsg(
     val thinking: String = "",      // 思考块正文（Trae 风格折叠块）
     val thinkingDone: Boolean = false, // 思考是否已完成（false 时显示进行中动画）
     val streaming: Boolean = false,  // 是否正在流式输出（显示光标）
-    val songs: List<LxSongInfo> = emptyList() // 该轮对话 AI 产出的歌单，内联显示在本次对话下方
+    val songs: List<LxSongInfo> = emptyList(), // 该轮对话 AI 产出的歌单，内联显示在本次对话下方
+    val imageUri: String? = null // 用户消息附带的图片（content:// 或 file://）
 )
 
 data class AiSearchUiState(

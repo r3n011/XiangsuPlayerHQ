@@ -59,7 +59,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -878,7 +878,7 @@ fun ArtistHomepageScreen(
         if (showSongSortSheet) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             val sortOptions = listOf("hot" to AppLocaleManager.getString(R.string.ui_popular_songs_5b88b56), "time" to AppLocaleManager.getString(R.string.ui_latest_songs))
-            ModalBottomSheet(
+            AppBottomSheet(
                 onDismissRequest = { showSongSortSheet = false },
                 sheetState = sheetState,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh

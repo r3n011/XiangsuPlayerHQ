@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.data.backup
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.backup.format.BackupReader
 import com.theveloper.pixelplay.data.backup.format.BackupWriter
 import com.theveloper.pixelplay.data.backup.history.BackupHistoryRepository
@@ -20,6 +21,7 @@ import com.theveloper.pixelplay.data.backup.module.BackupModuleHandler
 import com.theveloper.pixelplay.data.backup.restore.RestoreExecutor
 import com.theveloper.pixelplay.data.backup.restore.RestorePlanner
 import com.theveloper.pixelplay.data.backup.validation.ValidationPipeline
+import com.theveloper.pixelplay.utils.AppLocaleManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -53,13 +55,15 @@ class BackupManager @Inject constructor(
             var step = 0
 
             reportProgress(onProgress, BackupOperationType.EXPORT, ++step, totalSteps,
-                "Preparing backup", "Building your selected backup sections.")
+                AppLocaleManager.getString(R.string.backup_progress_preparing_backup),
+                AppLocaleManager.getString(R.string.backup_progress_preparing_backup_desc))
 
             // Collect module payloads
             val modulePayloads = mutableMapOf<String, String>()
             selectedSections.forEach { section ->
                 reportProgress(onProgress, BackupOperationType.EXPORT, ++step, totalSteps,
-                    "Collecting ${section.label}", section.description, section)
+                    AppLocaleManager.getString(R.string.backup_progress_collecting_module, section.label),
+                    section.description, section)
                 val handler = handlers[section]
                     ?: throw IllegalStateException("No handler for module ${section.key}")
                 modulePayloads[section.key] = handler.export()
@@ -88,7 +92,11 @@ class BackupManager @Inject constructor(
             )
 
             reportProgress(onProgress, BackupOperationType.EXPORT, ++step, totalSteps,
-                "Packaging backup", if (format == BackupFormat.EXTERNAL_PXPDAT) "Creating .pxpbak file" else "Creating .pxpl archive.")
+                AppLocaleManager.getString(R.string.backup_progress_packaging),
+                AppLocaleManager.getString(
+                    if (format == BackupFormat.EXTERNAL_PXPDAT) R.string.backup_progress_packaging_pxpbak
+                    else R.string.backup_progress_packaging_pxpl
+                ))
 
             if (format == BackupFormat.EXTERNAL_PXPDAT) {
                 backupWriter.writeExternalFormat(uri, manifest, modulePayloads).getOrThrow()
@@ -97,7 +105,8 @@ class BackupManager @Inject constructor(
             }
 
             reportProgress(onProgress, BackupOperationType.EXPORT, ++step, totalSteps,
-                "Backup complete", "Your PixelPlay backup was created successfully.")
+                AppLocaleManager.getString(R.string.backup_progress_complete),
+                AppLocaleManager.getString(R.string.backup_progress_complete_desc))
         }
     }
 

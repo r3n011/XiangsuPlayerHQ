@@ -1279,6 +1279,7 @@
     <string name="setcat_new_top_bar_subtitle">Верхние панели используют прогрессивную маску размытия со свернутой капсулой заголовка. Выключите, чтобы везде использовать обычную сплошную верхнюю панель.</string>
     <string name="setcat_new_top_bar_title">Новый стиль верхней панели</string>
     <string name="setcat_player_bg_style_desc">Стиль фона плеера: яркий градиент, цвет из палитры обложки или обычный цвет темы.</string>
+    <string name="setcat_background_overridden_by_custom">Пользовательское фоновое изображение активно. Этот параметр сохранится, но будет недоступен, пока изображение не отключено.</string>
     <string name="setcat_player_bg_style_title">Фон плеера</string>
     <string name="setcat_player_controls_group">Элементы управления плеера</string>
     <string name="setcat_player_cover_style_default">Стандартная карусель</string>
@@ -1305,6 +1306,8 @@
     <string name="setcat_player_style_expressive">Выразительный</string>
     <string name="setcat_player_style_label">Стиль плеера</string>
     <string name="setcat_player_theme_immersive">Иммерсивная обложка (расширение размытия)</string>
+    <string name="setcat_immersive_pause_shrink_title">Сворачивать к обложке при паузе</string>
+    <string name="setcat_immersive_pause_shrink_subtitle">Если выключено, иммерсивная обложка остаётся раскрытой на паузе, останавливается только движение фона.</string>
     <string name="setcat_scroll_hide_chrome_subtitle">Сдвигать панель навигации вниз и смещать мини-плеер при прокрутке вверх; они вернутся при обратной прокрутке</string>
     <string name="setcat_scroll_hide_chrome_title">Скрывать при прокрутке</string>
     <string name="setcat_startup_animation_desc">Переход при входе на главный экран после запуска.</string>

@@ -447,7 +447,24 @@ fun AppNavigation(
                         onNavigateToSettings = { category ->
                             navController.navigateSafely(Screen.SettingsCategory.createRoute(category.id))
                         },
-                        playerViewModel = playerViewModel
+                        playerViewModel = playerViewModel,
+                        onOpenAlbum = { song ->
+                            // 聊天结果只有专辑名；先查本地库，查不到再用网易云歌曲 id 反查真实专辑 id
+                            val neteaseId = if (song.source.equals("wy", ignoreCase = true)) {
+                                song.id.toLongOrNull()
+                            } else null
+                            playerViewModel.resolveChatAlbumId(song.albumName, neteaseId) { albumId ->
+                                if (albumId != null && albumId > 0L) {
+                                    navController.navigateSafely(Screen.AlbumDetail.createRoute(albumId))
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        navController.context,
+                                        com.theveloper.pixelplay.R.string.album_not_found,
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -745,7 +762,16 @@ fun AppNavigation(
                 ),
             ) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
-                    ChatScreen(onBack = { navController.popBackStack() })
+                    ChatScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenAlbum = { albumId ->
+                            // 私信里的专辑卡片：直接进专辑详情页。本地库没有这张专辑时，
+                            // AlbumDetailViewModel 会自动回退到内置 NCM 接口 /api/v1/album/{id}。
+                            if (albumId > 0L) {
+                                navController.navigateSafely(Screen.AlbumDetail.createRoute(albumId))
+                            }
+                        }
+                    )
                 }
             }
             composable(

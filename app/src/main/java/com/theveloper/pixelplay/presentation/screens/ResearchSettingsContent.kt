@@ -201,7 +201,7 @@ private fun NotParticipatingCard(onJoin: () -> Unit) {
             Button(
                 onClick = onJoin,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(22.dp),
             ) {
                 Text(stringResource(R.string.research_join))
             }
@@ -364,7 +364,7 @@ private fun ParticipatingContent(
                     onClick = { viewModel.uploadNow() },
                     enabled = !uiState.uploadInProgress && uiState.collectedEvents > 0,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(22.dp),
                 ) {
                     if (uiState.uploadInProgress) {
                         CircularProgressIndicator(

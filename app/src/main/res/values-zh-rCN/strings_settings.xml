@@ -1047,6 +1047,7 @@
     <string name="setcat_lyrics_bg_style_desc">歌词页背景样式：绚丽流体渐变 / 封面取色纯色 / 纯色（跟随主题）。</string>
     <string name="setcat_player_bg_style_title">播放器背景</string>
     <string name="setcat_player_bg_style_desc">播放器背景样式：绚丽流体渐变 / 封面取色纯色 / 纯色（跟随主题）。</string>
+    <string name="setcat_background_overridden_by_custom">当前已启用自定义背景图片，此设置会保留但暂不生效；关闭自定义背景后可调整。</string>
     <string name="setcat_bg_style_vibrant">绚丽背景</string>
     <string name="setcat_bg_style_palette">取色背景</string>
     <string name="setcat_bg_style_solid">纯色背景</string>
@@ -1070,6 +1071,8 @@
     <string name="setcat_immersive_scale_hint">沉浸预览：字号放大 1.25 倍</string>
     <string name="setcat_immersive_keep_size_hint">沉浸预览：字号保持不变</string>
     <string name="setcat_player_theme_immersive">沉浸式封面</string>
+    <string name="setcat_immersive_pause_shrink_title">暂停时缩回封面</string>
+    <string name="setcat_immersive_pause_shrink_subtitle">关闭后暂停仍保持沉浸封面，只停止背景律动。</string>
     <string name="setcat_apple_canvas_title">动态封面（Apple Music）</string>
     <string name="setcat_apple_canvas_subtitle">在线获取当前歌曲的动态视频封面，命中后渐变切换显示；未命中或关闭时保持现有封面方案。会产生少量网络流量。</string>
     <string name="setcat_player_glass_controls_title">控制按钮玻璃模糊背景</string>

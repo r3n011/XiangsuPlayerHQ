@@ -1,97 +1,113 @@
 package com.theveloper.pixelplay.data.backup.model
 
+import androidx.annotation.StringRes
 import com.theveloper.pixelplay.R
+import com.theveloper.pixelplay.utils.AppLocaleManager
 
+/**
+ * 备份模块清单。
+ *
+ * 名称与描述**必须走字符串资源**（[label] / [description] 是取资源的计算属性），
+ * 早期这里是硬编码英文，导致「选择并导出」的模块选择页在中文下整屏英文。
+ */
 enum class BackupSection(
     val key: String,
-    val label: String,
-    val description: String,
+    @StringRes val labelRes: Int,
+    @StringRes val descRes: Int,
     val iconRes: Int,
     val sinceVersion: Int = 1
 ) {
     PLAYLISTS(
         key = "playlists",
-        label = "Playlists",
-        description = "Your custom playlists and ordering preferences.",
+        labelRes = R.string.backup_section_playlists_name,
+        descRes = R.string.backup_section_playlists_desc,
         iconRes = R.drawable.rounded_playlist_play_24
     ),
     GLOBAL_SETTINGS(
         key = "global_settings",
-        label = "Global Settings",
-        description = "Themes, behavior, playback, and app preferences.",
+        labelRes = R.string.backup_section_global_settings_name,
+        descRes = R.string.backup_section_global_settings_desc,
         iconRes = R.drawable.rounded_settings_24
     ),
     FAVORITES(
         key = "favorites",
-        label = "Favorites",
-        description = "Songs marked as favorite.",
+        labelRes = R.string.backup_section_favorites_name,
+        descRes = R.string.backup_section_favorites_desc,
         iconRes = R.drawable.rounded_favorite_24
     ),
     LYRICS(
         key = "lyrics",
-        label = "Saved Lyrics",
-        description = "Lyrics you've saved or imported.",
+        labelRes = R.string.backup_section_lyrics_name,
+        descRes = R.string.backup_section_lyrics_desc,
         iconRes = R.drawable.rounded_lyrics_24
     ),
     SEARCH_HISTORY(
         key = "search_history",
-        label = "Search History",
-        description = "Recent search terms in the app.",
+        labelRes = R.string.backup_section_search_history_name,
+        descRes = R.string.backup_section_search_history_desc,
         iconRes = R.drawable.rounded_search_24
     ),
     TRANSITIONS(
         key = "transitions",
-        label = "Transition Rules",
-        description = "Custom transition settings between songs.",
+        labelRes = R.string.backup_section_transitions_name,
+        descRes = R.string.backup_section_transitions_desc,
         iconRes = R.drawable.rounded_align_justify_space_even_24
     ),
     ENGAGEMENT_STATS(
         key = "engagement_stats",
-        label = "Engagement Stats",
-        description = "Play count and listening duration per song.",
+        labelRes = R.string.backup_section_engagement_stats_name,
+        descRes = R.string.backup_section_engagement_stats_desc,
         iconRes = R.drawable.rounded_monitoring_24
     ),
     PLAYBACK_HISTORY(
         key = "playback_history",
-        label = "Playback History",
-        description = "Timeline-based listening history for stats.",
+        labelRes = R.string.backup_section_playback_history_name,
+        descRes = R.string.backup_section_playback_history_desc,
         iconRes = R.drawable.rounded_schedule_24
     ),
     QUICK_FILL(
         key = "quick_fill",
-        label = "QuickFill Genres",
-        description = "Custom genres and their icons.",
+        labelRes = R.string.backup_section_quick_fill_name,
+        descRes = R.string.backup_section_quick_fill_desc,
         iconRes = R.drawable.rounded_instant_mix_24,
         sinceVersion = 3
     ),
     ARTIST_IMAGES(
         key = "artist_images",
-        label = "Artist Images",
-        description = "Cached artist image URLs from Deezer.",
+        labelRes = R.string.backup_section_artist_images_name,
+        descRes = R.string.backup_section_artist_images_desc,
         iconRes = R.drawable.rounded_person_24,
         sinceVersion = 3
     ),
     EQUALIZER(
         key = "equalizer",
-        label = "Equalizer",
-        description = "Your custom equalizer presets and audio profiles.",
+        labelRes = R.string.backup_section_equalizer_name,
+        descRes = R.string.backup_section_equalizer_desc,
         iconRes = R.drawable.rounded_surround_sound_24,
         sinceVersion = 3
     ),
     AI_USAGE_LOGS(
         key = "ai_usage_logs",
-        label = "AI Activity Logs",
-        description = "History of AI requests and token consumption.",
+        labelRes = R.string.backup_section_ai_usage_logs_name,
+        descRes = R.string.backup_section_ai_usage_logs_desc,
         iconRes = R.drawable.rounded_monitoring_24,
         sinceVersion = 4
     ),
     COOKIES(
         key = "cookies",
-        label = "Account Cookies",
-        description = "Login session cookies for online music sources (Netease, QQ Music, Bilibili).",
+        labelRes = R.string.backup_section_cookies_name,
+        descRes = R.string.backup_section_cookies_desc,
         iconRes = R.drawable.rounded_key_vertical_24,
         sinceVersion = 4
     );
+
+    /** 模块显示名（跟随当前语言）。 */
+    val label: String
+        get() = AppLocaleManager.getString(labelRes)
+
+    /** 模块说明（跟随当前语言）。 */
+    val description: String
+        get() = AppLocaleManager.getString(descRes)
 
     companion object {
         val defaultSelection: Set<BackupSection> = entries.toSet()

@@ -152,7 +152,9 @@ internal fun rememberSheetVisualState(
                 // 胶囊圆角 = 槽位高度一半（Expressive 84dp → 42dp，与 72dp 胶囊的 36dp 半径视觉一致）
                 miniPlayerSlotHeight / 2
             } else if (isNavBarHidden) {
-                32.dp
+                // ⚡ 隐藏导航栏的页面也要保持用户设置的迷你条圆角：
+                //   此前这里硬编码 32.dp，切到这类页面就会“变回去”。
+                navBarCornerRadiusDp
             } else if (navBarStyle == NavBarStyle.DEFAULT) {
                 navBarCornerRadiusDp
             } else if (navBarStyle == NavBarStyle.FULL_WIDTH) {
@@ -180,7 +182,7 @@ internal fun rememberSheetVisualState(
                 } else if (navBarStyle == NavBarStyle.FLOATING) {
                     0.dp
                 } else if (isNavBarHidden) {
-                    60.dp
+                    navBarCornerRadiusDp
                 } else {
                     navBarCornerRadiusDp
                 }
@@ -227,7 +229,8 @@ internal fun rememberSheetVisualState(
             val collapsedRadius = if (collapsedCapsule) {
                 miniPlayerSlotHeight / 2
             } else if (isNavBarHidden) {
-                32.dp
+                // 隐藏导航栏时上下圆角对称，并继续使用用户设置的迷你条圆角
+                navBarCornerRadiusDp
             } else if (isLandscape && navBarStyle == NavBarStyle.DEFAULT) {
                 navBarCornerRadiusDp
             } else if (navBarStyle == NavBarStyle.DEFAULT) {
@@ -250,7 +253,7 @@ internal fun rememberSheetVisualState(
                 } else {
                     if (!isPlayingState.value || !hasCurrentSongState.value) {
                         if (isNavBarHidden) {
-                            32.dp
+                            navBarCornerRadiusDp
                         } else if (isLandscape && navBarStyle == NavBarStyle.DEFAULT) {
                             navBarCornerRadiusDp
                         } else if (navBarStyle == NavBarStyle.DEFAULT) {
@@ -283,8 +286,7 @@ internal fun rememberSheetVisualState(
                     //    圆角随之平滑恢复，progress=0 时值=navBarCornerRadiusDp 与常态连续，无瞬跳。
                     lerp(navBarCornerRadiusDp, 32.dp, swipeDismissProgress)
                 } else {
-                    val baseCollapsedRadius = if (isNavBarHidden) 32.dp else navBarCornerRadiusDp
-                    lerp(baseCollapsedRadius, 32.dp, swipeDismissProgress)
+                    lerp(navBarCornerRadiusDp, 32.dp, swipeDismissProgress)
                 }
             } else {
                 calculatedNormally

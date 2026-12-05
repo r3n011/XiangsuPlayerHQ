@@ -4,6 +4,9 @@
     <string name="widget_bar_4x1_desc">紧凑型播放栏</string>
     <string name="widget_control_4x2_desc">完整控制，含随机播放和循环播放</string>
     <string name="widget_grid_2x2_desc">极简方形播放器</string>
+    <!-- 正在播放 + 下一首 -->
+    <string name="widget_next_up_4x2_desc">正在播放，附带下一首</string>
+    <string name="widget_next_up_label">接下来播放</string>
 
     <string name="widget_tap_to_open">点击打开</string>
     <string name="widget_album_art">专辑封面</string>

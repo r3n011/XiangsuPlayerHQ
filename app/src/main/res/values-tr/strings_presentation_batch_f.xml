@@ -269,6 +269,8 @@
     <string name="presentation_batch_f_progress_thumb_puffy">Şişkin</string>
     <string name="presentation_batch_f_progress_thumb_square">Kare</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">Şarkı içinde gezinmek için kullanılan tutamacı seçin.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">Bu parça stili bir tutamak göstermez. Tutamacı ve dönüşü özelleştirmek için başka bir stil seçin.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">Yalnızca seçilen parça bir tutamak gösterdiğinde kullanılabilir.</string>
     <string name="presentation_batch_f_progress_title">İlerleme çubuğu</string>
     <string name="presentation_batch_f_progress_track_heading">Parça stili</string>
     <string name="presentation_batch_f_progress_track_subtitle">Oynatma ilerleme çubuğunun nasıl çizileceğini seçin.</string>

@@ -4,6 +4,9 @@
     <string name="widget_bar_4x1_desc">Compact player bar</string>
     <string name="widget_control_4x2_desc">Full controls with shuffle and repeat</string>
     <string name="widget_grid_2x2_desc">Minimalist square player</string>
+    <!-- 正在播放 + 下一首 -->
+    <string name="widget_next_up_4x2_desc">Now playing with the next track</string>
+    <string name="widget_next_up_label">NEXT UP</string>
 
     <string name="widget_tap_to_open">Tap to open</string>
     <string name="widget_album_art">Album art</string>

@@ -392,7 +392,8 @@
     <string name="ui_invalid_playback_url">"잘못된 재생 링크"</string>
     <string name="ui_invalid_share_link">"공유 링크가 올바르지 않습니다"</string>
     <string name="ui_invitation_sent">"초대를 보냈습니다"</string>
-    <string name="ui_invite_code_lagbwt">"초대 코드: LAGBWT"</string>
+    <string name="ui_mimo_invite_code">"NJHKYD"</string>
+    <string name="ui_mimo_register_cta">"가입하고 크레딧 받기"</string>
     <string name="ui_japan">"일본"</string>
     <string name="ui_jasmine">"재스민"</string>
     <string name="ui_javascript_engine_information">"JS 엔진 정보"</string>
@@ -823,7 +824,7 @@
     <string name="ui_top_songs">"최다 청취 곡"</string>
     <string name="ui_trending_pop">"팝 인기"</string>
     <string name="ui_trial_credit_is_valid_for_40_days">"체험 크레딧은 40일간 유효합니다"</string>
-    <string name="ui_try_xiaomi_models_including_mimo_v2_5_register_with_the">"샤오미 최고 모델 MiMo V2.5 등을 체험해 보세요. 초대 코드로 가입하면 양쪽 모두 ¥10 API 체험 크레딧 + 첫 결제 10% 할인!"</string>
+    <string name="ui_try_xiaomi_models_including_mimo_v2_5_register_with_the">"샤오미 최고 모델 MiMo V2.6 등을 체험해 보세요. 초대 코드로 가입하면 양쪽 모두 ¥10 API 체험 크레딧 + 첫 결제 10% 할인! 코드는 가입 시 자동으로 입력되며 크레딧은 40일간 유효합니다."</string>
     <string name="ui_understanding_your_request">"요청을 이해하는 중…"</string>
     <string name="ui_understanding_your_request_and_choosing_search_keywords">"요청을 분석하고 후보 검색 키워드를 추출하는 중…"</string>
     <string name="ui_unexpected_kugou_personal_fm_response_error_code">"쿠고 개인 FM 응답 이상(error_code=%1$s)"</string>

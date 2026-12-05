@@ -32,12 +32,23 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ClearAll
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,16 +94,47 @@ private val assistantSuggestions get() = listOf(
     AppLocaleManager.getString(R.string.ui_open_audio_quality_settings)
 )
 
+/** 常用表情：点一下插到输入框末尾。 */
+private val EMOJI_PALETTE: List<String> = listOf(
+    "😀", "😄", "😁", "😆", "😊", "🙂", "😉", "😍",
+    "🥰", "😘", "😜", "🤪", "🤔", "🤨", "😐", "😴",
+    "😢", "😭", "😤", "😡", "🥺", "😱", "🤯", "🥳",
+    "👍", "👎", "👏", "🙏", "💪", "👌", "✌️", "🤝",
+    "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "💔",
+    "🔥", "✨", "🎵", "🎶", "🎧", "🎤", "🎸", "🥁",
+    "🌙", "☀️", "⭐", "🌈", "☕", "🍺", "🎉", "🎂",
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAssistantScreen(
     onBackClick: () -> Unit,
     onNavigateToSettings: (SettingsCategory) -> Unit,
     playerViewModel: PlayerViewModel,
+    /** 点击聊天结果里的专辑名 → 打开网易云专辑详情页 */
+    onOpenAlbum: (LxSongInfo) -> Unit = {},
     viewModel: AiAssistantViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var input by remember { mutableStateOf("") }
+    // 待发送的图片 + 表情面板开关
+    var pendingImageUri by remember { mutableStateOf<String?>(null) }
+    var showEmojiPanel by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            // 聊天历史会持久化，必须拿到长期读权限，否则重启后图片加载失败
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            pendingImageUri = uri.toString()
+        }
+    }
     val listState = rememberLazyListState()
 
     LaunchedEffect(uiState.navToSettings) {
@@ -176,7 +218,8 @@ fun AiAssistantScreen(
                         onPlaySong = { song, songs ->
                             val ordered = listOf(song) + songs.filter { it.id != song.id }
                             playerViewModel.playCloudSongs(ordered, AppLocaleManager.getString(R.string.ui_ai_assistant))
-                        }
+                        },
+                        onOpenAlbum = onOpenAlbum
                     )
                 }
             }
@@ -196,6 +239,61 @@ fun AiAssistantScreen(
             ) {
                 // 听歌数据研究计划：参与时常驻额度条（本周期 AI 额度）
                 ResearchQuotaBar()
+                // 待发送图片预览
+                pendingImageUri?.let { uri ->
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .size(56.dp)
+                    ) {
+                        SmartImage(
+                            model = uri,
+                            contentDescription = null,
+                            targetSize = SmartImageListTargetSize,
+                            useDiskCache = false,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f))
+                                .clickable { pendingImageUri = null },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+                // 表情面板（横向滚动，点一下插到输入框末尾）
+                if (showEmojiPanel) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        EMOJI_PALETTE.forEach { emoji ->
+                            Text(
+                                text = emoji,
+                                style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { input += emoji }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -234,6 +332,29 @@ fun AiAssistantScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.Bottom
                         ) {
+                            // 表情 / 图片
+                            IconButton(
+                                onClick = { showEmojiPanel = !showEmojiPanel },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEmotions,
+                                    contentDescription = null,
+                                    tint = if (showEmojiPanel) colors.primary else colors.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { imagePicker.launch(arrayOf("image/*")) },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddPhotoAlternate,
+                                    contentDescription = null,
+                                    tint = if (pendingImageUri != null) colors.primary else colors.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                             BasicTextField(
                                 value = input,
                                 onValueChange = { input = it },
@@ -246,9 +367,10 @@ fun AiAssistantScreen(
                                             !event.isShiftPressed
                                         ) {
                                             val t = input.trim()
-                                            if (t.isNotEmpty() && !uiState.thinking) {
-                                                viewModel.send(t)
+                                            if ((t.isNotEmpty() || pendingImageUri != null) && !uiState.thinking) {
+                                                viewModel.send(t, pendingImageUri)
                                                 input = ""
+                                                pendingImageUri = null
                                             }
                                             true
                                         } else {
@@ -275,13 +397,14 @@ fun AiAssistantScreen(
                                 }
                             )
                             Spacer(Modifier.width(10.dp))
-                            val canSend = input.isNotBlank() && !uiState.thinking
+                            val canSend = (input.isNotBlank() || pendingImageUri != null) && !uiState.thinking
                             Surface(
                                 onClick = {
                                     val t = input.trim()
-                                    if (t.isNotEmpty() && !uiState.thinking) {
-                                        viewModel.send(t)
+                                    if ((t.isNotEmpty() || pendingImageUri != null) && !uiState.thinking) {
+                                        viewModel.send(t, pendingImageUri)
                                         input = ""
+                                        pendingImageUri = null
                                     }
                                 },
                                 shape = CircleShape,
@@ -373,7 +496,11 @@ private fun EmptyState(onSelect: (String) -> Unit) {
 }
 
 @Composable
-private fun MessageBubble(msg: AiChatMsg, onPlaySong: (LxSongInfo, List<LxSongInfo>) -> Unit) {
+private fun MessageBubble(
+    msg: AiChatMsg,
+    onPlaySong: (LxSongInfo, List<LxSongInfo>) -> Unit,
+    onOpenAlbum: (LxSongInfo) -> Unit = {}
+) {
     val colors = MaterialTheme.colorScheme
     when (msg.role) {
         AiChatRole.USER -> {
@@ -382,12 +509,32 @@ private fun MessageBubble(msg: AiChatMsg, onPlaySong: (LxSongInfo, List<LxSongIn
                     shape = RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomEnd = 20.dp, bottomStart = 20.dp),
                     color = colors.primaryContainer
                 ) {
-                    Text(
-                        text = msg.text,
-                        color = colors.onPrimaryContainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // 图片消息：直接铺在气泡里，限制最大尺寸
+                        msg.imageUri?.let { uri ->
+                            SmartImage(
+                                model = uri,
+                                contentDescription = null,
+                                targetSize = SmartImageListTargetSize,
+                                useDiskCache = false,
+                                modifier = Modifier
+                                    .widthIn(max = 220.dp)
+                                    .heightIn(max = 260.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                        }
+                        if (msg.text.isNotBlank()) {
+                            Text(
+                                text = msg.text,
+                                color = colors.onPrimaryContainer,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -437,7 +584,7 @@ private fun MessageBubble(msg: AiChatMsg, onPlaySong: (LxSongInfo, List<LxSongIn
                     }
                     if (msg.songs.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
-                        SongResults(songs = msg.songs, onPlaySong = onPlaySong)
+                        SongResults(songs = msg.songs, onPlaySong = onPlaySong, onOpenAlbum = onOpenAlbum)
                     }
                 }
             }
@@ -491,7 +638,11 @@ private fun ThinkingCard(msg: AiChatMsg) {
 }
 
 @Composable
-private fun SongResults(songs: List<LxSongInfo>, onPlaySong: (LxSongInfo, List<LxSongInfo>) -> Unit) {
+private fun SongResults(
+    songs: List<LxSongInfo>,
+    onPlaySong: (LxSongInfo, List<LxSongInfo>) -> Unit,
+    onOpenAlbum: (LxSongInfo) -> Unit = {}
+) {
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -551,6 +702,32 @@ private fun SongResults(songs: List<LxSongInfo>, onPlaySong: (LxSongInfo, List<L
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        // 专辑名单独一行、可点击 → 打开网易云专辑详情页
+                        if (song.albumName.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onOpenAlbum(song) }
+                                    .padding(horizontal = 2.dp, vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Album,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = song.albumName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -75,7 +75,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeExtendedFloatingActionButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -714,10 +714,9 @@ fun HomeScreen(
                     tracks = tracks,
                     onTrackClick = { index -> playerViewModel.playDailyRecommend(startIndex = index) },
                     onSeeAll = {
-                    navController.navigateSafely(
-                        Screen.HomeFeedTracks.createRoute(Screen.HomeFeedSection.DAILY_RECOMMEND)
-                    )
-                },
+                        // 每日推荐复用播放器里已有的「每日推荐」歌单页，不再另做一套列表界面
+                        navController.navigateSafely(Screen.DailyRecommendScreen.route)
+                    },
                     modifier = cardModifier.padding(horizontal = 16.dp)
                 )
             }
@@ -1701,7 +1700,7 @@ fun HomeScreen(
         }
     }
     if (showOptionsBottomSheet) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = { showOptionsBottomSheet = false },
             sheetState = sheetState
         ) {
@@ -1720,7 +1719,7 @@ fun HomeScreen(
         }
     }
     if (showBetaInfoBottomSheet) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = { showBetaInfoBottomSheet = false },
             sheetState = betaSheetState,
             //contentWindowInsets = { WindowInsets.statusBars.only(WindowInsets.statusBars) }

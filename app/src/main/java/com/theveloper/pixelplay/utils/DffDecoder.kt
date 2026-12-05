@@ -745,7 +745,7 @@ object DffDecoder {
                 headerStr.startsWith(DSDIFF_MAGIC) ||
                     headerStr.startsWith(DIFF_MAGIC) ||
                     headerStr.startsWith(DSD_MAGIC) ||
-                    ext in listOf("dff", "dsd", "dif")
+                    ext in listOf("dff", "dsd", "dif", "dsf")
             }
         }.getOrDefault(false)
     }

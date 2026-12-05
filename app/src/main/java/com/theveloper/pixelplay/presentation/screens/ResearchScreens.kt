@@ -104,7 +104,7 @@ fun ResearchLegalScreen(
                             },
                             enabled = agreement != null && privacy != null && !uiState.uploadInProgress,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(22.dp),
                         ) {
                             if (uiState.uploadInProgress) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp))
@@ -139,7 +139,10 @@ fun ResearchLegalScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = { viewModel.loadLegalDocuments() }) {
+                    Button(
+                        onClick = { viewModel.loadLegalDocuments() },
+                        shape = RoundedCornerShape(22.dp),
+                    ) {
                         Text(stringResource(R.string.research_legal_retry))
                     }
                 }
@@ -307,6 +310,7 @@ fun ResearchNoticesScreen(
                             Button(
                                 onClick = { viewModel.loadNotices(cursor) },
                                 modifier = Modifier.align(Alignment.Center),
+                                shape = RoundedCornerShape(22.dp),
                             ) {
                                 Text(
                                     stringResource(R.string.research_notices_load_more),

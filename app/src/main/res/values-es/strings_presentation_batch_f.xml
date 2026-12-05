@@ -271,6 +271,8 @@
     <string name="presentation_batch_f_progress_thumb_puffy">Esponjoso</string>
     <string name="presentation_batch_f_progress_thumb_square">Cuadrado</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">Elige el control que se usa para desplazarte por la canción.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">Este estilo de pista no muestra un control. Elige otro para personalizar el control y su rotación.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">Solo disponible cuando la pista seleccionada muestra un control.</string>
     <string name="presentation_batch_f_progress_title">Barra de progreso</string>
     <string name="presentation_batch_f_progress_track_heading">Estilo de la pista</string>
     <string name="presentation_batch_f_progress_track_subtitle">Elige cómo se dibuja la barra de progreso de reproducción.</string>

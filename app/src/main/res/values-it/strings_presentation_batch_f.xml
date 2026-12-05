@@ -277,6 +277,8 @@
     <string name="presentation_batch_f_progress_thumb_puffy">Morbido</string>
     <string name="presentation_batch_f_progress_thumb_square">Quadrato</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">Scegli la maniglia usata per scorrere il brano.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">Questo stile di traccia non mostra alcun cursore. Scegli un altro stile per personalizzare cursore e rotazione.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">Disponibile solo quando la traccia selezionata mostra un cursore.</string>
     <string name="presentation_batch_f_progress_title">Barra di avanzamento</string>
     <string name="presentation_batch_f_progress_track_heading">Stile traccia</string>
     <string name="presentation_batch_f_progress_track_subtitle">Scegli come viene disegnata la barra di avanzamento della riproduzione.</string>

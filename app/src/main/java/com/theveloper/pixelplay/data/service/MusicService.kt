@@ -1698,8 +1698,51 @@ class MusicService : MediaLibraryService() {
                 Timber.tag(TAG).e(
                     "PlaybackError code=${error.errorCode} title=$trackTitle detail=$detail rootCause=$rootCause"
                 )
-                val toastMessage = getString(R.string.player_playback_error, "$trackTitle ($detail)")
+                // ⚡ 简化：toast 只给一句「能看懂的原因」。之前把 trackTitle 和整条 cause 链
+                //    都塞进 toast，遇到元数据损坏的歌（标题其实是「作词：Don Henley/…」）
+                //    用户只会看到一串垃圾；歌名与完整根因继续留在上面的日志里。
+                val toastMessage = getString(
+                    R.string.player_playback_error,
+                    playbackErrorReason(error, rootCause)
+                )
                 android.widget.Toast.makeText(this@MusicService, toastMessage, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+
+        /** 把 Media3 错误码翻成一句能看懂的中文；未知码回落到根因文本（截断）。 */
+        private fun playbackErrorReason(
+            error: PlaybackException,
+            rootCause: Throwable?
+        ): String = when (error.errorCode) {
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> "读取歌曲数据失败"
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "网络连接失败"
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "网络连接超时"
+            PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED -> "音源不是受支持的协议"
+            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE -> "歌曲文件已损坏"
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
+                "音频格式不支持，无法解码"
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
+                "音频输出失败（设备可能被占用）"
+            PlaybackException.ERROR_CODE_TIMEOUT -> "播放响应超时"
+            PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> "直播流已过期"
+            PlaybackException.ERROR_CODE_DRM_UNSPECIFIED,
+            PlaybackException.ERROR_CODE_DRM_SCHEME_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED,
+            PlaybackException.ERROR_CODE_DRM_CONTENT_ERROR,
+            PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED,
+            PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION,
+            PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR,
+            PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED,
+            PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED -> "受版权保护的内容无法播放"
+            else -> {
+                val causeText = rootCause?.message?.takeIf { it.isNotBlank() }
+                    ?: rootCause?.javaClass?.simpleName
+                (causeText ?: error.localizedMessage ?: "播放失败")
+                    .replace(Regex("^Source error:\\s*", RegexOption.IGNORE_CASE), "")
+                    .take(48)
             }
         }
     }
@@ -2436,6 +2479,26 @@ class MusicService : MediaLibraryService() {
 
         val queueItems = mutableListOf<com.theveloper.pixelplay.data.model.QueueItem>()
         // Reuse snapshotTimeline / snapshotWindowIndex captured at the top — no extra main-thread hop
+
+        // 「NEXT UP」：队列里当前这首的下一首（走 Timeline 的下一窗口索引，
+        // 自动遵循随机播放 / 循环模式）。拿不到标题就留空，小组件会隐藏该区块。
+        var nextSongTitle = ""
+        var nextSongArtist = ""
+        if (!snapshotTimeline.isEmpty && snapshotWindowIndex >= 0) {
+            val nextIndex = snapshotTimeline.getNextWindowIndex(
+                snapshotWindowIndex,
+                repeatMode,
+                shuffleEnabled
+            )
+            if (nextIndex >= 0 && nextIndex != snapshotWindowIndex) {
+                val nextItem = snapshotTimeline
+                    .getWindow(nextIndex, Timeline.Window())
+                    .mediaItem
+                nextSongTitle = nextItem.mediaMetadata.title?.toString().orEmpty()
+                nextSongArtist = nextItem.mediaMetadata.artist?.toString().orEmpty()
+                    .ifBlank { nextItem.mediaMetadata.albumArtist?.toString().orEmpty() }
+            }
+        }
         if (!snapshotTimeline.isEmpty) {
             val window = Timeline.Window()
 
@@ -2482,6 +2545,8 @@ class MusicService : MediaLibraryService() {
             themeColors = widgetColors,
             isShuffleEnabled = shuffleEnabled,
             repeatMode = repeatMode,
+            nextSongTitle = nextSongTitle,
+            nextSongArtist = nextSongArtist,
             wearThemePalette = wearThemePalette,
             wearQueueRevision = wearQueueRevision,
         )

@@ -274,6 +274,8 @@
     <string name="presentation_batch_f_progress_thumb_puffy">Gembul</string>
     <string name="presentation_batch_f_progress_thumb_square">Persegi</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">Pilih pegangan yang digunakan untuk menggeser sepanjang lagu.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">Gaya trek ini tidak menampilkan pegangan. Pilih gaya lain untuk menyesuaikan pegangan dan rotasinya.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">Hanya tersedia saat trek yang dipilih menampilkan pegangan.</string>
     <string name="presentation_batch_f_progress_title">Bilah progres</string>
     <string name="presentation_batch_f_progress_track_heading">Gaya trek</string>
     <string name="presentation_batch_f_progress_track_subtitle">Pilih bagaimana bilah progres pemutaran digambar.</string>

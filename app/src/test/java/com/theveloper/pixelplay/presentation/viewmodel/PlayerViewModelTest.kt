@@ -311,6 +311,7 @@ class PlayerViewModelTest {
             builtInSourceSearchApi = mockk(relaxed = true),
             neteaseRecommendApi = mockk(relaxed = true),
             homeFeedRepository = mockk(relaxed = true),
+            neteaseSongInfoRepository = mockk(relaxed = true),
             bluetoothLyricsManager = mockk(relaxed = true),
             dotImageRepositoryProvider = mockk<Lazy<com.theveloper.pixelplay.data.repository.DotImageRepository>>(relaxed = true),
             neteaseDownloadService = mockk(relaxed = true),

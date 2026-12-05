@@ -90,6 +90,11 @@ fun PlayerProgressStyleSettingsScreen(
     var pendingRotate by remember { mutableStateOf(prefs.rotateThumb) }
     var previewValue by remember { mutableFloatStateOf(0.62f) }
 
+    // 分段 / 点状轨道本身不绘制滑块；滑块形状与旋转只在当前样式支持时生效
+    val supportsThumb = pendingStyle != PlayerProgressStyle.SEGMENTED &&
+        pendingStyle != PlayerProgressStyle.DOTS
+    val canRotateThumb = supportsThumb && pendingThumb != PlayerThumbStyle.NONE
+
     LaunchedEffect(prefs.style) {
         pendingStyle = PlayerProgressStyle.fromStorage(prefs.style)
     }
@@ -251,11 +256,12 @@ fun PlayerProgressStyleSettingsScreen(
                 }
             }
 
-            Surface(
-                color = scheme.surfaceContainer,
-                shape = RoundedCornerShape(34.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            if (supportsThumb) {
+                Surface(
+                    color = scheme.surfaceContainer,
+                    shape = RoundedCornerShape(34.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -310,6 +316,32 @@ fun PlayerProgressStyleSettingsScreen(
                         }
                     }
                 }
+                }
+            } else {
+                Surface(
+                    color = scheme.surfaceContainer,
+                    shape = RoundedCornerShape(34.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.presentation_batch_f_progress_thumb_heading),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = scheme.onSurface,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = stringResource(R.string.presentation_batch_f_progress_thumb_unavailable),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
             Surface(
@@ -334,7 +366,10 @@ fun PlayerProgressStyleSettingsScreen(
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = stringResource(R.string.presentation_batch_f_progress_rotate_subtitle),
+                            text = stringResource(
+                                if (canRotateThumb) R.string.presentation_batch_f_progress_rotate_subtitle
+                                else R.string.presentation_batch_f_progress_rotate_unavailable
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant
                         )
@@ -342,7 +377,8 @@ fun PlayerProgressStyleSettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Switch(
                         checked = pendingRotate,
-                        onCheckedChange = { pendingRotate = it }
+                        onCheckedChange = { pendingRotate = it },
+                        enabled = canRotateThumb
                     )
                 }
             }

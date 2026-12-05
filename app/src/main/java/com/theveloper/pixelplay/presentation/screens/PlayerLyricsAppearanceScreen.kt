@@ -162,7 +162,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -315,6 +315,12 @@ fun PlayerLyricsAppearanceScreen(
     onBackClick: () -> Unit
 ) {
     val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    // ⚡ 沉浸式封面：暂停时是否缩回封面（仅主题 = IMMERSIVE 时展示）
+    val immersivePauseShrinkToCover by settingsViewModel.immersivePauseShrinkToCover
+        .collectAsStateWithLifecycle()
+    // ⚡ 自定义背景图片一旦启用，会接管播放器/歌词背景；其它背景样式保留值但暂时禁用
+    val hasCustomPlayerBackground = uiState.customPlayerBackgroundEnabled &&
+        !uiState.customPlayerBackgroundUri.isNullOrBlank()
     // 搬入的「迷你播放条」子节用它写入 DataStore（原分支同名局部变量）
     val context = LocalContext.current
     val startupScope = rememberCoroutineScope()
@@ -392,6 +398,16 @@ fun PlayerLyricsAppearanceScreen(
                         },
                         valueText = { value -> "${value.roundToInt()} dp" }
                     )
+
+                    // ⚡ 迷你条封面图形只影响 Expressive 迷你条；不再错误地跟随全屏播放器样式
+                    if (miniPlayerStyle == MiniPlayerStyle.EXPRESSIVE) {
+                        ExpressiveShapeSettingItem(
+                            icon = Icons.Rounded.MusicNote,
+                            title = stringResource(R.string.setcat_expressive_shape_mini_player),
+                            currentShapeId = uiState.expressiveMiniPlayerShape,
+                            onClick = { expressiveShapeDialogTarget = "mini_player" }
+                        )
+                    }
                 }
 
                 SettingsSubsection(title = stringResource(R.string.setcat_now_playing)) {
@@ -407,6 +423,31 @@ fun PlayerLyricsAppearanceScreen(
                         onSelectionChanged = { settingsViewModel.setPlayerThemePreference(it) },
                         leadingIcon = { Icon(Icons.Outlined.PlayCircle, null, tint = MaterialTheme.colorScheme.secondary) }
                     )
+
+                    // ⚡ 沉浸式主题专属：暂停时是否缩回封面。
+                    //    默认开启（播放展开 / 暂停缩回）；关闭后暂停仍保持沉浸背景，只停止律动。
+                    if (uiState.playerThemePreference == ThemePreference.IMMERSIVE) {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.setcat_immersive_pause_shrink_title),
+                            subtitle = stringResource(
+                                if (hasCustomPlayerBackground) {
+                                    R.string.setcat_background_overridden_by_custom
+                                } else {
+                                    R.string.setcat_immersive_pause_shrink_subtitle
+                                }
+                            ),
+                            checked = immersivePauseShrinkToCover,
+                            onCheckedChange = { settingsViewModel.setImmersivePauseShrinkToCover(it) },
+                            enabled = !hasCustomPlayerBackground,
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.Animation,
+                                    null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        )
+                    }
 
                     // ⚡ Apple Music 动态封面（Canvas）：默认关闭（会产生少量在线请求）。
                     //    开启后当前歌曲命中动态视频封面时，封面会渐变切换为动态封面。
@@ -475,23 +516,20 @@ fun PlayerLyricsAppearanceScreen(
                         )
                     }
 
-                    // 经典样式专属：播放器控制（模仿 Rhythm 的 Player Controls 分组）
-                    if (!isExpressiveStyleActive) {
-                        Text(
-                            text = stringResource(R.string.setcat_player_controls_group),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp, top = 8.dp)
-                        )
-                        // ⚡ 控制按钮无色块样式：上一曲/播放/下一曲渲染为纯图标
-                        SwitchSettingItem(
-                            title = stringResource(R.string.setcat_transport_flat_style_title),
-                            subtitle = stringResource(R.string.setcat_transport_flat_style_subtitle),
-                            checked = uiState.transportControlsFlatStyle,
-                            onCheckedChange = settingsViewModel::setTransportControlsFlatStyle,
-                            leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) }
-                        )
-                    }
+                    // ⚡ 无色块控制按钮：经典与 Expressive 的实际渲染都支持，不能只藏在经典样式下
+                    Text(
+                        text = stringResource(R.string.setcat_player_controls_group),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+                    )
+                    SwitchSettingItem(
+                        title = stringResource(R.string.setcat_transport_flat_style_title),
+                        subtitle = stringResource(R.string.setcat_transport_flat_style_subtitle),
+                        checked = uiState.transportControlsFlatStyle,
+                        onCheckedChange = settingsViewModel::setTransportControlsFlatStyle,
+                        leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) }
+                    )
 
                     // Expressive 样式专属（模仿 Rhythm 的 settings_expressive_player 分组，全部映射真实功能）
                     if (isExpressiveStyleActive) {
@@ -541,13 +579,6 @@ fun PlayerLyricsAppearanceScreen(
                             onClick = { expressiveShapeDialogTarget = "player_controls" }
                         )
                         Spacer(Modifier.height(8.dp))
-                        ExpressiveShapeSettingItem(
-                            icon = Icons.Rounded.MusicNote,
-                            title = stringResource(R.string.setcat_expressive_shape_mini_player),
-                            currentShapeId = uiState.expressiveMiniPlayerShape,
-                            onClick = { expressiveShapeDialogTarget = "mini_player" }
-                        )
-                        Spacer(Modifier.height(8.dp))
                         ExpressiveShapePresetRow(
                             onClick = { showShapePresetDialog = true }
                         )
@@ -590,36 +621,13 @@ fun PlayerLyricsAppearanceScreen(
                             modifier = Modifier.padding(start = 4.dp, end = 4.dp)
                         )
                     }
-                    SwitchSettingItem(
-                        title = stringResource(R.string.setcat_lyrics_gradient_overlay_title),
-                        subtitle = stringResource(R.string.setcat_lyrics_gradient_overlay_desc),
-                        checked = uiState.lyricsGradientOverlayEnabled,
-                        onCheckedChange = { settingsViewModel.setLyricsGradientOverlayEnabled(it) },
-                        leadingIcon = { Icon(Icons.Rounded.Layers, null, tint = MaterialTheme.colorScheme.secondary) }
-                    )
-
-                    // ⚡ 背景样式三选一（原「歌词绚丽背景」开关升级而来）：
-                    //    绚丽背景 = 流体渐变；取色背景 = 静态封面主色；纯色背景 = 跟随主题
-                    //    （即原开关关闭时的观感）。旧开关的「开/关」自动迁移为 绚丽/纯色。
-                    ThemeSelectorItem(
-                        label = stringResource(R.string.setcat_lyrics_bg_style_title),
-                        description = stringResource(R.string.setcat_lyrics_bg_style_desc),
-                        options = mapOf(
-                            BackgroundStyle.VIBRANT.name to stringResource(R.string.setcat_bg_style_vibrant),
-                            BackgroundStyle.PALETTE.name to stringResource(R.string.setcat_bg_style_palette),
-                            BackgroundStyle.SOLID.name to stringResource(R.string.setcat_bg_style_solid)
-                        ),
-                        selectedKey = uiState.lyricsBackgroundStyle.name,
-                        onSelectionChanged = { key ->
-                            settingsViewModel.setLyricsBackgroundStyle(BackgroundStyle.fromName(key))
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.secondary) }
-                    )
-
                     // ⚡ 背景样式三选一（原「播放器绚丽背景」开关升级而来）
                     ThemeSelectorItem(
                         label = stringResource(R.string.setcat_player_bg_style_title),
-                        description = stringResource(R.string.setcat_player_bg_style_desc),
+                        description = stringResource(
+                            if (hasCustomPlayerBackground) R.string.setcat_background_overridden_by_custom
+                            else R.string.setcat_player_bg_style_desc
+                        ),
                         options = mapOf(
                             BackgroundStyle.VIBRANT.name to stringResource(R.string.setcat_bg_style_vibrant),
                             BackgroundStyle.PALETTE.name to stringResource(R.string.setcat_bg_style_palette),
@@ -629,18 +637,12 @@ fun PlayerLyricsAppearanceScreen(
                         onSelectionChanged = { key ->
                             settingsViewModel.setPlayerBackgroundStyle(BackgroundStyle.fromName(key))
                         },
-                        leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) }
+                        leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) },
+                        enabled = !hasCustomPlayerBackground
                     )
 
                     // ⚡ 按钮 / 文字强制黑白（跟随主题明暗：暗色主题白色、亮色主题黑色）。
                     //    默认关闭，关闭时与当前观感完全一致。
-                    SwitchSettingItem(
-                        title = stringResource(R.string.setcat_lyrics_mono_colors_title),
-                        subtitle = stringResource(R.string.setcat_lyrics_mono_colors_desc),
-                        checked = uiState.lyricsMonoContentColors,
-                        onCheckedChange = { settingsViewModel.setLyricsMonoContentColors(it) },
-                        leadingIcon = { Icon(Icons.Outlined.LightMode, null, tint = MaterialTheme.colorScheme.secondary) }
-                    )
                     SwitchSettingItem(
                         title = stringResource(R.string.setcat_player_mono_colors_title),
                         subtitle = stringResource(R.string.setcat_player_mono_colors_desc),
@@ -662,8 +664,7 @@ fun PlayerLyricsAppearanceScreen(
                                         Intent.FLAG_GRANT_READ_URI_PERMISSION
                                     )
                                 }
-                                settingsViewModel.setCustomPlayerBackgroundUri(uri.toString())
-                                settingsViewModel.setCustomPlayerBackgroundEnabled(true)
+                                settingsViewModel.setCustomPlayerBackground(uri.toString(), enabled = true)
                             }
                         }
                     )
@@ -709,7 +710,7 @@ fun PlayerLyricsAppearanceScreen(
                                             enabled = true,
                                             uri = uiState.customPlayerBackgroundUri,
                                             mode = uiState.customPlayerBackgroundMode,
-                                            blurRadius = uiState.customPlayerBackgroundBlurRadius
+                                            blurRadius = if (uiState.disableBlurAllOver) 0 else uiState.customPlayerBackgroundBlurRadius
                                         )
                                     }
                                     // ⚡ 背景显示模式编辑：铺满 / 拉伸
@@ -761,6 +762,7 @@ fun PlayerLyricsAppearanceScreen(
                                             value = uiState.customPlayerBackgroundBlurRadius.toFloat(),
                                             onValueChange = { settingsViewModel.setCustomPlayerBackgroundBlurRadius(it.toInt()) },
                                             valueRange = 0f..ThemePreferencesRepository.MAX_CUSTOM_BACKGROUND_BLUR.toFloat(),
+                                            enabled = !uiState.disableBlurAllOver,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Text(
@@ -809,7 +811,7 @@ fun PlayerLyricsAppearanceScreen(
                                     if (!uiState.customPlayerBackgroundUri.isNullOrBlank()) {
                                         TextButton(
                                             onClick = {
-                                                settingsViewModel.setCustomPlayerBackgroundUri(null)
+                                                settingsViewModel.setCustomPlayerBackground(null, enabled = false)
                                             }
                                         ) {
                                             Icon(
@@ -1043,6 +1045,40 @@ fun PlayerLyricsAppearanceScreen(
                 }
 
                 SettingsSubsection(title = stringResource(R.string.setcat_lyrics_screen)) {
+                    // ⚡ 歌词专属外观统一放在歌词组，避免与全屏播放器设置混在一起
+                    ThemeSelectorItem(
+                        label = stringResource(R.string.setcat_lyrics_bg_style_title),
+                        description = stringResource(
+                            if (hasCustomPlayerBackground) R.string.setcat_background_overridden_by_custom
+                            else R.string.setcat_lyrics_bg_style_desc
+                        ),
+                        options = mapOf(
+                            BackgroundStyle.VIBRANT.name to stringResource(R.string.setcat_bg_style_vibrant),
+                            BackgroundStyle.PALETTE.name to stringResource(R.string.setcat_bg_style_palette),
+                            BackgroundStyle.SOLID.name to stringResource(R.string.setcat_bg_style_solid)
+                        ),
+                        selectedKey = uiState.lyricsBackgroundStyle.name,
+                        onSelectionChanged = { key ->
+                            settingsViewModel.setLyricsBackgroundStyle(BackgroundStyle.fromName(key))
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.secondary) },
+                        enabled = !hasCustomPlayerBackground
+                    )
+                    SwitchSettingItem(
+                        title = stringResource(R.string.setcat_lyrics_gradient_overlay_title),
+                        subtitle = stringResource(R.string.setcat_lyrics_gradient_overlay_desc),
+                        checked = uiState.lyricsGradientOverlayEnabled,
+                        onCheckedChange = { settingsViewModel.setLyricsGradientOverlayEnabled(it) },
+                        leadingIcon = { Icon(Icons.Rounded.Layers, null, tint = MaterialTheme.colorScheme.secondary) }
+                    )
+                    SwitchSettingItem(
+                        title = stringResource(R.string.setcat_lyrics_mono_colors_title),
+                        subtitle = stringResource(R.string.setcat_lyrics_mono_colors_desc),
+                        checked = uiState.lyricsMonoContentColors,
+                        onCheckedChange = { settingsViewModel.setLyricsMonoContentColors(it) },
+                        leadingIcon = { Icon(Icons.Outlined.LightMode, null, tint = MaterialTheme.colorScheme.secondary) }
+                    )
+
                     SwitchSettingItem(
                         title = stringResource(R.string.setcat_immersive_lyrics_title),
                         subtitle = stringResource(R.string.setcat_immersive_lyrics_subtitle),
@@ -1084,6 +1120,38 @@ fun PlayerLyricsAppearanceScreen(
                                 checked = uiState.immersiveLyricsKeepFontSize,
                                 onCheckedChange = { settingsViewModel.setImmersiveLyricsKeepFontSize(it) },
                                 leadingIcon = { Icon(Icons.Rounded.FormatSize, null, tint = MaterialTheme.colorScheme.secondary) }
+                            )
+                        }
+                    }
+
+                    // ⚡ 动态歌词与模糊：模糊只在动态歌词开启、且未全局禁用模糊时生效
+                    SwitchSettingItem(
+                        title = stringResource(R.string.presentation_batch_f_exp_animated_lyrics_title),
+                        subtitle = stringResource(R.string.presentation_batch_f_exp_animated_lyrics_subtitle),
+                        checked = uiState.useAnimatedLyrics,
+                        onCheckedChange = settingsViewModel::setUseAnimatedLyrics,
+                        leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) }
+                    )
+                    if (uiState.useAnimatedLyrics && !uiState.disableBlurAllOver) {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.presentation_batch_f_exp_lyric_blur_title),
+                            subtitle = stringResource(R.string.presentation_batch_f_exp_lyric_blur_subtitle),
+                            checked = uiState.animatedLyricsBlurEnabled,
+                            onCheckedChange = settingsViewModel::setAnimatedLyricsBlurEnabled,
+                            leadingIcon = { Icon(Icons.Rounded.BlurOn, null, tint = MaterialTheme.colorScheme.secondary) }
+                        )
+                        if (uiState.animatedLyricsBlurEnabled) {
+                            val blurStrengthText = stringResource(
+                                R.string.presentation_batch_f_exp_blur_strength_value,
+                                uiState.animatedLyricsBlurStrength
+                            )
+                            SliderSettingsItem(
+                                label = stringResource(R.string.presentation_batch_f_exp_blur_strength),
+                                value = uiState.animatedLyricsBlurStrength,
+                                valueRange = 0.1f..2.0f,
+                                steps = 10,
+                                onValueChange = settingsViewModel::setAnimatedLyricsBlurStrength,
+                                valueText = { blurStrengthText }
                             )
                         }
                     }

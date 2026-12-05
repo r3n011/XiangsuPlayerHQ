@@ -275,6 +275,8 @@
     <string name="presentation_batch_f_progress_thumb_puffy">Wolkig</string>
     <string name="presentation_batch_f_progress_thumb_square">Quadrat</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">Wähle den Griff zum Spulen im Song.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">Dieser Spurstil zeigt keinen Griff. Wähle einen anderen Stil, um Griff und Drehung anzupassen.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">Nur verfügbar, wenn die gewählte Spur einen Griff anzeigt.</string>
     <string name="presentation_batch_f_progress_title">Fortschrittsbalken</string>
     <string name="presentation_batch_f_progress_track_heading">Spurstil</string>
     <string name="presentation_batch_f_progress_track_subtitle">Wähle, wie der Wiedergabefortschrittsbalken gezeichnet wird.</string>

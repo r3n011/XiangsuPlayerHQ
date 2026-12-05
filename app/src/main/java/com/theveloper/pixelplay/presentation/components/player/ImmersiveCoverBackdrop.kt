@@ -2,15 +2,13 @@
  * 沉浸式封面背景（播放器主题 =「沉浸式封面」）。
  *
  * 参考播放器的 ambient 效果分层（自底向上）：
- *  ① 主题色底：primaryContainer 铺满 —— 下半部分为纯主题色（与播放器取色体系一致）；
+ *  ① 主题色底：primaryContainer 铺满；
  *  ② 模糊延伸层：同一张封面一次性预渲染 StackBlur（256px、每首歌仅一次，运行期零 GPU 模糊）；
- *  ③ 融合遮罩：主题色自上而下渐显 —— 上区让模糊显形、中段模糊过渡、0.72 以下纯主题色；
- *  ④ 清晰封面层：铺满上半部分（边缘到边缘），底部以 DstIn 渐隐融入模糊层 ——
- *     与 Rhythm expressive + ambient 同款手法，清晰区与模糊区之间无硬分割线。
+ *  ③ 融合遮罩：主题色自上而下渐显；
+ *  ④ 清晰封面层：从播放器真实封面所在矩形**等比放大**到上半屏，收起时再缩回封面位置。
  *
- * [contentFraction] 由播放/暂停动画驱动：1 = 完整展开（清晰层铺满上半屏），
- * 0 = 清晰层完全收起；配合调用方的整体 alpha 淡出，实现「暂停收回普通封面、
- * 播放再次展开」的连续动画。切歌时经 AnimatedContent 交叉淡入淡出。
+ * [contentFraction] 由播放/暂停动画驱动：1 = 完整展开（清晰层放大并铺满上半屏），
+ * 0 = 缩回封面矩形并完全淡出。过渡使用缩放 + 淡入淡出，不做上下高度抽拉。
  */
 package com.theveloper.pixelplay.presentation.components.player
 
@@ -21,45 +19,112 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.theveloper.pixelplay.presentation.components.blur.BlurryBackdrop
+import kotlin.math.roundToInt
 
 @Composable
 fun ImmersiveCoverBackdrop(
     albumArtUri: String?,
     scheme: ColorScheme,
     modifier: Modifier = Modifier,
-    /** 清晰封面层的展开比例（1 = 铺满上半屏；0 = 收起；由播放/暂停动画驱动） */
-    contentFraction: Float = 1f
+    /** 清晰封面层的展开比例（1 = 放大铺满上半屏；0 = 缩回封面矩形；由播放/暂停动画驱动） */
+    contentFraction: Float = 1f,
+    /** 真实封面槽在窗口中的位置；用于让清晰层从封面位置放大 / 缩回封面 */
+    coverBoundsInWindow: Rect? = null,
+    /**
+     * 底层已经在画「绚丽背景」（流体）时为 true：
+     * 这时**不能**再铺不透明主题色底，融合遮罩也要收在半透明，
+     * 否则沉浸式封面一展开就会把下面的绚丽流体整块盖成一层「取色背景」。
+     */
+    vibrantUnderlay: Boolean = false
 ) {
-    Box(modifier = modifier) {
-        // ① 主题色底
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(scheme.primaryContainer)
-        )
+    val fraction = contentFraction.coerceIn(0f, 1f)
+    var rootBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .clipToBounds()
+            .onGloballyPositioned { rootBoundsInWindow = it.boundsInWindow() }
+    ) {
+        val density = LocalDensity.current
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val root = rootBoundsInWindow
+
+        // 把封面窗口坐标转换成背景层局部坐标
+        val coverRect = coverBoundsInWindow?.let { bounds ->
+            if (root.width > 0f && root.height > 0f) {
+                Rect(
+                    left = bounds.left - root.left,
+                    top = bounds.top - root.top,
+                    right = bounds.right - root.left,
+                    bottom = bounds.bottom - root.top
+                )
+            } else {
+                null
+            }
+        } ?: run {
+            // 首帧兜底：按屏幕宽度估算封面位置，避免从错误位置忽然跳变
+            val fallbackSide = widthPx * 0.8f
+            Rect(
+                left = (widthPx - fallbackSide) / 2f,
+                top = heightPx * 0.22f,
+                right = (widthPx + fallbackSide) / 2f,
+                bottom = heightPx * 0.22f + fallbackSide
+            )
+        }
+
+        // 展开态覆盖上半屏（宽 × 52% 高）；收起时矩形插值到真实封面位置
+        val expandedLeft = 0f
+        val expandedTop = 0f
+        val expandedRight = widthPx
+        val expandedBottom = heightPx * 0.52f
+        val targetLeft = mix(coverRect.left, expandedLeft, fraction)
+        val targetTop = mix(coverRect.top, expandedTop, fraction)
+        val targetRight = mix(coverRect.right, expandedRight, fraction)
+        val targetBottom = mix(coverRect.bottom, expandedBottom, fraction)
+        val targetWidth = (targetRight - targetLeft).coerceAtLeast(0f)
+        val targetHeight = (targetBottom - targetTop).coerceAtLeast(0f)
+
+        // ① 主题色底 —— 绚丽背景下必须让位，交给底层的流体
+        if (!vibrantUnderlay) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(scheme.primaryContainer)
+            )
+        }
 
         if (albumArtUri.isNullOrBlank()) {
-            // 无封面兜底：主题色 → 压暗主题色的纵向渐变
+            // 无封面兜底：主题色 → 压暗主题色的纵向渐变（绚丽背景下同样让位）
+            if (vibrantUnderlay) return@BoxWithConstraints
             val dark = Color(
                 scheme.primaryContainer.red * 0.35f,
                 scheme.primaryContainer.green * 0.35f,
@@ -70,7 +135,7 @@ fun ImmersiveCoverBackdrop(
                     .fillMaxSize()
                     .background(Brush.verticalGradient(listOf(scheme.primaryContainer, dark)))
             )
-            return@Box
+            return@BoxWithConstraints
         }
 
         AnimatedContent(
@@ -96,22 +161,28 @@ fun ImmersiveCoverBackdrop(
                         decodeSizePx = 256
                     )
                 }
-                // ③ 融合遮罩：主题色向下渐显（0.72 以下纯主题色 → 「下面是主题色」）
+                // ③ 融合遮罩：主题色向下渐显。
+                //    绚丽背景下封顶在半透明（0.62 / 0.72 都不再是全不透明），
+                //    让下面那层流体始终透出来，而不是被压成一块纯色。
+                val midAlpha = if (vibrantUnderlay) 0.34f else 0.62f
+                val bottomAlpha = if (vibrantUnderlay) 0.55f else 1f
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 0.00f to scheme.primaryContainer.copy(alpha = 0.0f),
-                                0.34f to scheme.primaryContainer.copy(alpha = 0.12f),
-                                0.55f to scheme.primaryContainer.copy(alpha = 0.62f),
-                                0.72f to scheme.primaryContainer
+                                0.34f to scheme.primaryContainer.copy(alpha = 0.10f),
+                                0.55f to scheme.primaryContainer.copy(alpha = midAlpha),
+                                0.72f to scheme.primaryContainer.copy(alpha = bottomAlpha)
                             )
                         )
                 )
-                // ④ 清晰封面层：铺满上半部分（随 contentFraction 收放），底部 DstIn 溶解
-                val clearHeight = 0.52f * contentFraction.coerceIn(0f, 1f)
-                if (clearHeight > 0.01f) {
+
+                // ④ 清晰封面层：矩形随 fraction 从真实封面平滑放大到上半屏，收起时缩回封面。
+                //    只改变绘制区域并使用 ContentScale.Crop，图片不会被拉伸变形；
+                //    动画期间的重测量只持续 650ms，播放中不做任何逐帧布局。
+                if (targetWidth > 0.5f && targetHeight > 0.5f) {
                     val context = LocalContext.current
                     val request = remember(uri) {
                         ImageRequest.Builder(context)
@@ -119,13 +190,23 @@ fun ImmersiveCoverBackdrop(
                             .size(1024)
                             .build()
                     }
+                    val targetWidthDp = with(density) { targetWidth.toDp() }
+                    val targetHeightDp = with(density) { targetHeight.toDp() }
+
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(clearHeight)
+                            .offset {
+                                IntOffset(
+                                    targetLeft.roundToInt(),
+                                    targetTop.roundToInt()
+                                )
+                            }
+                            .size(targetWidthDp, targetHeightDp)
+                            .clipToBounds()
                             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                             .drawWithContent {
                                 drawContent()
+                                // 底部溶解进模糊层，避免清晰区出现硬边
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         0.00f to Color.Black,
@@ -149,3 +230,6 @@ fun ImmersiveCoverBackdrop(
         }
     }
 }
+
+private fun mix(start: Float, stop: Float, fraction: Float): Float =
+    start + (stop - start) * fraction

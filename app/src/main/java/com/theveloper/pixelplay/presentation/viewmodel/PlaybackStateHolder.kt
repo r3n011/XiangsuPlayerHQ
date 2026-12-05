@@ -40,7 +40,6 @@ import com.theveloper.pixelplay.utils.MediaItemBuilder
 import com.theveloper.pixelplay.utils.TranscodeProgressManager
 import kotlin.math.abs
 
-@Singleton
 // ⚡ 与 play-services-cast MediaStatus.REPEAT_MODE_* 数值对齐（javap 实测 0/1/2/3）；
 // 本地常量化避免 lite（no-gms）下访问 MediaStatus 静态字段触发类加载（NoClassDefFoundError）。
 private const val CAST_REPEAT_OFF = 0
@@ -48,6 +47,10 @@ private const val CAST_REPEAT_ALL = 1
 private const val CAST_REPEAT_SINGLE = 2
 private const val CAST_REPEAT_ALL_AND_SHUFFLE = 3
 
+// ⚠️ @Singleton 必须紧贴 class：上面这组 const 顶到注解和类之间过一次，注解就落到
+// const 上、类变成非 scoped —— 每个注入点各拿一个新实例，只有 PlayerViewModel
+// initialize 过的那个才有状态，AI 助手 / MCP 读到的永远是空的「没有正在播放的歌曲」。
+@Singleton
 class PlaybackStateHolder @Inject constructor(
     private val dualPlayerEngine: DualPlayerEngine,
     private val userPreferencesRepository: UserPreferencesRepository,

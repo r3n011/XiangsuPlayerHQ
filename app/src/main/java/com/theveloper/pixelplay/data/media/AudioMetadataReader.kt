@@ -122,7 +122,7 @@ object AudioMetadataReader {
     private fun readInternal(file: File, readArtwork: Boolean = true): AudioMetadata? {
         val startNanos = System.nanoTime()
         val ext = file.extension.lowercase()
-        val isDff = ext in setOf("dff", "dsd", "dif")
+        val isDff = ext in setOf("dff", "dsd", "dif", "dsf")
         return try {
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                 // Get audio properties for duration

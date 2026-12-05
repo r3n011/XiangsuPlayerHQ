@@ -241,7 +241,7 @@ private fun TvAuthorizeScreen(
                         step = Step.Sending
                         scope.launch {
                             val body = TvAuthPayload.build(current, selected)
-                            TvAuthClient().send(payload, body)
+                            TvAuthClient(context).send(payload, body)
                                 .onSuccess { step = Step.Success }
                                 .onFailure {
                                     errorMessage = it.message ?: "发送失败"

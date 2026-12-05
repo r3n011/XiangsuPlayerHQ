@@ -306,6 +306,17 @@
         </receiver>
 
         <receiver
+            android:name=".ui.glancewidget.NextUpWidget4x2Receiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_up_widget_4x2_info" />
+        </receiver>
+
+        <receiver
             android:name=".ui.glancewidget.GridWidget2x2Receiver"
             android:exported="false">
             <intent-filter>

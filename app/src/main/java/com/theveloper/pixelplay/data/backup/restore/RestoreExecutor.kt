@@ -2,6 +2,7 @@ package com.theveloper.pixelplay.data.backup.restore
 
 import android.net.Uri
 import android.util.Log
+import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.backup.format.BackupReader
 import com.theveloper.pixelplay.data.backup.model.BackupOperationType
 import com.theveloper.pixelplay.data.backup.model.BackupSection
@@ -11,6 +12,7 @@ import com.theveloper.pixelplay.data.backup.model.RestorePlan
 import com.theveloper.pixelplay.data.backup.model.RestoreResult
 import com.theveloper.pixelplay.data.backup.module.BackupModuleHandler
 import com.theveloper.pixelplay.data.backup.validation.ValidationPipeline
+import com.theveloper.pixelplay.utils.AppLocaleManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -52,7 +54,11 @@ class RestoreExecutor @Inject constructor(
         }
 
         // ---- PHASE 2: READ, VALIDATE, RESTORE ----
-        reportProgress(onProgress, ++step, totalSteps, "Preparing restore", "Selected modules will be processed one at a time.")
+        reportProgress(
+            onProgress, ++step, totalSteps,
+            AppLocaleManager.getString(R.string.backup_progress_preparing_restore),
+            AppLocaleManager.getString(R.string.backup_progress_preparing_restore_desc)
+        )
 
         val restoredModules = mutableListOf<BackupSection>()
         var currentSection: BackupSection? = null
@@ -83,14 +89,14 @@ class RestoreExecutor @Inject constructor(
 
                 reportProgress(
                     onProgress, ++step, totalSteps,
-                    "Validated ${section.label}",
+                    AppLocaleManager.getString(R.string.backup_progress_validated_module, section.label),
                     section.description,
                     section
                 )
 
                 reportProgress(
                     onProgress, ++step, totalSteps,
-                    "Restoring ${section.label}",
+                    AppLocaleManager.getString(R.string.backup_progress_restoring_module, section.label),
                     section.description,
                     section
                 )
@@ -123,7 +129,11 @@ class RestoreExecutor @Inject constructor(
             if (rollbackSuccess) {
                 val failedLabel = failedSection?.label ?: "unknown module"
                 return@withContext RestoreResult.TotalFailure(
-                    "Restore failed at $failedLabel: $failedReason. All applied changes were rolled back."
+                    AppLocaleManager.getString(
+                        R.string.backup_progress_restore_failed,
+                        failedLabel,
+                        failedReason
+                    )
                 )
             }
 
@@ -135,7 +145,11 @@ class RestoreExecutor @Inject constructor(
         }
 
         // ---- PHASE 3: FINALIZE ----
-        reportProgress(onProgress, ++step, totalSteps, "Restore complete", "All selected modules were restored successfully.")
+        reportProgress(
+            onProgress, ++step, totalSteps,
+            AppLocaleManager.getString(R.string.backup_progress_restore_complete),
+            AppLocaleManager.getString(R.string.backup_progress_restore_complete_desc)
+        )
 
         RestoreResult.Success
     }

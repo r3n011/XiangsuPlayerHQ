@@ -392,7 +392,8 @@
     <string name="ui_invalid_playback_url">"Неверная ссылка воспроизведения"</string>
     <string name="ui_invalid_share_link">"Неверная ссылка совместного доступа"</string>
     <string name="ui_invitation_sent">"Приглашение отправлено"</string>
-    <string name="ui_invite_code_lagbwt">"Код приглашения: LAGBWT"</string>
+    <string name="ui_mimo_invite_code">"NJHKYD"</string>
+    <string name="ui_mimo_register_cta">"Зарегистрируйтесь и получите кредит"</string>
     <string name="ui_japan">"Япония"</string>
     <string name="ui_jasmine">"Жасмин"</string>
     <string name="ui_javascript_engine_information">"Информация о движке JavaScript"</string>
@@ -823,7 +824,7 @@
     <string name="ui_top_songs">"Часто слушаемые песни"</string>
     <string name="ui_trending_pop">"Поп-хиты в тренде"</string>
     <string name="ui_trial_credit_is_valid_for_40_days">"Пробный кредит действует 40 дней"</string>
-    <string name="ui_try_xiaomi_models_including_mimo_v2_5_register_with_the">"Попробуйте топовые модели Xiaomi, включая MiMo V2.5. Зарегистрируйтесь по коду приглашения: каждый получит ¥10 API-кредита и скидку 10% на первый заказ."</string>
+    <string name="ui_try_xiaomi_models_including_mimo_v2_5_register_with_the">"Попробуйте топовые модели Xiaomi, включая MiMo V2.6. Зарегистрируйтесь по коду приглашения: каждый получит ¥10 API-кредита и скидку 10% на первый заказ. Код подставляется автоматически при регистрации, кредит действует 40 дней."</string>
     <string name="ui_understanding_your_request">"Анализируем ваш запрос…"</string>
     <string name="ui_understanding_your_request_and_choosing_search_keywords">"Анализируем запрос и подбираем ключевые слова…"</string>
     <string name="ui_unexpected_kugou_personal_fm_response_error_code">"Неожиданный ответ Personal FM Kugou (error_code=%1$s)"</string>

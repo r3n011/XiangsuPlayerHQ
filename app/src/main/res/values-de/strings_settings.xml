@@ -1282,6 +1282,7 @@
     <string name="setcat_new_top_bar_subtitle">Obere Leisten verwenden eine progressive Unschärfemaskierung mit einer eingeklappten Titelkapsel. Ausschalten, um überall eine einfache einfarbige obere Leiste zu verwenden.</string>
     <string name="setcat_new_top_bar_title">Neuer Stil der oberen Leiste</string>
     <string name="setcat_player_bg_style_desc">Player-Hintergrundstil: lebendiger Farbverlauf, Farbe der Cover-Palette oder schlichte Designfarbe.</string>
+    <string name="setcat_background_overridden_by_custom">Ein benutzerdefiniertes Hintergrundbild ist aktiv. Diese Option bleibt erhalten, ist aber erst nach dessen Deaktivierung verfügbar.</string>
     <string name="setcat_player_bg_style_title">Player-Hintergrund</string>
     <string name="setcat_player_controls_group">Player-Steuerung</string>
     <string name="setcat_player_cover_style_default">Standard-Karussell</string>
@@ -1308,6 +1309,8 @@
     <string name="setcat_player_style_expressive">Ausdrucksstark</string>
     <string name="setcat_player_style_label">Player-Stil</string>
     <string name="setcat_player_theme_immersive">Immersives Cover (Unschärfe erweitert)</string>
+    <string name="setcat_immersive_pause_shrink_title">Beim Pausieren zur Coveransicht verkleinern</string>
+    <string name="setcat_immersive_pause_shrink_subtitle">Wenn deaktiviert, bleibt das immersive Cover beim Pausieren geöffnet; nur die Hintergrundbewegung stoppt.</string>
     <string name="setcat_scroll_hide_chrome_subtitle">Schiebe beim Hochscrollen die Navigationsleiste nach unten und verschiebe den Mini-Player; beim Zurückscrollen kommen sie wieder</string>
     <string name="setcat_scroll_hide_chrome_title">Beim Scrollen ausblenden</string>
     <string name="setcat_startup_animation_desc">Übergang, der beim Öffnen des Hauptbildschirms nach dem Start abgespielt wird.</string>

@@ -1131,6 +1131,18 @@ class PlayerViewModel @Inject constructor(
         )
 
     /**
+     * 沉浸式封面在暂停时是否缩回封面。
+     * 默认 true（播放展开 / 暂停收回）；关闭后暂停保持沉浸背景。
+     */
+    val immersivePauseShrinkToCover: StateFlow<Boolean> =
+        themePreferencesRepository.immersivePauseShrinkToCoverFlow
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = true
+            )
+
+    /**
      * 车机模式：开启时播放器**强制**走平行布局（左播放器 / 右歌词），
      * 不再看屏幕方向与「平板播放器布局」偏好。
      */
@@ -3633,6 +3645,35 @@ class PlayerViewModel @Inject constructor(
     fun resolveAlbumIdByName(albumName: String, onResolved: (Long) -> Unit) {
         viewModelScope.launch {
             runCatching { musicRepository.getAlbumIdByName(albumName) }.getOrNull()?.let(onResolved)
+        }
+    }
+
+    /**
+     * AI 聊天里的专辑点击：先按专辑名查本地库，查不到再用网易云歌曲 id 反查真实专辑 id。
+     *
+     * 聊天消息带的是 `LxSongInfo`，只有 `albumName` 字符串、没有 `albumId`，
+     * 所以在线歌曲只能走这条「本地名 → 在线 id」的链，否则点专辑必然落空。
+     *
+     * @param neteaseSongId 网易云歌曲 id（非网易云来源传 null）
+     * @param onResolved 解析出的专辑 id；彻底查不到回 null，由调用方提示「未找到专辑」
+     */
+    fun resolveChatAlbumId(
+        albumName: String,
+        neteaseSongId: Long?,
+        onResolved: (Long?) -> Unit
+    ) {
+        viewModelScope.launch {
+            val local = if (albumName.isBlank()) null else {
+                runCatching { musicRepository.getAlbumIdByName(albumName) }.getOrNull()
+            }
+            if (local != null && local > 0L) {
+                onResolved(local)
+                return@launch
+            }
+            val remote = neteaseSongId
+                ?.takeIf { it > 0L }
+                ?.let { id -> runCatching { neteaseSongInfoRepository.load(id)?.album?.id }.getOrNull() }
+            onResolved(remote?.takeIf { it > 0L })
         }
     }
 
@@ -6436,7 +6477,10 @@ class PlayerViewModel @Inject constructor(
                     _playerUiState.update { it.copy(isLoadingInitialSongs = false) }
                     viewModelScope.launch {
                         _toastEvents.emit(
-                            context.getString(R.string.player_playback_error, effectiveStartSong.title ?: context.getString(R.string.unknown))
+                            context.getString(
+                                R.string.player_playback_error,
+                                "${(effectiveStartSong.title ?: context.getString(R.string.unknown)).take(24)} · ${e.message?.take(40) ?: "播放失败"}"
+                            )
                         )
                     }
                     // Fallback: 回退到使用 mediaController 播放
@@ -6689,7 +6733,10 @@ class PlayerViewModel @Inject constructor(
                 Timber.e(e, "loadAndPlaySong failed for '${song.title}'")
                 clearPreparingSongIfMatching(song.id)
                 _toastEvents.emit(
-                    context.getString(R.string.player_playback_error, song.title ?: context.getString(R.string.unknown))
+                    context.getString(
+                        R.string.player_playback_error,
+                        "${song.title.take(24)} · ${e.message?.take(40) ?: "播放失败"}"
+                    )
                 )
             }
         }
@@ -8094,13 +8141,14 @@ class PlayerViewModel @Inject constructor(
         tracks: List<com.theveloper.pixelplay.data.netease.HomeFeedTrack>,
         startIndex: Int = 0,
         queueName: String = AppLocaleManager.getString(R.string.ui_online_recommendations),
+        shuffled: Boolean = false,
     ) {
         val entries = tracks.asSequence()
             .filter { it.isPlayable }
             .map { DailyRecommendSong(song = it.toPersonalFmDetail(), reason = it.reason.orEmpty()) }
             .toList()
         if (entries.isEmpty()) return
-        playOnlineRecommendQueue(entries, startIndex = startIndex, shuffled = false, queueName = queueName)
+        playOnlineRecommendQueue(entries, startIndex = startIndex, shuffled = shuffled, queueName = queueName)
     }
 
     fun playDailyRecommend(startIndex: Int = 0, shuffled: Boolean = false) {

@@ -1036,6 +1036,7 @@
     <string name="setcat_new_top_bar_subtitle">Les barres supérieures utilisent un masque de flou progressif avec une capsule de titre repliée. Désactivez pour utiliser une barre supérieure unie partout.</string>
     <string name="setcat_new_top_bar_title">Nouveau style de barre supérieure</string>
     <string name="setcat_player_bg_style_desc">Style d\'arrière-plan du lecteur : dégradé éclatant, couleur de la palette de la pochette ou couleur unie du thème.</string>
+    <string name="setcat_background_overridden_by_custom">Une image d\'arrière-plan personnalisée est active. Cette option est conservée mais indisponible tant qu\'elle n\'est pas désactivée.</string>
     <string name="setcat_player_bg_style_title">Arrière-plan du lecteur</string>
     <string name="setcat_player_controls_group">Commandes du lecteur</string>
     <string name="setcat_player_cover_style_default">Carrousel par défaut</string>
@@ -1062,6 +1063,8 @@
     <string name="setcat_player_style_expressive">Expressif</string>
     <string name="setcat_player_style_label">Style du lecteur</string>
     <string name="setcat_player_theme_immersive">Pochette immersive (extension du flou)</string>
+    <string name="setcat_immersive_pause_shrink_title">Réduire vers la pochette en pause</string>
+    <string name="setcat_immersive_pause_shrink_subtitle">Si désactivé, la pochette immersive reste déployée en pause ; seul le mouvement d\'arrière-plan s\'arrête.</string>
     <string name="setcat_scroll_hide_chrome_subtitle">Faire glisser la barre de navigation vers le bas et décaler le mini-lecteur lors du défilement vers le haut ; ils reviennent lorsque vous faites défiler en arrière</string>
     <string name="setcat_scroll_hide_chrome_title">Masquer au défilement</string>
     <string name="setcat_startup_animation_desc">Transition jouée en entrant dans l\'écran principal après le lancement.</string>

@@ -160,7 +160,9 @@ class SoulseekClient @Inject constructor(
                 val input = socket.getInputStream()
                 while (scope.isActive && !socket.isClosed) {
                     val frame = SoulseekProtocol.readMessageFrame(input) ?: break
-                    handleServerFrame(frame, username)
+                    // 单条消息解析失败不能拖垮整个服务器连接（搜索依赖长连接）
+                    runCatching { handleServerFrame(frame, username) }
+                        .onFailure { Timber.tag(TAG).w(it, "Failed to handle server frame") }
                 }
                 throw IOException("Soulseek server closed the connection")
             } catch (t: Throwable) {
@@ -254,21 +256,26 @@ class SoulseekClient @Inject constructor(
             }
 
             SoulseekProtocol.MSG_CONNECT_TO_PEER -> {
-                val token = runCatching { reader.readInt() }.getOrNull() ?: return
+                // 官方协议（server -> client）：username, type, IP, port, token, privileged,
+                // obfuscation type, obfuscated port。旧实现按 token,username,type 解析会整体错位。
                 val username = runCatching { reader.readString() }.getOrNull() ?: return
                 val type = runCatching { reader.readString() }.getOrNull() ?: return
+                val ip = runCatching { SoulseekProtocol.intToIpAddress(reader.readInt()) }.getOrNull() ?: return
+                val port = runCatching { reader.readInt() }.getOrNull() ?: return
+                val token = runCatching { reader.readInt() }.getOrNull() ?: return
+
                 if (type == "F") {
                     val upload = shareManager.takePendingUpload(token)
                     if (upload != null) {
-                        scope.launch { connectToPeerForUpload(username, token, upload) }
+                        scope.launch { connectToPeerAddressForUpload(ip, port, username, token, upload) }
                     } else {
                         val session = transferByToken[token]?.sessionId?.let { sessions[it] }
                         if (session != null) {
-                            scope.launch { connectToPeerForTransfer(username, token, session) }
+                            scope.launch { connectToPeerAddressForTransfer(ip, port, token, session) }
                         }
                     }
                 } else if (type == "P") {
-                    scope.launch { connectToPeerForSearch(username, token) }
+                    scope.launch { connectToPeerAddressForSearch(ip, port, token) }
                 }
             }
 
@@ -565,33 +572,33 @@ class SoulseekClient @Inject constructor(
         }
     }
 
-    private suspend fun connectToPeerForUpload(
+    private suspend fun connectToPeerAddressForUpload(
+        ip: String,
+        port: Int,
         username: String,
         token: Int,
         file: SoulseekShareManager.SharedFile,
     ) {
-        val address = lookupPeerAddress(username) ?: return
         try {
             val socket = Socket()
             socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(address.first, address.second), 8_000)
+            socket.connect(InetSocketAddress(ip, port), 8_000)
             socket.getOutputStream().apply {
                 write(SoulseekProtocol.buildPierceFirewallPacket(token))
                 flush()
             }
             shareManager.sendFile(socket, file, token)
         } catch (t: Throwable) {
-            Timber.tag(TAG).w(t, "Failed to connect for upload")
+            Timber.tag(TAG).w(t, "Failed to connect for upload to $username")
             runCatching { shareManager.buildUploadDenied(file.fullPath, "Connection failed") }
         }
     }
 
-    private suspend fun connectToPeerForSearch(username: String, token: Int) {
-        val address = lookupPeerAddress(username) ?: return
+    private suspend fun connectToPeerAddressForSearch(ip: String, port: Int, token: Int) {
         try {
             val socket = Socket()
             socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(address.first, address.second), 8_000)
+            socket.connect(InetSocketAddress(ip, port), 8_000)
             socket.soTimeout = 60_000
             socket.getOutputStream().apply {
                 write(SoulseekProtocol.buildPierceFirewallPacket(token))
@@ -603,16 +610,16 @@ class SoulseekClient @Inject constructor(
         }
     }
 
-    private suspend fun connectToPeerForTransfer(
-        username: String,
+    private suspend fun connectToPeerAddressForTransfer(
+        ip: String,
+        port: Int,
         token: Int,
         session: StreamSession,
     ) {
-        val address = lookupPeerAddress(username) ?: return
         try {
             val socket = Socket()
             socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(address.first, address.second), 8_000)
+            socket.connect(InetSocketAddress(ip, port), 8_000)
             socket.soTimeout = 30_000
             socket.getOutputStream().apply {
                 write(SoulseekProtocol.buildPierceFirewallPacket(token))

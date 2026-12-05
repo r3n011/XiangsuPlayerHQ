@@ -1144,6 +1144,7 @@
     <string name="setcat_lyrics_bg_style_desc">Lyrics background style: vibrant gradient, cover-palette color, or plain theme color.</string>
     <string name="setcat_player_bg_style_title">Player background</string>
     <string name="setcat_player_bg_style_desc">Player background style: vibrant gradient, cover-palette color, or plain theme color.</string>
+    <string name="setcat_background_overridden_by_custom">A custom background image is active. This option is kept but unavailable until the custom image is turned off.</string>
     <string name="setcat_bg_style_vibrant">Vibrant</string>
     <string name="setcat_bg_style_palette">Palette</string>
     <string name="setcat_bg_style_solid">Solid</string>
@@ -1167,6 +1168,8 @@
     <string name="setcat_immersive_scale_hint">Immersive preview: text enlarged x1.25</string>
     <string name="setcat_immersive_keep_size_hint">Immersive preview: text kept as is</string>
     <string name="setcat_player_theme_immersive">Immersive cover (blur extend)</string>
+    <string name="setcat_immersive_pause_shrink_title">Shrink to cover when paused</string>
+    <string name="setcat_immersive_pause_shrink_subtitle">When off, the immersive cover stays expanded while paused and only the background motion stops.</string>
     <string name="setcat_apple_canvas_title">Dynamic cover (Apple Music)</string>
     <string name="setcat_apple_canvas_subtitle">Fetch an animated cover for the current song online and crossfade to it when found. Local artwork stays the fallback; adds some network traffic.</string>
     <string name="setcat_player_glass_controls_title">Frosted-glass control buttons</string>

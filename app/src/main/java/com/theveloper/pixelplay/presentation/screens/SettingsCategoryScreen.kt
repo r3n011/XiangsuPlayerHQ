@@ -182,7 +182,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -727,7 +727,7 @@ fun SettingsCategoryScreen(
                                             }
                                             if (usbExclusiveActive) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(6.dp),
+                                                    shape = RoundedCornerShape(10.dp),
                                                     color = MaterialTheme.colorScheme.primary,
                                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                                 ) {
@@ -764,37 +764,42 @@ fun SettingsCategoryScreen(
                                                 }
                                             )
                                         }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        val found = usbDacManager.scanDevices()
-                                                        if (found.isEmpty()) {
-                                                            playerViewModel.sendToast(
-                                                                context.getString(R.string.usb_status_none_found)
-                                                            )
-                                                        } else {
-                                                            playerViewModel.sendToast(
-                                                                context.getString(
-                                                                    R.string.usb_status_found,
-                                                                    found.size
-                                                                )
-                                                            )
-                                                        }
-                                                    }
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text(stringResource(R.string.usb_status_rescan)) }
-                                            FilledTonalButton(
-                                                onClick = { showUsbDeviceSelector = true },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text(stringResource(R.string.usb_status_switch_device)) }
-                                        }
                                     }
+                                }
+
+                                // ⚡ 操作按钮移出状态卡：状态卡只呈现状态，动作独立成行；
+                                //    圆角统一到设置页标准 22dp（原先走 M3 默认胶囊，与其它设置项不一致）
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val found = usbDacManager.scanDevices()
+                                                if (found.isEmpty()) {
+                                                    playerViewModel.sendToast(
+                                                        context.getString(R.string.usb_status_none_found)
+                                                    )
+                                                } else {
+                                                    playerViewModel.sendToast(
+                                                        context.getString(
+                                                            R.string.usb_status_found,
+                                                            found.size
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(22.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(stringResource(R.string.usb_status_rescan)) }
+                                    FilledTonalButton(
+                                        onClick = { showUsbDeviceSelector = true },
+                                        shape = RoundedCornerShape(22.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(stringResource(R.string.usb_status_switch_device)) }
                                 }
                             }
 
@@ -887,63 +892,37 @@ fun SettingsCategoryScreen(
                                 }
 
                                 // 只读信息行（无点击行为）：采样率策略 + DoP 能力
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Equalizer,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.usb_follow_source_title),
-                                            style = MaterialTheme.typography.bodyLarge
+                                //    统一成与 SettingsItem 一致的卡片行（surfaceContainer + 10dp 圆角 + 16dp 内边距），
+                                //    原先只是裸 Row + 8dp 内边距，没有卡片底，和上面的设置项脱节
+                                UsbInfoRow(
+                                    icon = {
+                                        Icon(
+                                            Icons.Rounded.Equalizer,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary
                                         )
-                                        Text(
-                                            text = stringResource(R.string.usb_follow_source_subtitle),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    title = stringResource(R.string.usb_follow_source_title),
+                                    subtitle = stringResource(R.string.usb_follow_source_subtitle),
+                                )
+                                UsbInfoRow(
+                                    icon = {
+                                        Icon(
+                                            Icons.Rounded.SurroundSound,
+                                            contentDescription = null,
+                                            tint = if (dopSupported) {
+                                                MaterialTheme.colorScheme.secondary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
                                         )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.SurroundSound,
-                                        contentDescription = null,
-                                        tint = if (dopSupported) {
-                                            MaterialTheme.colorScheme.secondary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.usb_dop_title),
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
-                                        Text(
-                                            text = stringResource(
-                                                if (dopSupported) R.string.usb_dop_supported
-                                                else R.string.usb_dop_unsupported
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
+                                    },
+                                    title = stringResource(R.string.usb_dop_title),
+                                    subtitle = stringResource(
+                                        if (dopSupported) R.string.usb_dop_supported
+                                        else R.string.usb_dop_unsupported
+                                    ),
+                                )
                             }
 
                             SettingsSubsection(title = stringResource(R.string.settings_category_device_capabilities_title)) {
@@ -1500,65 +1479,59 @@ fun SettingsCategoryScreen(
                             }
 
                             SettingsSubsection(title = stringResource(R.string.setcat_api_lyrics_online_title)) {
-                                // ⚡ 歌词来源优先级：点开与「首页卡片顺序」同款的拖拽排序弹窗
-                                val orderShape = AbsoluteSmoothCornerShape(20.dp, 60)
+                                // ⚡ 歌词来源优先级：点开与「首页卡片顺序」同款的拖拽排序弹窗。
+                                //   形状/配色/尾部箭头对齐标准设置行（SettingsItem：10dp + surfaceContainer），
+                                //   原来是 20dp 异形卡 + 全圆角胶囊按钮，与上下其它设置项不一致。
+                                val orderShape = RoundedCornerShape(10.dp)
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(orderShape)
                                         .clickable { showLyricsOrderSheet = true },
                                     shape = orderShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                    color = MaterialTheme.colorScheme.surfaceContainer
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            painterResource(R.drawable.rounded_lyrics_24),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(end = 16.dp)
+                                                .size(24.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painterResource(R.drawable.rounded_lyrics_24),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.secondary,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                             Text(
                                                 text = stringResource(R.string.setcat_api_lyrics_priority_label),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontFamily = LocalAppFontFamily.current
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontFamily = LocalAppFontFamily.current,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
                                                 text = apiState.lyricsSourceOrder.joinToString(" › ") { it.displayName },
-                                                style = MaterialTheme.typography.bodySmall,
+                                                style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        Spacer(Modifier.width(10.dp))
-                                        // ⚡ 视觉可点提示：整卡虽可点击，但没有任何 affordance，
-                                        //   用户会以为"这里不能点"。补一个胶囊按钮 + 箭头。
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.secondaryContainer
+                                        Box(
+                                            modifier = Modifier.size(24.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = stringResource(R.string.setcat_api_lyrics_priority_action),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontFamily = LocalAppFontFamily.current,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                                )
-                                                Icon(
-                                                    Icons.Rounded.ChevronRight,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
+                                            Icon(
+                                                Icons.Rounded.ChevronRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
                                 }
@@ -3162,7 +3135,7 @@ fun SettingsCategoryScreen(
     )
 
     if (showPaletteRegenerateSheet) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = {
                 if (!isAnyPaletteRegenerateRunning) {
                     showPaletteRegenerateSheet = false
@@ -4134,15 +4107,6 @@ private fun BackupTransferProgressDialog(progress: BackupTransferProgressUpdate)
         label = "BackupTransferProgress"
     )
     val progressPercent = (animatedProgress * 100f).roundToInt().coerceIn(0, 100)
-    val statusText = when (progress.operation) {
-        BackupOperationType.EXPORT -> stringResource(R.string.backup_exporting)
-        else -> stringResource(R.string.backup_importing)
-    }
-    val stepText = stringResource(
-        R.string.backup_step_format,
-        progress.step.coerceAtLeast(1),
-        progress.totalSteps
-    )
 
     Dialog(
         onDismissRequest = {},
@@ -4159,10 +4123,11 @@ private fun BackupTransferProgressDialog(progress: BackupTransferProgressUpdate)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // 标题：创建备份 / 恢复备份
                 Text(
                     text = if (progress.operation == BackupOperationType.EXPORT) {
                         stringResource(R.string.backup_dialog_creating)
@@ -4174,53 +4139,52 @@ private fun BackupTransferProgressDialog(progress: BackupTransferProgressUpdate)
                     fontWeight = FontWeight.SemiBold
                 )
 
-                Box(
-                    modifier = Modifier
-                        .size(96.dp)
-                        .padding(vertical = 20.dp),
-                    contentAlignment = Alignment.Center
+                // 大号百分比 + 步进 —— 只保留这一处「数字型」进度，不再叠加环形转圈
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LoadingIndicator(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .scale(1.84f),
+                    Text(
+                        text = stringResource(R.string.presentation_batch_f_percent, progressPercent),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = stringResource(R.string.presentation_batch_f_percent, progressPercent),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = MaterialTheme.typography.labelLarge.fontSize * 1.4f
+                        text = stringResource(
+                            R.string.backup_step_ratio,
+                            progress.step.coerceAtLeast(1),
+                            progress.totalSteps
                         ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
 
+                // 进度条：单一进度来源，圆角与对话框一致
                 LinearWavyProgressIndicator(
                     progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(8.dp)
+                        .height(10.dp)
                         .clip(RoundedCornerShape(50)),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
 
+                // 当前动作（正在准备 / 正在收集 歌单 / 正在打包）
                 Text(
                     text = progress.title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    minLines = 1,
+                    maxLines = 2
                 )
 
-                Text(
-                    text = stringResource(R.string.presentation_batch_f_status_bullet_step, statusText, stepText),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-
+                // 说明文字：淡一点，切换时淡入淡出，避免整块跳动
                 AnimatedContent(
                     targetState = progress.detail,
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -4230,18 +4194,13 @@ private fun BackupTransferProgressDialog(progress: BackupTransferProgressUpdate)
                         text = animatedDetail,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        minLines = 2
                     )
                 }
 
-                progress.section?.let { section ->
-                    Text(
-                        text = section.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                // 当前模块名已经包含在 progress.title 里（例如「正在收集 歌单」），
+                // 不再单独加一行/一个胶囊，避免同一个名字出现两次
             }
         }
     }
@@ -4824,6 +4783,45 @@ fun SettingsSubsection(
     }
     if (addBottomSpace) {
         Spacer(modifier = Modifier.height(10.dp))
+    }
+}
+
+/** USB DAC 设置里的只读信息行：视觉对齐 [SettingsItem]，但没有点击行为。 */
+@Composable
+private fun UsbInfoRow(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier.padding(end = 16.dp).size(24.dp),
+                contentAlignment = Alignment.Center,
+            ) { icon() }
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

@@ -41,6 +41,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -72,7 +73,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ColorScheme
@@ -126,6 +127,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -136,6 +138,7 @@ import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
@@ -182,6 +185,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.rounded.Subtitles
@@ -252,6 +256,7 @@ import com.theveloper.pixelplay.utils.ValidatedLyricsImport
 import com.theveloper.pixelplay.utils.formatDuration
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
@@ -438,6 +443,7 @@ fun FullPlayerContent(
     val customPlayerBackgroundUri by playerViewModel.customPlayerBackgroundUri.collectAsStateWithLifecycle()
     val customPlayerBackgroundMode by playerViewModel.customPlayerBackgroundMode.collectAsStateWithLifecycle()
     val customPlayerBackgroundBlurRadius by playerViewModel.customPlayerBackgroundBlurRadius.collectAsStateWithLifecycle()
+    val disableBlurAllOver by playerViewModel.disableBlurAllOver.collectAsStateWithLifecycle()
     // ⚡ 播放器控键透明度（百分比）与歌词渐变遮罩开关
     val customPlayerControlsOpacity by playerViewModel.customPlayerControlsOpacity.collectAsStateWithLifecycle()
     val lyricsGradientOverlayEnabled by playerViewModel.lyricsGradientOverlayEnabled.collectAsStateWithLifecycle()
@@ -653,12 +659,17 @@ fun FullPlayerContent(
     //    暂停时平滑收回普通封面显示（650ms 缓动，展开/收回共用同一进度）。
     //    下半区为 primaryContainer —— 前景用主题角色色（onPrimaryContainer 标准配对）。
     val isImmersiveCover = playerThemePreference == ThemePreference.IMMERSIVE
-    val immersiveActive = isImmersiveCover && fullPlayerStableState.isPlaying
+    // ⚡ 暂停是否缩回封面：可关闭，关闭后暂停仍保持沉浸封面（只停止律动）
+    val immersivePauseShrinkToCover by playerViewModel.immersivePauseShrinkToCover.collectAsStateWithLifecycle()
+    val immersiveActive = isImmersiveCover &&
+        (fullPlayerStableState.isPlaying || !immersivePauseShrinkToCover)
     val immersiveFraction by animateFloatAsState(
         targetValue = if (immersiveActive) 1f else 0f,
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "immersiveFraction"
     )
+    // ⚡ 封面在窗口中的位置：沉浸清晰层从该矩形缩放展开，收起时回到这里
+    var albumCoverBoundsInWindow by remember { mutableStateOf<Rect?>(null) }
     val playerOnBaseColor =
         if (monoPlayerContent) monoPlayerColor else LocalMaterialTheme.current.onPrimaryContainer
     val playerAccentColor =
@@ -981,6 +992,9 @@ fun FullPlayerContent(
             onSongSelected = onAlbumSongSelected,
             onAlbumClick = { albumSong ->
                 playerViewModel.triggerAlbumNavigationFromPlayer(albumSong)
+            },
+            onCoverBoundsChanged = { rect ->
+                if (rect != albumCoverBoundsInWindow) albumCoverBoundsInWindow = rect
             },
             modifier = modifier
         )
@@ -1531,7 +1545,7 @@ fun FullPlayerContent(
                     enabled = customPlayerBackgroundEnabled,
                     uri = customPlayerBackgroundUri,
                     mode = customPlayerBackgroundMode,
-                    blurRadius = customPlayerBackgroundBlurRadius,
+                    blurRadius = if (disableBlurAllOver) 0 else customPlayerBackgroundBlurRadius,
                     scrimAlpha = 0.25f
                 )
                 // 歌词背景那套「封面旋转 + 重模糊」氛围背景，复刻到播放器背景：
@@ -1588,7 +1602,12 @@ fun FullPlayerContent(
                             albumArtUri = song?.albumArtUriString,
                             scheme = LocalMaterialTheme.current,
                             modifier = Modifier.fillMaxSize(),
-                            contentFraction = immersiveFraction
+                            contentFraction = immersiveFraction,
+                            coverBoundsInWindow = albumCoverBoundsInWindow,
+                            // ⚡ 绚丽背景同时开启时：不能再铺不透明主题色底，
+                            //    否则沉浸式封面一放大，下面那层流体就被整块盖成「取色背景」。
+                            vibrantUnderlay = playerBackgroundStyle == BackgroundStyle.VIBRANT &&
+                                !(customPlayerBackgroundEnabled && !customPlayerBackgroundUri.isNullOrBlank())
                         )
                     }
                 }
@@ -2254,6 +2273,8 @@ private fun FullPlayerAlbumCoverSection(
     requestedScrollIndex: Int?,
     onSongSelected: (Song, Int) -> Unit,
     onAlbumClick: (Song) -> Unit,
+    // ⚡ 沉浸式封面：上报真实封面槽位置（窗口坐标），供背景清晰层缩放回封面
+    onCoverBoundsChanged: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
     // ⚡ 动态封面（Apple Music Canvas）：命中时由轮播当前页覆盖显示
     canvasArtwork: CanvasArtwork? = null,
@@ -2363,6 +2384,12 @@ private fun FullPlayerAlbumCoverSection(
                 onAlbumClick = onAlbumClick,
                 carouselStyle = carouselStyle,
                 modifier = coverSlotModifier
+                    .onGloballyPositioned { coordinates ->
+                        // 只在播放器完全展开时记录，避免面板拖拽期间逐帧上报导致整页重组
+                        if (expansionFractionProvider() >= 0.99f) {
+                            onCoverBoundsChanged(coordinates.boundsInWindow())
+                        }
+                    }
                     .graphicsLayer {
                         scaleX = albumArtScale
                         scaleY = albumArtScale
@@ -3062,94 +3089,72 @@ private fun FullPlayerExpressiveContent(
     val effectiveSkipContainer = if (playerGlassControls) playerOnBaseColor.copy(alpha = 0.12f) else skipContainer
     val effectiveCardColor = if (playerGlassControls) playerOnBaseColor.copy(alpha = 0.10f) else cardColor
 
-    // 底部功能胶囊内容（收藏/随机/循环/歌词/下载/评论）：独立胶囊与合并进控制卡两种形态复用
+    // 底部功能按钮组 —— 对齐 Rhythm Expressive 截图：
+    // 等宽圆角方形按钮（外角 22dp / 内角 13.2dp），节间距 2dp。
+    // 顺序：倍速（可选，仍在组内）/ 歌词·评论 / 点赞 / 随机 / 循环 / 更多
     val functionPillRow: @Composable () -> Unit = {
+        val favorite = isFavoriteProvider()
+        val hasSpeedChip = !isRadioPlayback && showSpeedButton
+        val hasLyrics = showLyricsButton
+        val hasTransportExtras = !isRadioPlayback
+        // 评论入口并进「歌词」按钮：长按打开（网易云走 CommentSheet、B 站走 BilibiliCommentSheet）
+        val hasComments = !isRadioPlayback &&
+            (resolveCommentSongId(song).isNotBlank() || !song.resolveBilibiliBvid().isNullOrBlank())
+        // 合并按钮本身看不出「长按」：第一次点歌词时提示一次，之后不再打扰
+        val hintContext = LocalContext.current
+        val latestLyricsClick = rememberUpdatedState(onLyricsClick)
+        val lyricsHintText = stringResource(R.string.expressive_lyrics_long_press_comment)
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                // Rhythm：底部按钮组高 44dp、按钮等宽、节间距 2dp
-                .height(44.dp)
-                .padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .height(44.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val favorite = isFavoriteProvider()
-            // ⚡ 倍速按钮：此前 Expressive 布局缺失该按钮（即使开启「显示播放倍速按钮」也不显示）
-            if (!isRadioPlayback && showSpeedButton) {
+            // 倍速（可选）：仍在按钮组里，只把外观统一成同款圆角方形
+            if (hasSpeedChip) {
                 val isSpeedActive = playbackSpeed != 1f
-                Box(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .widthIn(min = 52.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (isSpeedActive) playerAccentColor
-                            else playerOnBaseColor.copy(alpha = 0.10f)
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = { onSpeedToggle() },
-                                onLongPress = { showSpeedSheet = true }
-                            )
-                        },
-                    contentAlignment = Alignment.Center
+                ExpressivePillButton(
+                    onClick = onSpeedToggle,
+                    onLongClick = { showSpeedSheet = true },
+                    isFirst = true,
+                    isLast = false,
+                    glowEnabled = playerGlassControls,
+                    glowColor = playerOnBaseColor,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     Text(
                         text = formatPlaybackSpeed(playbackSpeed),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (isSpeedActive) playerOnAccentColor else playerOnBaseColor.copy(alpha = 0.85f)
+                        color = if (isSpeedActive) playerAccentColor else playerOnBaseColor.copy(alpha = 0.85f)
                     )
                 }
             }
-            GlassPillIconButton(
-                onClick = onFavoriteToggle,
-                glowEnabled = playerGlassControls,
-                glowColor = playerOnBaseColor,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Icon(
-                    imageVector = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = stringResource(R.string.cd_favorite),
-                    tint = if (favorite) MaterialTheme.colorScheme.error else playerOnBaseColor.copy(alpha = 0.75f),
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            if (!isRadioPlayback) {
-                GlassPillIconButton(
-                    onClick = onShuffleToggle,
+            // 歌词·评论（点按打开歌词；长按打开评论，仅当前来源支持时）
+            if (hasLyrics) {
+                ExpressivePillButton(
+                    onClick = {
+                        if (hasComments) {
+                            val prefs = hintContext.getSharedPreferences(
+                                "player_hints",
+                                Context.MODE_PRIVATE
+                            )
+                            if (!prefs.getBoolean("lyrics_comment_hint_shown", false)) {
+                                prefs.edit().putBoolean("lyrics_comment_hint_shown", true).apply()
+                                Toast.makeText(hintContext, lyricsHintText, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        latestLyricsClick.value()
+                    },
+                    onLongClick = if (hasComments) onCommentClick else null,
+                    onLongClickLabel = if (hasComments) lyricsHintText else null,
+                    isFirst = !hasSpeedChip,
+                    isLast = false,
                     glowEnabled = playerGlassControls,
                     glowColor = playerOnBaseColor,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = stringResource(R.string.queue_cd_toggle_shuffle_action),
-                        tint = if (isShuffleEnabledProvider()) playerAccentColor else playerOnBaseColor.copy(alpha = 0.75f),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                GlassPillIconButton(
-                    onClick = onRepeatToggle,
-                    glowEnabled = playerGlassControls,
-                    glowColor = playerOnBaseColor,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    val repeatMode = repeatModeProvider()
-                    Icon(
-                        imageVector = if (repeatMode == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                        contentDescription = stringResource(R.string.cd_repeat),
-                        tint = if (repeatMode != 0) playerAccentColor else playerOnBaseColor.copy(alpha = 0.75f),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            if (showLyricsButton) {
-                GlassPillIconButton(
-                    onClick = onLyricsClick,
-                    glowEnabled = playerGlassControls,
-                    glowColor = playerOnBaseColor,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Subtitles,
@@ -3159,15 +3164,64 @@ private fun FullPlayerExpressiveContent(
                     )
                 }
             }
-            // ⚡ 下载入口已移到「省略号」菜单里（不再单独占位）
-            // ⚡ 评论入口已移到「省略号」菜单里（不再单独占位）
-            // ⚡ 右下角省略号：打开歌曲操作菜单
-            if (!isRadioPlayback) {
-                GlassPillIconButton(
-                    onClick = onShowSongInfo,
+            // 点赞 —— 图标对齐截图（大拇指），执行的动作仍是「收藏」
+            ExpressivePillButton(
+                onClick = onFavoriteToggle,
+                isFirst = !hasSpeedChip && !hasLyrics,
+                isLast = !hasTransportExtras,
+                glowEnabled = playerGlassControls,
+                glowColor = playerOnBaseColor,
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ThumbUp,
+                    contentDescription = stringResource(R.string.cd_favorite),
+                    tint = if (favorite) MaterialTheme.colorScheme.error else playerOnBaseColor.copy(alpha = 0.75f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            if (hasTransportExtras) {
+                // 随机
+                ExpressivePillButton(
+                    onClick = onShuffleToggle,
+                    isFirst = false,
+                    isLast = false,
                     glowEnabled = playerGlassControls,
                     glowColor = playerOnBaseColor,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = stringResource(R.string.queue_cd_toggle_shuffle_action),
+                        tint = if (isShuffleEnabledProvider()) playerAccentColor else playerOnBaseColor.copy(alpha = 0.75f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                // 循环
+                ExpressivePillButton(
+                    onClick = onRepeatToggle,
+                    isFirst = false,
+                    isLast = false,
+                    glowEnabled = playerGlassControls,
+                    glowColor = playerOnBaseColor,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                ) {
+                    val repeatMode = repeatModeProvider()
+                    Icon(
+                        imageVector = if (repeatMode == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        contentDescription = stringResource(R.string.cd_repeat),
+                        tint = if (repeatMode != 0) playerAccentColor else playerOnBaseColor.copy(alpha = 0.75f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                // 更多（歌曲操作菜单）
+                ExpressivePillButton(
+                    onClick = onShowSongInfo,
+                    isFirst = false,
+                    isLast = true,
+                    glowEnabled = playerGlassControls,
+                    glowColor = playerOnBaseColor,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
@@ -3352,6 +3406,23 @@ private fun FullPlayerExpressiveContent(
                                 bottom = if (isRadioPlayback) 20.dp else 8.dp
                             )
                     ) {
+                        // 播放/暂停胶囊的按下动画 —— 1:1 复刻 Rhythm RhythmPlayButton：
+                        // 只有圆角形变（胶囊 → 收掉 18dp），不缩放、不换底色、不动文字；
+                        // 抬手后再锁 120ms，让形变靠同一根 spring 自然回弹。
+                        val playInteraction = remember { MutableInteractionSource() }
+                        val playPressed by playInteraction.collectIsPressedAsState()
+                        var playTapped by remember { mutableStateOf(false) }
+                        val playScope = rememberCoroutineScope()
+                        val playHaptic = LocalHapticFeedback.current
+                        val playVisualActive = playPressed || playTapped
+                        val playCornerCut by animateDpAsState(
+                            targetValue = if (playVisualActive) 18.dp else 0.dp,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "playBtnCorner"
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -3362,9 +3433,21 @@ private fun FullPlayerExpressiveContent(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(controlButtonSize)
-                                    .clip(RoundedCornerShape(controlButtonSize / 2))
+                                    .clip(RoundedCornerShape((controlButtonSize / 2) - playCornerCut))
                                     .background(playContainer)
-                                    .clickable(onClick = onPlayPause),
+                                    .clickable(
+                                        interactionSource = playInteraction,
+                                        indication = LocalIndication.current,
+                                        onClick = {
+                                            playScope.launch {
+                                                playTapped = true
+                                                delay(120)
+                                                playTapped = false
+                                            }
+                                            playHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onPlayPause()
+                                        }
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -3504,6 +3587,103 @@ private fun ExpressiveTransportButton(
             tint = content,
             modifier = Modifier.size(size * 0.45f)
         )
+    }
+}
+
+/**
+ * Expressive 底部按钮组里的单颗按钮（对位 Rhythm `RhythmDetailActionButton`）：
+ * 静止时**外侧**圆角 22dp（= 高度一半）、**内侧** 13.2dp（= 高度 30%）；
+ * 按下时外侧圆角收到 13.2dp（spring MediumBouncy/Medium），抬手后再锁 120ms 回弹。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ExpressivePillButton(
+    onClick: () -> Unit,
+    isFirst: Boolean,
+    isLast: Boolean,
+    glowEnabled: Boolean,
+    glowColor: Color,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    content: @Composable () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var isTapped by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val visualActive = isPressed || isTapped
+
+    val innerCorner = 13.2.dp
+    val outerCorner by animateDpAsState(
+        targetValue = if (visualActive) innerCorner else 22.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "expressivePillCorner"
+    )
+    val shape = RoundedCornerShape(
+        topStart = if (isFirst) outerCorner else innerCorner,
+        bottomStart = if (isFirst) outerCorner else innerCorner,
+        topEnd = if (isLast) outerCorner else innerCorner,
+        bottomEnd = if (isLast) outerCorner else innerCorner
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (isPressed && glowEnabled) 1f else 0f,
+        animationSpec = if (isPressed && glowEnabled) tween(durationMillis = 140) else tween(durationMillis = 420),
+        label = "expressivePillGlow"
+    )
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .drawWithCache {
+                onDrawBehind {
+                    if (glow > 0f) {
+                        val glowCenter = Offset(size.width / 2f, size.height / 2f)
+                        val glowRadius = maxOf(size.width, size.height) * 0.78f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    glowColor.copy(alpha = 0.45f * glow),
+                                    glowColor.copy(alpha = 0.18f * glow),
+                                    Color.Transparent
+                                ),
+                                center = glowCenter,
+                                radius = glowRadius
+                            ),
+                            radius = glowRadius,
+                            center = glowCenter
+                        )
+                    }
+                }
+            }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = if (glowEnabled) null else LocalIndication.current,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick?.let { action ->
+                    {
+                        scope.launch {
+                            isTapped = true
+                            delay(120)
+                            isTapped = false
+                        }
+                        action()
+                    }
+                },
+                onClick = {
+                    scope.launch {
+                        isTapped = true
+                        delay(120)
+                        isTapped = false
+                    }
+                    onClick()
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 
@@ -5226,7 +5406,7 @@ private fun PlaybackSpeedSheet(
     onPitchFollowSpeedToggle: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

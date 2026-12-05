@@ -34,7 +34,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumExtendedFloatingActionButton
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -91,7 +91,7 @@ fun TelegramChannelSearchSheet(
         smoothnessAsPercentBR = 60, smoothnessAsPercentBL = 60
     )
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismissRequest,
         // can be used for resetting sheet on dismiss/every open to start as fresh. Theo you can use this if you want it to reset.
 //        onDismissRequest = {

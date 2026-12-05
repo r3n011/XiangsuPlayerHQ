@@ -1288,6 +1288,7 @@
     <string name="setcat_new_top_bar_subtitle">Le barre superiori usano una maschera di sfocatura progressiva con una capsula del titolo compressa. Disattiva per usare una barra superiore a tinta unita ovunque.</string>
     <string name="setcat_new_top_bar_title">Nuovo stile barra superiore</string>
     <string name="setcat_player_bg_style_desc">Stile sfondo player: sfumatura vivace, colore dalla tavolozza della copertina o colore semplice del tema.</string>
+    <string name="setcat_background_overridden_by_custom">Un\'immagine di sfondo personalizzata è attiva. L\'opzione viene conservata ma non è disponibile finché non la disattivi.</string>
     <string name="setcat_player_bg_style_title">Sfondo player</string>
     <string name="setcat_player_controls_group">Controlli player</string>
     <string name="setcat_player_cover_style_default">Carosello predefinito</string>
@@ -1314,6 +1315,8 @@
     <string name="setcat_player_style_expressive">Espressivo</string>
     <string name="setcat_player_style_label">Stile player</string>
     <string name="setcat_player_theme_immersive">Copertina immersiva (estensione sfocatura)</string>
+    <string name="setcat_immersive_pause_shrink_title">Riduci alla copertina in pausa</string>
+    <string name="setcat_immersive_pause_shrink_subtitle">Se disattivato, la copertina immersiva resta espansa in pausa e si ferma solo il movimento dello sfondo.</string>
     <string name="setcat_scroll_hide_chrome_subtitle">Scorri verso l\'alto per far scendere la barra di navigazione e spostare il mini player; tornano quando scorri indietro</string>
     <string name="setcat_scroll_hide_chrome_title">Nascondi allo scorrimento</string>
     <string name="setcat_startup_animation_desc">Transizione riprodotta quando si entra nella schermata principale dopo l\'avvio.</string>

@@ -361,6 +361,14 @@ class SettingsViewModel @Inject constructor(
         PlayerProgressPreferences()
     )
 
+    /**
+     * 沉浸式封面暂停时是否缩回封面。
+     * 仅播放器主题为 IMMERSIVE 时展示/生效，默认 true 保持原有行为。
+     */
+    val immersivePauseShrinkToCover: StateFlow<Boolean> =
+        themePreferencesRepository.immersivePauseShrinkToCoverFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
     // AI Provider State
     val aiProvider: StateFlow<String> = aiPreferencesRepository.aiProvider
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "GEMINI")
@@ -1232,6 +1240,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** 沉浸式封面：暂停时是否缩回封面（默认 true）。 */
+    fun setImmersivePauseShrinkToCover(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferencesRepository.setImmersivePauseShrinkToCover(enabled)
+        }
+    }
+
     fun setAlbumArtPaletteStyle(style: AlbumArtPaletteStyle) {
         viewModelScope.launch {
             themePreferencesRepository.setAlbumArtPaletteStyle(style)
@@ -1260,9 +1275,11 @@ class SettingsViewModel @Inject constructor(
         rotateThumb: Boolean
     ) {
         viewModelScope.launch {
-            userPreferencesRepository.setPlayerProgressStyle(style.storageKey)
-            userPreferencesRepository.setPlayerProgressThumbStyle(thumbStyle.storageKey)
-            userPreferencesRepository.setPlayerProgressThumbRotate(rotateThumb)
+            userPreferencesRepository.setPlayerProgressPreferences(
+                style = style.storageKey,
+                thumbStyle = thumbStyle.storageKey,
+                rotateThumb = rotateThumb
+            )
         }
     }
 
@@ -1289,6 +1306,13 @@ class SettingsViewModel @Inject constructor(
     fun setCustomPlayerBackgroundUri(uri: String?) {
         viewModelScope.launch {
             themePreferencesRepository.setCustomPlayerBackgroundUri(uri)
+        }
+    }
+
+    /** 原子更新背景图片与启用状态。 */
+    fun setCustomPlayerBackground(uri: String?, enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferencesRepository.setCustomPlayerBackground(uri, enabled)
         }
     }
 
