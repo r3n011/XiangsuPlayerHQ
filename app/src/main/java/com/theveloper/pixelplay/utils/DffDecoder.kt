@@ -731,6 +731,24 @@ object DffDecoder {
         )
     }
 
+    /**
+     * 用 DSD 位流本身算真实时长：`时长 = 每声道帧数 ÷ 位率`。
+     *
+     * DSF/DFF 交给 TagLib 常常算错 —— DSF 会把 DSD 位率（DSD64 = 2 822 400 Hz）
+     * 当成 PCM 采样率去除字节数，算出上百小时。这里用 DffInfo 的帧数与位率重算。
+     *
+     * @return 毫秒；不是 DSD 文件或解析失败时返回 null
+     */
+    fun readDsdTimingMs(filePath: String): Long? {
+        return runCatching {
+            val file = File(filePath)
+            if (!file.exists() || file.length() < 32) return@runCatching null
+            val info = readDffInfo(file) ?: return@runCatching null
+            if (info.dsdSampleRate <= 0L || info.totalDsdFrames <= 0L) return@runCatching null
+            (info.totalDsdFrames * 1000.0 / info.dsdSampleRate).toLong()
+        }.getOrNull()
+    }
+
     fun isDffFile(filePath: String): Boolean {
         return runCatching {
             val file = File(filePath)
