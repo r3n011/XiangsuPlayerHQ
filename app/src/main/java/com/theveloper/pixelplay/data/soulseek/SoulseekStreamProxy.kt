@@ -17,7 +17,6 @@ import timber.log.Timber
 object SoulseekStreamProxy {
 
     private const val TAG = "SoulseekStreamProxy"
-    private const val INITIAL_BUFFER_BYTES = 256 * 1024L
 
     interface Source {
         val totalBytes: Long
@@ -103,12 +102,10 @@ object SoulseekStreamProxy {
                 else -> Long.MAX_VALUE
             }
 
-            // 首包缓冲：避免 ExoPlayer 立刻读到 0 字节而判失败
-            val initialTarget = if (total in 1..INITIAL_BUFFER_BYTES) total else INITIAL_BUFFER_BYTES
-            if (start < initialTarget) {
-                source.awaitPosition(minOf(start + initialTarget, total.coerceAtLeast(initialTarget)) - 1, 20_000)
-            }
-
+            // ⚡ 立即回响应头，不做「攒够 256KB 再回包」的预缓冲。
+            //    ExoPlayer 的 OkHttp 读超时默认 10s，而 Soulseek peer 常有排队/限速，
+            //    攒 256KB 往往要远超 10s —— 播放器在拿到响应头前就超时、重连再超时，
+            //    表现为「播放很慢 / 放不出来」。响应头先回，正文按 chunk 阻塞等待即可。
             val out = BufferedOutputStream(socket.getOutputStream())
             val partial = rangeStart != null
             writeHeaders(
@@ -135,6 +132,8 @@ object SoulseekStreamProxy {
                     continue
                 }
                 out.write(buffer, 0, read)
+                // 逐块 flush：让 ExoPlayer 立刻拿到字节，避免读超时判死连接
+                out.flush()
                 position += read
             }
             out.flush()

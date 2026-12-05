@@ -1564,24 +1564,28 @@ fun FullPlayerContent(
                             // ⚡ 律动：只有正在播放时才流动；暂停冻结（避免用「音频电平陈旧」误判导致播放中也不流动）
                             shouldAnimate = { fullPlayerStableState.isPlaying }
                         )
-                        // ⚡ 可读性遮罩：绚丽背景是高饱和彩色流体，需要一层黑渐变保住文字
-                        //    对比度，但此前的强度（0.16→0.56）把流体压得太闷，「绚丽」看不出来。
-                        //    现按「可见性优先」重配：上中部基本让位给背景（封面区域最需要绚丽感），
-                        //    中下段歌词与底部控制区逐步加深，保证文字可读。配合取色端已整体
-                        //    调亮（OkLab L×0.78、上限 0.64），即使遮罩变浅背景也不会刺眼。
+                        // ⚡ 遮罩跟随主题：浅色背景叠白色系渐变，与 M3 的深色正文/图标配套；
+                        //    不能沿用深色模式的黑色遮罩，否则浅彩背景会变灰、文字角色色也显脏。
+                        val vibrantScrim = if (com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme.current) Color.Black else Color.White
+                        val vibrantScrimStops = if (com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme.current) {
+                            arrayOf(
+                                0.0f to vibrantScrim.copy(alpha = 0.05f),
+                                0.40f to vibrantScrim.copy(alpha = 0.18f),
+                                0.72f to vibrantScrim.copy(alpha = 0.38f),
+                                1.0f to vibrantScrim.copy(alpha = 0.50f)
+                            )
+                        } else {
+                            arrayOf(
+                                0.0f to vibrantScrim.copy(alpha = 0.10f),
+                                0.40f to vibrantScrim.copy(alpha = 0.24f),
+                                0.72f to vibrantScrim.copy(alpha = 0.52f),
+                                1.0f to vibrantScrim.copy(alpha = 0.72f)
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colorStops = arrayOf(
-                                            0.0f to Color.Black.copy(alpha = 0.05f),
-                                            0.40f to Color.Black.copy(alpha = 0.18f),
-                                            0.72f to Color.Black.copy(alpha = 0.38f),
-                                            1.0f to Color.Black.copy(alpha = 0.50f)
-                                        )
-                                    )
-                                )
+                                .background(Brush.verticalGradient(colorStops = vibrantScrimStops))
                         )
                     }
                 }
@@ -1607,7 +1611,10 @@ fun FullPlayerContent(
                             // ⚡ 绚丽背景同时开启时：不能再铺不透明主题色底，
                             //    否则沉浸式封面一放大，下面那层流体就被整块盖成「取色背景」。
                             vibrantUnderlay = playerBackgroundStyle == BackgroundStyle.VIBRANT &&
-                                !(customPlayerBackgroundEnabled && !customPlayerBackgroundUri.isNullOrBlank())
+                                !(customPlayerBackgroundEnabled && !customPlayerBackgroundUri.isNullOrBlank()),
+                            expressiveCoverShapeId = expressivePlayerArtShapeId.takeIf {
+                                playerStyle == PlayerStyle.EXPRESSIVE
+                            }
                         )
                     }
                 }
@@ -2325,10 +2332,9 @@ private fun FullPlayerAlbumCoverSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
+                    // 只交接清晰度，不再叠加普通封面的二次缩小：Expressive 异形轮廓
+                    // 由沉浸层做连续 morph，避免展开/归位时裁切边界被切走。
                     alpha = 1f - immersiveCoverDim
-                    val s = 1f - 0.06f * immersiveCoverDim
-                    scaleX = s
-                    scaleY = s
                 },
             // ⚡ 封面槽是正方形（边长 = carouselHeight），而这里是整宽容器：
             //    必须显式居中，否则 Box 默认 TopStart 会把整个封面贴到左边

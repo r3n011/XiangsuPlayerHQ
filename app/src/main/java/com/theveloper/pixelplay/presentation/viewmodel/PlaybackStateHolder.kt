@@ -862,12 +862,9 @@ class PlaybackStateHolder @Inject constructor(
                             visibleSong.id != currentMediaId
 
                         if (hasMediaMismatch) {
-                            // ⚡ 有界错位（治本）：短暂错位（交叉淡化/预加载窗口）跳过该 tick；
-                            // 超过 MEDIA_MISMATCH_RESYNC_MS 仍未恢复 → 说明 UI 的 currentSong
-                            // 与播放器不同步，强制触发上层重同步（syncDisplayedMediaItemIfChanged）。
-                            // 再超过 MEDIA_MISMATCH_OVERRIDE_MS 仍错位（重同步无法纠正，例如
-                            // 文件管理器拉起播放的外部歌曲不在媒体库中）→ 放弃阻塞，按播放器
-                            // 实际位置继续采样——宁可短暂与 UI 歌名不一致，也不能让进度条永久冻结。
+                            // ⚡ 文件管理器拉起的外部歌曲不在媒体库，UI id 与 MediaItem id
+                            //    可能始终不同。位置来自播放器实际时钟，与 UI 身份无关，
+                            //    不能因 id 错位停止采样；这里只请求一次 UI 重同步，进度持续推进。
                             val nowMs = SystemClock.elapsedRealtime()
                             if (mediaMismatchSinceMs == 0L) {
                                 mediaMismatchSinceMs = nowMs
@@ -884,11 +881,6 @@ class PlaybackStateHolder @Inject constructor(
                                 )
                                 onUiMediaDesync?.invoke()
                             }
-                            if (nowMs - mediaMismatchSinceMs < MEDIA_MISMATCH_OVERRIDE_MS) {
-                                delay(tickMs)
-                                continue
-                            }
-                            // fall through：按播放器实际位置采样
                         } else {
                             mediaMismatchSinceMs = 0L
                             mediaMismatchResyncRequested = false

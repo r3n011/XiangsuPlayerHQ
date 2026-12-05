@@ -1246,6 +1246,8 @@ class MainActivity : ComponentActivity() {
                 Screen.CloudMusicSettings.route,
                 // ⚡ 网易云服务页面：整屏面板页，进入后隐藏底部导航栏，避免遮挡最下方歌单
                 Screen.NeteaseDashboard.route,
+                // ⚡ 主页网易云卡片「查看全部」：整屏列表页，隐藏底部导航栏
+                Screen.HomeFeedTracks.route,
                 Screen.NavBarCrRad.route,
                 Screen.Radio.route,
                 Screen.About.route,

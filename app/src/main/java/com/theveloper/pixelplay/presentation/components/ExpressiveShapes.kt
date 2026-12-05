@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import kotlin.math.min
 
@@ -92,6 +93,40 @@ object ExpressiveShapes {
     )
 
     fun isValidShapeId(shapeId: String?): Boolean = shapeId != null && polygons.containsKey(shapeId)
+
+    /** 取原始多边形供「异形 → 全屏」轮廓插值使用；未知名称回落到 BUN。 */
+    fun polygonFor(shapeId: String?): RoundedPolygon =
+        polygons[shapeId] ?: polygons.getValue(DEFAULT_PLAYER_ART)
+
+    /**
+     * 封面异形轮廓渐变到目标矩形。进度 0 = 原始 BUN/花形，1 = 全矩形；
+     * 路径按目标尺寸等比映射，Expressive 与普通封面可以共用同一个几何进度。
+     */
+    fun morphingCoverShape(shapeId: String?, progress: Float): Shape = object : Shape {
+        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+            val fraction = progress.coerceIn(0f, 1f)
+            val polygon = polygonFor(shapeId)
+            val raw = if (fraction >= 0.999f) {
+                Path().apply { addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height)) }
+            } else {
+                Morph(polygon, MaterialShapes.Square).toPath(fraction).asComposePath()
+            }
+            val bounds = raw.getBounds()
+            if (bounds.width <= 0f || bounds.height <= 0f) {
+                return Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+            }
+            val scale = min(size.width / bounds.width, size.height / bounds.height)
+            raw.transform(Matrix().apply {
+                translate(-bounds.left, -bounds.top)
+                scale(scale, scale)
+                translate(
+                    (size.width - bounds.width * scale) / 2f,
+                    (size.height - bounds.height * scale) / 2f
+                )
+            })
+            return Outline.Generic(raw)
+        }
+    }
 
     /** 把存储的图形 ID 解析成 Shape；非法/旧 ID 自动回落到目标默认形状。 */
     fun shapeFor(shapeId: String?, fallbackId: String = DEFAULT_PLAYER_ART): Shape {

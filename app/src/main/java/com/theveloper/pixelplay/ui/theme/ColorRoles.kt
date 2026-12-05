@@ -148,7 +148,7 @@ fun generateColorSchemeFromSeed(
             sourceHct = sourceHct,
             paletteStyle = paletteStyle,
             isDark = false
-        ).toComposeColorScheme().enforceReadableContrast()
+        ).toComposeColorScheme()
         val darkScheme = createDynamicScheme(
             sourceHct = sourceHct,
             paletteStyle = paletteStyle,

@@ -46,10 +46,13 @@ fun DialogWindowBlurEffect(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@LaunchedEffect
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
         runCatching {
+            val radiusPx = if (enabled) with(density) { radius.roundToPx() } else 0
+            // 真正的「弹窗背后内容」模糊；仅设 blurBehindRadius 在不少 ROM 上不会有可见效果。
+            window.setBackgroundBlurRadius(radiusPx)
             val attrs = window.attributes
             if (enabled) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                attrs.blurBehindRadius = with(density) { radius.roundToPx() }
+                attrs.blurBehindRadius = radiusPx
             } else {
                 attrs.blurBehindRadius = 0
                 window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)

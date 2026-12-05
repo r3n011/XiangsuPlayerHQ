@@ -63,13 +63,7 @@ fun AppBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = modifier.graphicsLayer {
-            scaleX = scale.value
-            scaleY = scale.value
-            this.alpha = alpha.value
-            // 从底部中心长出来，而不是从整张 sheet 的几何中心
-            transformOrigin = TransformOrigin(0.5f, 1f)
-        },
+        modifier = modifier,
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
         shape = shape,
@@ -81,6 +75,17 @@ fun AppBottomSheet(
         contentWindowInsets = contentWindowInsets,
     ) {
         DialogWindowBlurEffect(enabled = !blurDisabled)
-        content()
+        // ⚡ 回弹只能作用于内容，不能作用于 ModalBottomSheet 的外层布局节点。
+        //    外层节点还参与 sheet 的窗口测量/定位，给它做 scale/alpha 会让部分
+        //    系统版本把整张 sheet 定位到屏幕外，表现为「点了但弹不出来」。
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                this.alpha = alpha.value
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            },
+            content = content
+        )
     }
 }

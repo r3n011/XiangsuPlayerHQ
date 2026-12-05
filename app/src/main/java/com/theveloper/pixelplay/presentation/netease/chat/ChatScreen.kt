@@ -354,6 +354,7 @@ private fun ChatInputBar(
                         modifier = Modifier.size(22.dp)
                     )
                 }
+                Spacer(Modifier.width(4.dp))
                 TextField(
                     value = value,
                     onValueChange = onValueChange,
@@ -373,10 +374,13 @@ private fun ChatInputBar(
                         unfocusedIndicatorColor = Color.Transparent
                     )
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(4.dp))
                 IconButton(
                     onClick = onSend,
-                    enabled = value.isNotBlank() && !isSending
+                    enabled = value.isNotBlank() && !isSending,
+                    // ⚡ 与左侧表情按钮同尺寸（40dp / 图标 22dp），左右各 4dp 内边距，
+                    //    视觉上完全对称
+                    modifier = Modifier.size(40.dp)
                 ) {
                     if (isSending) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp))
@@ -384,7 +388,8 @@ private fun ChatInputBar(
                         Icon(
                             Icons.AutoMirrored.Rounded.Send,
                             contentDescription = stringResource(R.string.chat_send),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }

@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
@@ -63,7 +64,9 @@ fun ImmersiveCoverBackdrop(
      * 这时**不能**再铺不透明主题色底，融合遮罩也要收在半透明，
      * 否则沉浸式封面一展开就会把下面的绚丽流体整块盖成一层「取色背景」。
      */
-    vibrantUnderlay: Boolean = false
+    vibrantUnderlay: Boolean = false,
+    /** Expressive 图形 ID：按它做异形 → 全屏的连续轮廓 Morph。 */
+    expressiveCoverShapeId: String? = null
 ) {
     val fraction = contentFraction.coerceIn(0f, 1f)
     var rootBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
@@ -161,23 +164,11 @@ fun ImmersiveCoverBackdrop(
                         decodeSizePx = 256
                     )
                 }
-                // ③ 融合遮罩：主题色向下渐显。
-                //    绚丽背景下封顶在半透明（0.62 / 0.72 都不再是全不透明），
-                //    让下面那层流体始终透出来，而不是被压成一块纯色。
-                val midAlpha = if (vibrantUnderlay) 0.34f else 0.62f
-                val bottomAlpha = if (vibrantUnderlay) 0.55f else 1f
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.00f to scheme.primaryContainer.copy(alpha = 0.0f),
-                                0.34f to scheme.primaryContainer.copy(alpha = 0.10f),
-                                0.55f to scheme.primaryContainer.copy(alpha = midAlpha),
-                                0.72f to scheme.primaryContainer.copy(alpha = bottomAlpha)
-                            )
-                        )
-                )
+                // ③ 融合遮罩：已移除。
+                //    旧实现在 72% 高度处用 alpha=1.0 的 primaryContainer，等于把播放器
+                //    下半屏整块盖成一层纯取色 —— 这正是「沉浸封面下面被叠了一层取色」的
+                //    根源，也会把同时开启的绚丽背景压没。清晰封面层底部的溶解已由上面的
+                //    DstIn 渐变完成，这里不需要任何主题色蒙层。
 
                 // ④ 清晰封面层：矩形随 fraction 从真实封面平滑放大到上半屏，收起时缩回封面。
                 //    只改变绘制区域并使用 ContentScale.Crop，图片不会被拉伸变形；
@@ -202,7 +193,16 @@ fun ImmersiveCoverBackdrop(
                                 )
                             }
                             .size(targetWidthDp, targetHeightDp)
-                            .clipToBounds()
+                            .then(
+                                if (expressiveCoverShapeId != null) {
+                                    Modifier.clip(
+                                        com.theveloper.pixelplay.presentation.components.ExpressiveShapes
+                                            .morphingCoverShape(expressiveCoverShapeId, fraction)
+                                    )
+                                } else {
+                                    Modifier.clipToBounds()
+                                }
+                            )
                             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                             .drawWithContent {
                                 drawContent()
