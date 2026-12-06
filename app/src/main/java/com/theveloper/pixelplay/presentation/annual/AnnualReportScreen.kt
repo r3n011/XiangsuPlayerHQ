@@ -18,7 +18,9 @@ import android.provider.MediaStore
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
+import timber.log.Timber
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -179,6 +181,31 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
                 addJavascriptInterface(bridge, "XSReport")
+                // ⚡ 控制台/加载错误接入 Timber：黑屏类问题不再无迹可寻
+                webViewClient = object : WebViewClient() {
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: android.webkit.WebResourceRequest?,
+                        error: android.webkit.WebResourceError?
+                    ) {
+                        Timber.tag("AnnualReport").w(
+                            "Resource error: %s (%s)", error?.description, request?.url
+                        )
+                        super.onReceivedError(view, request, error)
+                    }
+                }
+                webChromeClient = object : android.webkit.WebChromeClient() {
+                    override fun onConsoleMessage(message: android.webkit.ConsoleMessage?): Boolean {
+                        Timber.tag("AnnualReport").w(
+                            "JS console [%s] %s:%s: %s",
+                            message?.messageLevel(),
+                            message?.sourceId()?.substringAfterLast('/'),
+                            message?.lineNumber(),
+                            message?.message()
+                        )
+                        return super.onConsoleMessage(message)
+                    }
+                }
                 loadDataWithBaseURL(
                     "file:///android_asset/",
                     buildReportHtml(ctx, jsonRef),

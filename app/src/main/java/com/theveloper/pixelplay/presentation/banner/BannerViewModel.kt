@@ -19,8 +19,6 @@ class BannerViewModel @Inject constructor(
     private val repository: BannerRepository
 ) : ViewModel() {
 
-    private val prefs = context.getSharedPreferences("home_banner", Context.MODE_PRIVATE)
-
     private val _banners = MutableStateFlow<List<BannerItem>>(emptyList())
     val banners: StateFlow<List<BannerItem>> = _banners.asStateFlow()
 
@@ -28,22 +26,15 @@ class BannerViewModel @Inject constructor(
         refresh()
     }
 
+    /**
+     * ⚡ Banner 显隐统一由「自定义首页」的排序/开关控制，不再记忆单张关闭。
+     *     旧实现会按服务端 dismissDays 在本地记忆被关闭的卡片（用户误关后
+     *     几天内都看不到），现按用户要求移除该机制；此前被误关的卡片会随
+     *     服务端数据直接重新出现。
+     */
     fun refresh() {
         viewModelScope.launch {
-            val list = repository.fetch().filterNot { isDismissed(it) }
-            _banners.value = list
+            _banners.value = repository.fetch()
         }
-    }
-
-    fun dismiss(item: BannerItem) {
-        prefs.edit().putLong("dismiss_${item.id}", System.currentTimeMillis()).apply()
-        _banners.value = _banners.value.filterNot { it.id == item.id }
-    }
-
-    private fun isDismissed(item: BannerItem): Boolean {
-        val at = prefs.getLong("dismiss_${item.id}", 0L)
-        if (at <= 0L) return false
-        val days = item.dismissDays.coerceAtLeast(1)
-        return System.currentTimeMillis() - at < days * 86400_000L
     }
 }

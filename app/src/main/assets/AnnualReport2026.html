@@ -1209,7 +1209,13 @@
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   function mergeDeep(base, next) {
-    if (Array.isArray(base)) return Array.isArray(next) ? next.slice() : base.slice();
+    if (Array.isArray(base)) {
+      // ⚡ 空数组不再整体替换默认值：Android 端引擎在数据稀疏时可能产出
+      //    空的 topArtists/medals/seasons/keywords，渲染代码按 [0] 取值会
+      //    TypeError 中止整个 renderAll —— 表现就是全屏黑。空数组回落默认。
+      if (Array.isArray(next) && next.length) return next.slice();
+      return base.slice();
+    }
     const out = Object.assign({}, base);
     if (!next || typeof next !== 'object' || Array.isArray(next)) return out;
     Object.keys(next).forEach(key => {
@@ -2044,8 +2050,19 @@
 
 </script>
 <script>
-  // 初始化：优先使用 iOS 注入的 window.__REPORT__，否则用内置示例数据
-  window.renderReport(window.__REPORT__);
+  // 初始化：优先使用 iOS 注入的 window.__REPORT__，否则用内置示例数据。
+  // ⚡ 渲染兜底：注入数据触发的任何渲染异常都回落到内置示例数据重渲染一次，
+  //    保证页面永远可见（此前注入数据渲染抛错 = 全屏黑）。
+  (function () {
+    try {
+      window.renderReport(window.__REPORT__);
+    } catch (e) {
+      try {
+        console.error('renderReport failed, fallback to defaults', e);
+        window.renderReport(null);
+      } catch (e2) {}
+    }
+  })();
 </script>
 <script src="ink-studio.browser.js"></script>
 <script src="ink-webgl.browser.js"></script>
