@@ -354,6 +354,29 @@ class SoulseekClient @Inject constructor(
         _streamStates.update { it - sessionId }
     }
 
+    /**
+     * ⚡ 等待流式会话收到首字节数据（对齐 YoPlayer「先拿到数据再播」的口径）。
+     *
+     * 播放器直接吃 URL 时会在 peer 排队/建立连接期间空转，读超时后报错重试。
+     * 先在这里等数据就位（或失败/完成）再交给 ExoPlayer，表现为「加载片刻直接出声」。
+     * 超时**不取消**会话 —— 传输仍在后台继续，重试时 openStream 会命中已有会话。
+     *
+     * @return true = 已有数据可播；false = 超时或对端失败
+     */
+    suspend fun awaitFirstBytes(url: String, timeoutMs: Long = 25_000L): Boolean {
+        val sessionId = url.substringAfterLast('/').substringBefore('?')
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val state = _streamStates.value[sessionId] ?: return false
+            if (state.downloadedBytes > 0L) return true
+            if (state.status == SoulseekStreamStatus.FAILED || state.status == SoulseekStreamStatus.COMPLETED) {
+                return state.downloadedBytes > 0L
+            }
+            delay(200)
+        }
+        return false
+    }
+
     private suspend fun runTransfer(session: StreamSession) {
         val result = session.result
         try {
@@ -567,6 +590,17 @@ class SoulseekClient @Inject constructor(
         val waiter = sessionId?.let { transferSocketWaiters[it] }
         if (waiter != null) {
             waiter.complete(socket)
+            return
+        }
+        // ⚡ 竞态兜底（对齐 YoPlayer）：peer 的 F 连接可能先于 P 连接上的
+        //    TransferRequest 处理完成到达 —— 此时按 token 查不到会话，旧实现直接
+        //    关连接 → 会话傻等 120s 超时（「放不出来」的元凶之一）。
+        //    现在只要还有会话在等传输就把连接交给它；真正的归属校验放在
+        //    receiveFile 读 4 字节 token 时做，不会误传给别的会话。
+        val waitingSessionId = transferSocketWaiters.entries
+            .firstOrNull { it.value.isActive }?.key
+        if (waitingSessionId != null) {
+            transferSocketWaiters[waitingSessionId]?.complete(socket)
         } else {
             runCatching { socket.close() }
         }
@@ -641,7 +675,14 @@ class SoulseekClient @Inject constructor(
                 return
             }
             val transferToken = ByteBuffer.wrap(tokenBytes).order(ByteOrder.LITTLE_ENDIAN).int
-            transferByToken.remove(transferToken)
+            // ⚡ 归属校验（配合 routeTransferSocket 的竞态兜底）：token 已知但指向
+            //    其它会话 → 这个连接不是本会话的，立即失败，避免把 A 会话的数据写进 B。
+            val claimed = transferByToken.remove(transferToken)
+            if (claimed != null && claimed.sessionId != session.id) {
+                session.fail("Transfer socket routed to wrong session")
+                runCatching { socket.close() }
+                return
+            }
 
             val startOffset = session.downloadedBytes
             val offset = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(startOffset).array()

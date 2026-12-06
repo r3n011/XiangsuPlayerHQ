@@ -141,6 +141,14 @@ fun ImmersiveCoverBackdrop(
             return@BoxWithConstraints
         }
 
+        // ⚡ 仅亮色模式：沉浸背景 = 封面整张高斯模糊铺满，深色封面在亮色主题下
+        //    会显得整屏发闷 —— 模糊层统一轻微提亮（乘 1.0 + 各通道加 26/255），
+        //    只抬升阴影、不冲淡色彩。深色模式不做任何处理（保持原样）。
+        val isDarkTheme = com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme.current
+        val blurColorFilter = remember(isDarkTheme) {
+            if (isDarkTheme) null else android.graphics.LightingColorFilter(-1, 0x001A1A1A)
+        }
+
         AnimatedContent(
             targetState = albumArtUri,
             transitionSpec = { fadeIn(tween(700)) togetherWith fadeOut(tween(450)) },
@@ -161,7 +169,8 @@ fun ImmersiveCoverBackdrop(
                         modifier = Modifier.fillMaxSize(),
                         radius = 25,
                         sampling = 2,
-                        decodeSizePx = 256
+                        decodeSizePx = 256,
+                        colorFilter = blurColorFilter
                     )
                 }
                 // ③ 融合遮罩：已移除。
@@ -174,6 +183,17 @@ fun ImmersiveCoverBackdrop(
                 //    只改变绘制区域并使用 ContentScale.Crop，图片不会被拉伸变形；
                 //    动画期间的重测量只持续 650ms，播放中不做任何逐帧布局。
                 if (targetWidth > 0.5f && targetHeight > 0.5f) {
+                    // ⚡ Morph 轮廓按 1/32 档位重建：morphingCoverShape 的 createOutline
+                    //    每次调用都会新建 Morph + 测量路径（重计算），逐帧重建就是
+                    //    Expressive 过渡「中间卡一下」的元凶（经典播放器无 morph，所以不卡）。
+                    //    分档后整个动画最多重建 32 次，档间隔 ~20ms，轮廓变化肉眼平滑。
+                    val morphFraction = (fraction * 32f).toInt() / 32f
+                    val morphClip = remember(expressiveCoverShapeId, morphFraction) {
+                        expressiveCoverShapeId?.let {
+                            com.theveloper.pixelplay.presentation.components.ExpressiveShapes
+                                .morphingCoverShape(it, morphFraction)
+                        }
+                    }
                     val context = LocalContext.current
                     val request = remember(uri) {
                         ImageRequest.Builder(context)
@@ -194,14 +214,8 @@ fun ImmersiveCoverBackdrop(
                             }
                             .size(targetWidthDp, targetHeightDp)
                             .then(
-                                if (expressiveCoverShapeId != null) {
-                                    Modifier.clip(
-                                        com.theveloper.pixelplay.presentation.components.ExpressiveShapes
-                                            .morphingCoverShape(expressiveCoverShapeId, fraction)
-                                    )
-                                } else {
-                                    Modifier.clipToBounds()
-                                }
+                                if (morphClip != null) Modifier.clip(morphClip)
+                                else Modifier.clipToBounds()
                             )
                             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                             .drawWithContent {

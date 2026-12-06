@@ -9,12 +9,14 @@
 
 **现象**：播放中封面放大到全屏的动画中间有明显空档，之后全屏图才突然出现。
 
-**已做**（commit `844ea502`）：Expressive 异形封面改用 `Morph` 轮廓连续过渡（`ExpressiveShapes.morphingCoverShape`，BUN/花形 → 矩形），普通封面只淡出不缩放。
+**已做**：
+- `844ea502`：Expressive 异形封面改用 `Morph` 轮廓连续过渡（BUN/花形 → 矩形），普通封面只淡出不缩放。
+- `3a6a000b`：清晰层切歌时预热同 size(1024) ImageRequest（辅助）。
+- 本轮：**用户反馈经典播放器不卡 → 排除缓存**；确认根因是 `morphingCoverShape` 的 `createOutline` **每帧新建 Morph + 测量/变换路径**（重计算，650ms ≈ 40 次全量重建）。已改为按 **1/32 档位 remember 缓存**轮廓 Shape（`ImmersiveCoverBackdrop.kt`），整个动画最多重建 32 次。**待真机复验**。
 
-**待查线索**：
-- 清晰层 `AsyncImage`（`ImmersiveCoverBackdrop.kt` §④）用的是 `size(1024)` 的**新请求**，与封面槽里的 `OptimizedAlbumArt` 缓存 key 不同 —— 首帧要重新解码，空档很可能在这里。方向：清晰层复用封面槽已加载的同一 request/model，或预热到 coil 内存缓存。
-- `DstIn` 底部溶解 + morph 切矩形在 `fraction >= 0.999f` 才发生，中间态叠加两层图片（底层 BlurryBackdrop + 清晰层）也可能是可见跳变来源。
-- 经典播放器（圆角封面）是否也有同款卡顿待确认 —— 若只有 Expressive 有，重点在 morph 路径；若都有，重点在图片加载。
+**若复验仍卡，下一步线索**：
+- `Morph.toPath(fraction)` 本身的逐帧插值开销 —— 可把插值挪到 CPU 预烘焙（离线生成 N 档 Path 缓存表）。
+- 清晰层 `AsyncImage` 与底层 `BlurryBackdrop` 叠加的两次大图 draw；`DstIn` 溶解在 fraction ≥ 0.999 切矩形的衔接。
 
 ## 2. 投放（Cast）卡片依旧不可用 → **决定：撤回全部弹出卡片修改**（✅ 已于 2026-12-06 夜执行）
 

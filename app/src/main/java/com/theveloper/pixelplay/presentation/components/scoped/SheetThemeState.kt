@@ -68,6 +68,8 @@ internal fun rememberSheetThemeState(
     themedAlbumArtUri: String?,
     preparingSongId: String?,
     systemColorScheme: ColorScheme,
+    /** Android 12+ 系统壁纸动态取色（Material You）；null = 不可用（API < 31） */
+    dynamicColorScheme: ColorScheme? = null,
     currentSheetState: PlayerSheetState,
     playerContentExpansionFraction: Animatable<Float, AnimationVector1D>
 ): SheetThemeState {
@@ -121,10 +123,13 @@ internal fun rememberSheetThemeState(
     //   - 如果 currentSongActiveScheme 非 null → 用它
     //   - 否则（切歌过渡期间）→ 用 lastAlbumScheme
     //   - 最后回落系统色
-    val targetAlbumColorScheme = if (!isThemedTheme || !hasAlbumArt) {
-        systemColorScheme
-    } else {
-        currentSongActiveScheme ?: lastAlbumScheme ?: systemColorScheme
+    val targetAlbumColorScheme = when {
+        // ⚡ 播放器主题 =「系统动态」：背景直接读系统壁纸取色（Material You，Android 12+），
+        //    不走封面配色；其它主题选项行为不变。
+        playerThemePreference == ThemePreference.DYNAMIC && dynamicColorScheme != null ->
+            dynamicColorScheme
+        !isThemedTheme || !hasAlbumArt -> systemColorScheme
+        else -> currentSongActiveScheme ?: lastAlbumScheme ?: systemColorScheme
     }
 
     var animFromScheme by remember { mutableStateOf<ColorScheme?>(null) }

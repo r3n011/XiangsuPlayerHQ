@@ -177,15 +177,23 @@ class SoulseekViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { client.openStream(result) }
                 .onSuccess { url ->
+                    // ⚡ 等首字节再交给播放器（对齐 YoPlayer）：peer 排队/建连期间
+                    //    不让 ExoPlayer 空转读超时。超时不取消会话 —— 传输仍在后台
+                    //    继续，重试时 openStream 直接命中已有会话。
+                    val ready = client.awaitFirstBytes(url, 25_000L)
                     loadingSongId.value = null
-                    withContext(Dispatchers.Main) {
-                        onOpenPlayer(
-                            url,
-                            result.parsedTitle(),
-                            result.parsedArtist(),
-                            "",
-                            getStableSongId(result),
-                        )
+                    if (ready) {
+                        withContext(Dispatchers.Main) {
+                            onOpenPlayer(
+                                url,
+                                result.parsedTitle(),
+                                result.parsedArtist(),
+                                "",
+                                getStableSongId(result),
+                            )
+                        }
+                    } else {
+                        error.value = "Peer is queued or not responding, try again"
                     }
                 }
                 .onFailure { throwable ->
