@@ -8,6 +8,7 @@ import com.theveloper.pixelplay.presentation.components.FeaturedCarouselSection
 import com.theveloper.pixelplay.data.preferences.HOME_TOP_STYLE_FEATURED
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
+import com.theveloper.pixelplay.presentation.banner.HomeBannerSection
 import com.theveloper.pixelplay.presentation.components.CarModeQuickActionsCard
 
 import android.content.Intent
@@ -273,6 +274,9 @@ fun HomeScreen(
     // ⚡ 首页顶部留白高度（dp）：设置页「外观 → 主页拼贴」中可调，实时生效
     val homeTopWhitespaceDp by settingsViewModel.homeTopWhitespaceDp.collectAsStateWithLifecycle()
     val isNeteaseLoggedIn by neteaseViewModel.isLoggedIn.collectAsStateWithLifecycle()
+    // 首页 Today 推荐：Banner 为空时不占位，避免顶部多出 24dp 间距
+    val bannerViewModel: com.theveloper.pixelplay.presentation.banner.BannerViewModel = hiltViewModel()
+    val homeBanners by bannerViewModel.banners.collectAsStateWithLifecycle()
     // ⚡ 酷狗登录状态（Hilt 单例 StateFlow）：发现卡片的私人FM入口、云端串流卡片都要用
     val kugouRepository = remember(context) {
         dagger.hilt.android.EntryPointAccessors.fromApplication(
@@ -482,24 +486,28 @@ fun HomeScreen(
     // 首页内容卡片顺序（默认顺序；用户自定义顺序里缺失的卡片按默认顺序追加尾部）
     val homeCardOrder by settingsViewModel.homeCardOrder.collectAsStateWithLifecycle()
     val defaultHomeCardOrder = listOf(
-        "discover", "daily_recommend", "for_you", "today_trending", "today_hot",
+        "banner", "discover", "daily_recommend", "for_you", "today_trending", "today_hot",
         "ai_recommendation", "daily_mix", "favorite_artists", "recently_played", "stats",
         "most_listened"
     )
     val homeCardsInOrder = remember(homeCardOrder) {
-        if (homeCardOrder.isEmpty()) {
+        val base = if (homeCardOrder.isEmpty()) {
             defaultHomeCardOrder
         } else {
             defaultHomeCardOrder.sortedBy { id ->
                 homeCardOrder.indexOf(id).let { if (it < 0) Int.MAX_VALUE else it }
             }
         }
+        // ⚡ Banner 后加入卡片系统：老用户已存的顺序里没有它 → 默认插到最前，
+        //    之后在「自定义首页」里可以正常排序/隐藏（改动顺序后会记住用户的选择）。
+        if ("banner" in base) base else listOf("banner") + base
     }
 
     // 编辑弹窗的卡片条目（当前顺序 + 显示名称）
     val homeCardOrderEntries = remember(homeCardsInOrder) {
         homeCardsInOrder.mapNotNull { cardId ->
             val titleRes = when (cardId) {
+                "banner" -> R.string.home_card_banner
                 "discover" -> R.string.nav_bar_discover
                 "daily_recommend" -> R.string.home_card_daily_recommend
                 "for_you" -> R.string.home_card_for_you
@@ -608,6 +616,8 @@ fun HomeScreen(
 
     /** 卡片当前是否具备渲染条件（数据/开关），双列分组与单列共用。 */
     fun isHomeCardVisibleNow(cardId: String): Boolean = when (cardId) {
+        // ⚡ Banner（活动轮播）：服务端无数据/失败时整块不渲染，与车机模式同样隐藏
+        "banner" -> !isCarModeEnabled && homeBanners.isNotEmpty()
         "discover" -> !isCarModeEnabled
         // ⚡ 主页新增的网易云推荐卡片：只在有数据时渲染（未登录/接口失败自动隐藏）
         "daily_recommend" ->
@@ -645,6 +655,18 @@ fun HomeScreen(
         useTabletCardLayout: Boolean = false,
     ) {
         when (cardId) {
+            // ⚡ 活动轮播（服务端 banners 接口）：参与「自定义首页」排序与显隐
+            "banner" -> HomeBannerSection(
+                playerViewModel = playerViewModel,
+                isNeteaseLoggedIn = isNeteaseLoggedIn,
+                onRequireNeteaseLogin = { showNeteaseLoginRequiredDialog = true },
+                onOpenReport = { year ->
+                    navController.navigateSafely(Screen.AnnualReport.createRoute(year))
+                },
+                modifier = cardModifier.padding(horizontal = 16.dp),
+                viewModel = bannerViewModel
+            )
+
             "discover" -> HomeDiscoverCard(
                 modifier = cardModifier
                     .fillMaxWidth()
@@ -985,6 +1007,8 @@ fun HomeScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
+                // ⚡ 活动轮播（Banner）已迁入「自定义首页」卡片系统：
+                //    排序 / 显隐 / 无数据自动隐藏都走 homeCardsInOrder，不再固定置顶。
                 if (yourMixSongs.isEmpty()) {
                     item(
                         key = "your_mix_placeholder",

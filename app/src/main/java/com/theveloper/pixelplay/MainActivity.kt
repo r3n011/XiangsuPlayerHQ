@@ -361,6 +361,9 @@ class MainActivity : ComponentActivity() {
     // ⚡ 拼音排序键回填（46→47 迁移后一次性补齐历史歌曲的排序键）
     @Inject
     lateinit var songSortKeyBackfill: com.theveloper.pixelplay.data.database.SongSortKeyBackfill
+    // 听歌数据研究：回前台同步额度（后台改过余额时及时提示）
+    @Inject
+    lateinit var researchRepository: com.theveloper.pixelplay.data.research.ResearchRepository
     // For handling shortcut navigation - using StateFlow so composables can observe changes
     private val _pendingPlaylistNavigation = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     private val _pendingShuffleAll = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -1252,6 +1255,8 @@ class MainActivity : ComponentActivity() {
                 Screen.Radio.route,
                 Screen.About.route,
                 Screen.Stats.route,
+                // 年度听歌报告：全屏 HTML 故事页
+                Screen.AnnualReport.route,
                 // 插件中心：整屏页面，隐藏底部导航栏
                 Screen.PluginCenter.route,
                 Screen.EditTransition.route,
@@ -2846,6 +2851,13 @@ Trace.endSection()
         super.onStart()
         LogUtils.d(this, "onStart")
         playerViewModel.onMainActivityStart()
+
+        // 回前台同步听歌数据研究额度：后台改过余额时能及时提示并刷新显示
+        if (researchRepository.uiState.value.licenseKeyMasked != null) {
+            lifecycleScope.launch {
+                researchRepository.refresh(showLoading = false)
+            }
+        }
 
         if (intent.getBooleanExtra("is_benchmark", false)) {
             // Benchmark mode no longer loads dummy data - uses real library data instead

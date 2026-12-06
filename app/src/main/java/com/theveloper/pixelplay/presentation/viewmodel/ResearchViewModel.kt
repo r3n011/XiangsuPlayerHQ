@@ -4,11 +4,14 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
+import com.theveloper.pixelplay.data.research.ResearchApiException
+import com.theveloper.pixelplay.data.research.ResearchKeyLookupResponse
 import com.theveloper.pixelplay.data.research.ResearchLegalDocument
 import com.theveloper.pixelplay.data.research.ResearchLegalSummary
 import com.theveloper.pixelplay.data.research.ResearchNoticePage
 import com.theveloper.pixelplay.data.research.ResearchNoticeSummary
 import com.theveloper.pixelplay.data.research.ResearchRepository
+import com.theveloper.pixelplay.data.research.toUserMessage
 import com.theveloper.pixelplay.data.research.ResearchUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -68,6 +71,29 @@ class ResearchViewModel @Inject constructor(
     }
 
     fun refresh() = viewModelScope.launch { repository.refresh() }
+
+    /** 关闭一次性提示（额度变更 / 密钥恢复） */
+    fun dismissNotice() = repository.dismissNotice()
+
+    /** 后四位找回：成功返回密钥信息，失败返回可读原因；email 可选，用于同名密钥二次筛选 */
+    fun lookupKey(suffix: String, email: String? = null, onResult: (ResearchKeyLookupResponse?, String?) -> Unit) =
+        viewModelScope.launch {
+            try {
+                onResult(repository.lookupLicenseKey(suffix, email), null)
+            } catch (error: ResearchApiException) {
+                onResult(null, error.toUserMessage())
+            } catch (error: Exception) {
+                onResult(null, error.message ?: "网络错误")
+            }
+        }
+
+    /** 采纳找回的密钥（会重新注册并轮换签名密钥） */
+    fun adoptKey(licenseKey: String, onResult: (Boolean) -> Unit) =
+        viewModelScope.launch { onResult(repository.adoptLicenseKey(licenseKey)) }
+
+    /** 保存联系邮箱（可选、不验证） */
+    fun updateEmail(value: String, onResult: (Boolean) -> Unit) =
+        viewModelScope.launch { onResult(repository.updateEmail(value)) }
 
     /** 进入协议页：拉两份全文（网络优先 / 缓存兜底）。任何异常都落到失败态，绝不静默空白 */
     fun loadLegalDocuments() = viewModelScope.launch {

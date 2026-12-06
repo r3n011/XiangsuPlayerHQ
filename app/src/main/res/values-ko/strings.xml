@@ -461,6 +461,7 @@
     <string name="download_queue_chip_label">다운로드</string>
     <string name="download_queue_chip_progress">%1$d / %2$d 다운로드됨</string>
     <string name="home_card_daily_recommend">일일 추천</string>
+    <string name="home_card_banner">활동</string>
     <string name="home_card_for_you">나를 위한 추천</string>
     <string name="home_card_see_all">모두 보기</string>
     <string name="home_card_today_hot">오늘의 인기</string>

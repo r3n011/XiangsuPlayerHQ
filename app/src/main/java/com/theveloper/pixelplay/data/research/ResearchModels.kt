@@ -36,8 +36,12 @@ data class ResearchEnrollRequest(
     @SerialName("osVersion") val osVersion: String,
     @SerialName("locale") val locale: String,
     @SerialName("plaintextEnabled") val plaintextEnabled: Boolean,
+    /** 联系邮箱（可选、不验证）：仅用于找回密钥时辅助核对 */
+    @SerialName("email") val email: String? = null,
     @SerialName("consent") val consent: ResearchConsent,
-    @SerialName("attestation") val attestation: ResearchAttestation? = null
+    @SerialName("attestation") val attestation: ResearchAttestation? = null,
+    /** 签名密钥丢失 / 换机 / 服务端恢复设备后，请求轮换一枚新 signKey */
+    @SerialName("rotateSignKey") val rotateSignKey: Boolean? = null
 )
 
 @Serializable
@@ -57,6 +61,8 @@ data class ResearchQuota(
     @SerialName("remainingTokens") val remainingTokens: Long? = null,
     @SerialName("issuedAt") val issuedAt: Long = 0,
     @SerialName("resetAt") val resetAt: Long = 0,
+    /** 服务端额度最后更新时间：后台改额度 / 上传重置时会变化，客户端据此提示 */
+    @SerialName("updatedAt") val updatedAt: Long = 0,
     @SerialName("expired") val expired: Boolean = false
 ) {
     val effectiveRemaining: Long
@@ -89,10 +95,12 @@ data class ResearchActivityInfo(
 @Serializable
 data class ResearchEnrollResponse(
     @SerialName("licenseKey") val licenseKey: String,
+    @SerialName("email") val email: String? = null,
     @SerialName("key") val key: ResearchKeyStatus,
     @SerialName("quota") val quota: ResearchQuota,
     @SerialName("upload") val upload: ResearchUploadPolicy,
-    @SerialName("auth") val auth: ResearchAuthSecrets,
+    /** 幂等注册（已有密钥、未要求轮换）时服务端返回 null */
+    @SerialName("auth") val auth: ResearchAuthSecrets? = null,
     @SerialName("activity") val activity: ResearchActivityInfo? = null,
     @SerialName("serverTime") val serverTime: Long = 0,
     @SerialName("hashSaltId") val hashSaltId: Int? = null
@@ -141,6 +149,7 @@ data class ResearchListenResponse(
 
 @Serializable
 data class ResearchMeResponse(
+    @SerialName("email") val email: String? = null,
     @SerialName("key") val key: ResearchKeyStatus,
     @SerialName("quota") val quota: ResearchQuota,
     @SerialName("upload") val upload: ResearchUploadPolicy,
@@ -152,6 +161,29 @@ data class ResearchMeResponse(
 @Serializable
 data class ResearchSettingsRequest(
     @SerialName("autoDaily") val autoDaily: Boolean
+)
+
+/* ── 密钥找回（公开，无需签名） ───────────────────────────────────────── */
+
+@Serializable
+data class ResearchKeyLookupRequest(
+    /** licenseKey 后四位（不含连字符） */
+    @SerialName("suffix") val suffix: String,
+    /** 可选：后四位撞车时用联系邮箱二次筛选 */
+    @SerialName("email") val email: String? = null
+)
+
+@Serializable
+data class ResearchKeyLookupResponse(
+    @SerialName("ok") val ok: Boolean = false,
+    @SerialName("licenseKey") val licenseKey: String = "",
+    @SerialName("emailMasked") val emailMasked: String? = null,
+    @SerialName("devicePrefix") val devicePrefix: String = "",
+    @SerialName("platform") val platform: String = "",
+    @SerialName("keyStatus") val keyStatus: String = "",
+    @SerialName("keyExpiresAt") val keyExpiresAt: Long = 0,
+    @SerialName("quota") val quota: ResearchQuota? = null,
+    @SerialName("serverTime") val serverTime: Long = 0
 )
 
 /* ── 公告（独立模块） ─────────────────────────────────────────────────── */

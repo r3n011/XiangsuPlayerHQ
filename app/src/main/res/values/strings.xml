@@ -490,6 +490,7 @@
     <string name="download_queue_chip_failed">Some downloads failed — tap to view</string>
     <string name="home_most_listened_title">Most listened</string>
     <string name="home_card_daily_recommend">Daily recommend</string>
+    <string name="home_card_banner">Activities</string>
     <string name="home_card_for_you">For you</string>
     <string name="home_card_today_trending">Trending on NetEase today</string>
     <string name="home_card_today_hot">Today\'s hot</string>

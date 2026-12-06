@@ -461,6 +461,7 @@
     <string name="download_queue_chip_label">Unduhan</string>
     <string name="download_queue_chip_progress">%1$d / %2$d terunduh</string>
     <string name="home_card_daily_recommend">Rekomendasi harian</string>
+    <string name="home_card_banner">Aktivitas</string>
     <string name="home_card_for_you">Untuk Anda</string>
     <string name="home_card_see_all">Lihat semua</string>
     <string name="home_card_today_hot">Yang panas hari ini</string>

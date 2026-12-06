@@ -1,0 +1,2070 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>2026 像素播放器年度听歌报告</title>
+<script>
+  // iOS 在 documentStart 注入 __REPORT_EMBEDDED__，尽早切到铺满视口的样式，避免首帧露出手机外框
+  if (window.__REPORT_EMBEDDED__ === true || /[?&]embedded=1/.test(location.search)) document.documentElement.classList.add('xs-embedded');
+</script>
+<style>
+  :root {
+    --paper: #050507;
+    --cream: #F4F1E8;
+    --muted: rgba(244,241,232,.58);
+    --faint: rgba(244,241,232,.34);
+    --line: rgba(244,241,232,.16);
+    --amber: #FFC24B;
+    --coral: #FF6B3D;
+    --green: #4ADE80;
+    --ice: #8FD8FF;
+    --lilac: #C7A6FF;
+    --accent: var(--cream);
+    --font: "HarmonyOS Sans SC", "HarmonyOS Sans", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #030304;
+    color: var(--cream);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    justify-content: center;
+    padding: 40px 18px 48px;
+  }
+
+  .phone {
+    position: relative;
+    width: 430px;
+    height: 892px;
+    padding: 9px;
+    border: 2px solid rgba(255,255,255,.9);
+    border-radius: 60px;
+    background: #050507;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.05), 0 40px 100px rgba(0,0,0,.85);
+  }
+  .phone::after {
+    content: "";
+    position: absolute;
+    inset: 17px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 46px;
+    pointer-events: none;
+    z-index: 40;
+  }
+  .notch {
+    position: absolute;
+    top: 21px; left: 50%;
+    width: 108px; height: 28px;
+    transform: translateX(-50%);
+    border: 2px solid rgba(255,255,255,.9);
+    border-radius: 999px;
+    background: #050507;
+    z-index: 45;
+  }
+  .screen {
+    position: relative;
+    width: 100%; height: 100%;
+    border-radius: 50px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+    background-color: var(--paper);
+    background-image: radial-gradient(rgba(255,255,255,.085) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+
+  .page {
+    position: relative;
+    min-height: 872px;
+    padding: 66px 34px 66px;
+    display: flex;
+    flex-direction: column;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    overflow: hidden;
+  }
+  .page::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(62% 46% at 86% 7%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%);
+    pointer-events: none;
+  }
+  .page > * { position: relative; z-index: 1; }
+  .page.center { justify-content: center; }
+
+  .a-amber { --accent: var(--amber); }
+  .a-coral { --accent: var(--coral); }
+  .a-green { --accent: var(--green); }
+  .a-ice { --accent: var(--ice); }
+  .a-lilac { --accent: var(--lilac); }
+
+  .eyebrow {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .eyebrow::before {
+    content: "";
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: none;
+  }
+  .rule {
+    height: 1px;
+    background: var(--line);
+    margin: 30px 0;
+    border: 0;
+  }
+
+  /* ---------- 01 封面 ---------- */
+  .cover { justify-content: flex-start; padding-top: 62px; }
+  .sparkle { width: 46px; height: 46px; margin-top: 6px; animation: twinkle 4.5s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100% { opacity: .72; transform: scale(.97); } 50% { opacity: 1; transform: scale(1); } }
+  .cover-title {
+    margin: 186px 0 0;
+    font-size: 50px;
+    line-height: 1.16;
+    font-weight: 900;
+    letter-spacing: -.05em;
+  }
+  .cover-title span { display: block; }
+  .cover-sub {
+    margin: 28px 0 0;
+    font-size: 16px;
+    line-height: 1.8;
+    color: var(--muted);
+  }
+  .cover-bottom {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .chev {
+    width: 34px; height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    animation: bob 2.6s ease-in-out infinite;
+  }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+
+  /* ---------- 02 总览 ---------- */
+  .num {
+    margin: 32px 0 0;
+    font-size: 116px;
+    line-height: .82;
+    font-weight: 900;
+    letter-spacing: -.07em;
+    font-variant-numeric: tabular-nums;
+  }
+  .num small {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--muted);
+    margin-left: 12px;
+  }
+  .sub {
+    margin: 30px 0 0;
+    font-size: 16px;
+    line-height: 1.85;
+    color: var(--muted);
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 44px;
+  }
+  .stats b {
+    display: block;
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .stats span {
+    display: block;
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .months {
+    margin-top: 56px;
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 158px;
+  }
+  .months i {
+    flex: 1;
+    min-height: 4px;
+    border-radius: 3px 3px 0 0;
+    background: rgba(244,241,232,.30);
+    transform-origin: bottom;
+    animation: grow .9s cubic-bezier(.22,1,.36,1) both;
+  }
+  .months i.peak { background: var(--accent); }
+  @keyframes grow { from { transform: scaleY(.05); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+  @keyframes discSpin { from { transform: translateY(-50%) rotate(0deg); } to { transform: translateY(-50%) rotate(360deg); } }
+
+  /* ---------- 03 年度之歌 ---------- */
+  .album {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    margin-top: 32px;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid rgba(255,107,61,.4);
+    background:
+      radial-gradient(120% 120% at 22% 14%, rgba(255,107,61,.62), transparent 58%),
+      radial-gradient(90% 90% at 84% 86%, rgba(255,194,75,.34), transparent 62%),
+      linear-gradient(150deg, #1b100c, #08090d 68%);
+  }
+  .album::before {
+    content: "";
+    position: absolute; inset: 0;
+    background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.055) 0 1px, transparent 1px 6px);
+  }
+  .album-disc {
+    position: absolute;
+    right: 16%; top: 50%;
+    width: 46%; aspect-ratio: 1;
+    transform: translateY(-50%);
+    animation: discSpin 26s linear infinite;
+    border-radius: 50%;
+    border: 1px solid rgba(244,241,232,.22);
+    background:
+      radial-gradient(circle at 50% 50%, rgba(5,5,7,.9) 0 7%, transparent 7.5%),
+      repeating-radial-gradient(circle at 50% 50%, rgba(244,241,232,.10) 0 1px, transparent 1px 5px);
+  }
+  .song-title {
+    margin: 30px 0 0;
+    font-size: 46px;
+    line-height: 1;
+    font-weight: 900;
+    letter-spacing: -.05em;
+  }
+  .song-title small {
+    display: block;
+    margin-top: 10px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--muted);
+  }
+  .song-artist { margin: 14px 0 0; font-size: 16px; color: var(--muted); }
+  .song-count { margin: 26px 0 0; font-size: 16px; color: var(--cream); }
+  .song-count em { font-style: normal; color: var(--coral); font-weight: 700; }
+  .foot-note { margin: 36px 0 0; font-size: 15px; line-height: 1.7; color: rgba(244,241,232,.5); }
+
+  /* ---------- 04 年度歌手（绿） ---------- */
+  .artist-name {
+    margin: 22px 0 0;
+    font-size: 44px;
+    line-height: 1.02;
+    font-weight: 900;
+    letter-spacing: -.05em;
+    color: var(--green);
+  }
+  .artist-count { margin: 18px 0 0; font-size: 16px; color: var(--muted); }
+  .list { margin-top: 40px; border-top: 1px solid var(--line); }
+  .list .row {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    padding: 19px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .list .row span { flex: 1; font-size: 18px; font-weight: 600; }
+  .list .row:first-child span { color: var(--green); }
+  .list .row em { font-style: normal; font-size: 16px; color: var(--muted); }
+  .album-line { margin: 36px 0 0; font-size: 16px; color: var(--muted); }
+  .album-line b { color: var(--cream); font-weight: 600; }
+
+  /* ---------- 05 时间画像 ---------- */
+  .time-title {
+    margin: 24px 0 0;
+    font-size: 30px;
+    line-height: 1.45;
+    font-weight: 800;
+    letter-spacing: -.02em;
+  }
+  .time-big {
+    margin: 40px 0 0;
+    font-size: 96px;
+    line-height: .86;
+    font-weight: 900;
+    letter-spacing: -.055em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ice);
+  }
+  .time-sub { margin: 22px 0 0; font-size: 16px; color: var(--muted); }
+  .hours {
+    margin-top: 58px;
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 178px;
+  }
+  .hours i {
+    flex: 1;
+    min-height: 4px;
+    border-radius: 2px;
+    background: rgba(244,241,232,.24);
+  }
+  .hours i.on { background: var(--ice); }
+
+  /* ---------- 06 春夏秋冬 ---------- */
+  .season-title {
+    margin: 22px 0 0;
+    font-size: 30px;
+    line-height: 1.45;
+    font-weight: 800;
+    letter-spacing: -.02em;
+  }
+  .seasons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 36px;
+  }
+  .season {
+    position: relative;
+    min-height: 168px;
+    padding: 18px;
+    border-radius: 18px;
+    color: #0A0A0B;
+    display: flex;
+    flex-direction: column;
+  }
+  .season .s-name {
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: -.02em;
+  }
+  .season b {
+    margin-top: auto;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -.03em;
+    line-height: 1.2;
+  }
+  .season em {
+    margin-top: 5px;
+    font-style: normal;
+    font-size: 13px;
+    line-height: 1.35;
+    opacity: .72;
+  }
+  .season i {
+    margin-top: 10px;
+    font-style: normal;
+    font-size: 14px;
+    font-weight: 700;
+    opacity: .85;
+  }
+  .s-spring { background: #C9F26B; }
+  .s-summer { background: #7FD4FF; }
+  .s-autumn { background: #FFB178; }
+  .s-winter { background: #D9D6FF; }
+  .season-note { margin: 26px 0 0; font-size: 15px; line-height: 1.7; color: rgba(244,241,232,.5); }
+
+  /* ---------- 07 声年轮 ---------- */
+  .tree-title {
+    margin: 18px 0 0;
+    font-size: 46px;
+    line-height: 1;
+    font-weight: 900;
+    letter-spacing: -.055em;
+  }
+  .tree-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    margin-top: 30px;
+    border: 1px solid rgba(255,107,61,.32);
+    border-radius: 20px;
+    overflow: hidden;
+    background:
+      radial-gradient(80% 70% at 50% 42%, rgba(255,107,61,.12), transparent 62%),
+      radial-gradient(60% 50% at 50% 100%, rgba(255,194,75,.07), transparent 70%),
+      #06060a;
+    touch-action: pan-y;
+    cursor: grab;
+  }
+  .tree-stage:active { cursor: grabbing; }
+  .tree-stage canvas,
+  .tree-stage img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    image-rendering: pixelated;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .tree-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--muted);
+    z-index: 3;
+    transition: opacity .6s ease;
+  }
+  .tree-loading.done { opacity: 0; pointer-events: none; }
+  .dots { display: flex; justify-content: center; gap: 6px; }
+  .dots i {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--cream);
+    opacity: .25;
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  .dots i:nth-child(2) { animation-delay: .15s; }
+  .dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes pulse { 0%,100% { opacity: .18; } 50% { opacity: 1; } }
+  .tree-note { margin: 22px 0 0; font-size: 15px; line-height: 1.8; color: rgba(244,241,232,.5); }
+  .tree-note b { color: var(--muted); font-weight: 600; }
+
+  /* ---------- 08 收尾 ---------- */
+  .final-title {
+    margin: auto 0 0;
+    font-size: 40px;
+    line-height: 1.35;
+    font-weight: 900;
+    letter-spacing: -.045em;
+  }
+  .final-sub { margin: 24px 0 0; font-size: 16px; color: var(--muted); }
+  .share { display: flex; gap: 12px; margin-top: 18px; padding-bottom: 4px; }
+  .btn {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--cream);
+    font-family: var(--font);
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 14px 24px;
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--cream); color: #050507; border-color: transparent; }
+
+
+  /* ---------- 深夜 ---------- */
+  .night-time {
+    margin: 26px 0 0;
+    font-size: 96px;
+    line-height: .9;
+    font-weight: 900;
+    letter-spacing: -.055em;
+    color: var(--lilac);
+    font-variant-numeric: tabular-nums;
+  }
+  .night-title {
+    margin: 18px 0 0;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    line-height: 1.4;
+  }
+  .night-dots {
+    display: grid;
+    grid-template-columns: repeat(24, 1fr);
+    gap: 3px;
+    margin-top: 44px;
+  }
+  .night-dots i {
+    width: 100%;
+    max-width: 7px;
+    aspect-ratio: 1;
+    justify-self: center;
+    border-radius: 50%;
+    background: rgba(244,241,232,.16);
+  }
+  .night-dots i.on { background: var(--lilac); }
+
+  /* ---------- 关键词 ---------- */
+  .words-title {
+    margin: 22px 0 0;
+    font-size: 30px;
+    line-height: 1.45;
+    font-weight: 800;
+    letter-spacing: -.02em;
+  }
+  .words {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 18px;
+    margin-top: 40px;
+  }
+  .words span {
+    font-weight: 900;
+    letter-spacing: -.05em;
+    line-height: 1.1;
+  }
+  .w1 { font-size: 54px; color: var(--cream); }
+  .w2 { font-size: 38px; color: var(--green); }
+  .w3 { font-size: 30px; color: var(--cream); }
+  .w4 { font-size: 24px; color: var(--amber); }
+  .w5 { font-size: 20px; color: rgba(244,241,232,.55); }
+
+  /* ---------- 单曲循环 ---------- */
+  .loop-vis {
+    position: relative;
+    width: 196px; height: 196px;
+    margin: 34px auto 0;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    display: grid;
+    place-items: center;
+  }
+  .loop-vis::before {
+    content: "";
+    position: absolute;
+    inset: 22px;
+    border-radius: 50%;
+    border: 1px dashed rgba(244,241,232,.14);
+    animation: spin 22s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loop-vis b {
+    font-size: 64px;
+    font-weight: 900;
+    letter-spacing: -.06em;
+    color: var(--amber);
+  }
+  .loop-dot {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 7px; height: 7px;
+    margin: -3.5px 0 0 -3.5px;
+    border-radius: 50%;
+    background: var(--amber);
+    opacity: .9;
+  }
+
+  /* ---------- 跳过 ---------- */
+  .skip-num {
+    margin: 26px 0 0;
+    font-size: 96px;
+    line-height: .86;
+    font-weight: 900;
+    letter-spacing: -.06em;
+    font-variant-numeric: tabular-nums;
+  }
+  .skip-num small {
+    display: inline-block;
+    margin: 0 0 0 12px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--muted);
+  }
+  .track {
+    height: 14px;
+    margin-top: 46px;
+    border-radius: 7px;
+    background: rgba(244,241,232,.12);
+    overflow: hidden;
+  }
+  .track i {
+    display: block;
+    width: 34%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--coral);
+  }
+  .track-legend {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 14px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+
+
+  /* ---------- 时间轴 ---------- */
+  .timeline { margin-top: 38px; }
+  .tl-item { display: flex; flex-direction: column; gap: 6px; }
+  .tl-date {
+    font-size: 34px;
+    font-weight: 900;
+    letter-spacing: -.03em;
+    color: var(--cream);
+    font-variant-numeric: tabular-nums;
+  }
+  .tl-item b { font-size: 21px; font-weight: 800; line-height: 1.35; letter-spacing: -.02em; }
+  .tl-item em { font-style: normal; font-size: 15px; color: var(--muted); }
+  .tl-line {
+    position: relative;
+    width: 1px;
+    height: 54px;
+    margin: 14px 0 14px 12px;
+    background: linear-gradient(180deg, rgba(244,241,232,.45), rgba(244,241,232,.08));
+  }
+  .tl-line::before, .tl-line::after {
+    content: "";
+    position: absolute;
+    left: -3.5px;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--cream);
+  }
+  .tl-line::before { top: -4px; opacity: .9; }
+  .tl-line::after { bottom: -4px; opacity: .35; }
+
+  /* ---------- 年度曲线 ---------- */
+  .curve { margin-top: 34px; }
+  .curve svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .curve-dot { filter: drop-shadow(0 0 6px rgba(143,216,255,.55)); }
+
+
+  /* ---------- 纪念章 ---------- */
+  .medals {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 44px;
+  }
+  .medal-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .medal {
+    position: relative;
+    width: 104px; height: 104px;
+    border: 1px solid rgba(244,241,232,.28);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+  }
+  .medal::before {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    border: 1px dashed rgba(244,241,232,.16);
+    border-radius: 50%;
+  }
+  .medal b {
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: -.03em;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .medal-item span { font-size: 13px; color: var(--muted); text-align: center; }
+
+  /* ---------- 入场动效 ---------- */
+  .page.active > * { animation: rise .6s cubic-bezier(.22,1,.36,1) both; }
+  .page.active > *:nth-child(1) { animation-delay: .03s; }
+  .page.active > *:nth-child(2) { animation-delay: .08s; }
+  .page.active > *:nth-child(3) { animation-delay: .13s; }
+  .page.active > *:nth-child(4) { animation-delay: .18s; }
+  .page.active > *:nth-child(5) { animation-delay: .23s; }
+  .page.active > *:nth-child(6) { animation-delay: .28s; }
+  .page.active > *:nth-child(7) { animation-delay: .33s; }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .progress {
+    position: absolute;
+    left: 32px; right: 32px; bottom: 22px;
+    height: 2px;
+    background: rgba(255,255,255,.1);
+    border-radius: 99px;
+    overflow: hidden;
+    z-index: 50;
+  }
+  .progress i {
+    display: block;
+    width: 8.3333%;
+    height: 100%;
+    background: var(--cream);
+    border-radius: inherit;
+    transition: width .55s cubic-bezier(.22,1,.36,1);
+  }
+
+  /* ---------- WKWebView 注入模式：铺满视口 + 安全区 ---------- */
+  html.xs-embedded,
+  html.xs-embedded body { height: 100%; }
+  html.xs-embedded body {
+    display: block;
+    padding: 0;
+    overflow: hidden;
+    background: var(--paper);
+  }
+  html.xs-embedded .phone {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  html.xs-embedded .phone::after,
+  html.xs-embedded .notch { display: none; }
+  html.xs-embedded .screen {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  html.xs-embedded .page {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-top: calc(32px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(44px + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(24px + env(safe-area-inset-left, 0px));
+    padding-right: calc(24px + env(safe-area-inset-right, 0px));
+  }
+  /* 全屏报告：不要底部进度条，禁止缩放，改用更顺滑的原生滚动吸附 */
+  html.xs-embedded .progress { display: none; }
+  html.xs-embedded,
+  html.xs-embedded body,
+  html.xs-embedded .screen { touch-action: pan-y; }
+  /* 全屏报告：一屏一页，整页吸附；页面高度已保证等于视口，不用 proximity 以免半页乱停 */
+  html.xs-embedded .screen {
+    overscroll-behavior: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: y mandatory;
+    scroll-behavior: auto;
+  }
+  html.xs-embedded .page {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  /* 全屏滚动时不要每次进入页面都上浮，避免和手势抢节奏 */
+  html.xs-embedded .page.active > * {
+    animation: none;
+  }
+
+  @media (max-width: 520px) {
+    body { padding: 14px 10px 22px; }
+    .phone { width: 100%; max-width: 396px; height: 818px; border-radius: 52px; padding: 8px; }
+    .phone::after { inset: 15px; border-radius: 40px; }
+    .notch { top: 18px; width: 96px; height: 25px; }
+    .screen { border-radius: 44px; }
+    .page { min-height: 800px; padding: 56px 28px 56px; }
+    .cover-title { margin-top: 160px; font-size: 44px; }
+    .num { font-size: 102px; }
+    .time-big { font-size: 86px; }
+    .artist-name { font-size: 46px; }
+    .tree-title { font-size: 42px; }
+    .final-title { font-size: 36px; }
+    .season { min-height: 146px; padding: 16px; }
+    .season b { font-size: 18px; }
+  }
+  @media (max-width: 380px) {
+    .phone { height: 780px; }
+    .page { min-height: 762px; }
+    .cover-title { font-size: 40px; }
+    .num { font-size: 92px; }
+    .season { min-height: 138px; }
+  }
+  /* 短屏（iPhone SE 等）：压缩年度之歌高度，保证整页吸附时底部不被裁掉 */
+  @media (max-height: 700px) {
+    html.xs-embedded .page {
+      padding-top: calc(12px + env(safe-area-inset-top, 0px));
+      padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    }
+    html.xs-embedded .album { margin-top: 16px; width: min(100%, 44vh); margin-left: auto; margin-right: auto; }
+    html.xs-embedded .song-title { margin-top: 16px; font-size: 34px; }
+    html.xs-embedded .song-title small { margin-top: 6px; font-size: 17px; }
+    html.xs-embedded .song-artist { margin-top: 8px; }
+    html.xs-embedded .song-count { margin-top: 14px; }
+    html.xs-embedded .foot-note { margin-top: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chev, .months i, .dots i, .album-disc, .sparkle { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="notch"></div>
+  <div class="screen" id="screen">
+
+    <!-- 01 -->
+    <section class="page cover" data-page="0">
+      <svg class="sparkle" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <path d="M23 2l2.5 13.6L40 18l-14.5 2.4L23 34l-2.5-13.6L6 18l14.5-2.4L23 2z" fill="#F4F1E8"/>
+        <path d="M39 27l1.2 6.4L46 35.5l-5.8 1.1L39 43l-1.2-6.4L32 35.5l5.8-1.1L39 27z" fill="#F4F1E8" opacity=".92"/>
+        <path d="M10 31l.9 4.6L15.5 36.5l-4.6.9L10 42l-.9-4.6L4.5 36.5l4.6-.9L10 31z" fill="#F4F1E8" opacity=".6"/>
+      </svg>
+      <h1 class="cover-title">
+        <span>2026</span>
+        <span>像素播放器</span>
+        <span>年度听歌报告</span>
+      </h1>
+      <p class="cover-sub">把这一年的声音，重新放一遍。</p>
+      <div class="cover-bottom" id="startBtn">
+        <span>向下滑动以开始</span>
+        <span class="chev">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+        </span>
+      </div>
+    </section>
+
+
+    <!-- 时间轴 -->
+    <section class="page center" data-page="1">
+      <p class="eyebrow">时间轴</p>
+      <h2 class="words-title">161 天，<br>从第一首到最后一首</h2>
+      <div class="timeline">
+        <div class="tl-item">
+          <span class="tl-date">06.27</span>
+          <b>//群岛（Takashi Kitaguchi Mix）</b>
+          <em>返校日 RiotInSchool</em>
+        </div>
+        <div class="tl-line"></div>
+        <div class="tl-item">
+          <span class="tl-date">12.04</span>
+          <b>A BONE</b>
+          <em>電波少女、NIHA-C、Jinmenusagi</em>
+        </div>
+      </div>
+      <p class="season-note">161 天里，你有 88 天打开了它。</p>
+    </section>
+
+    <!-- 02 -->
+    <section class="page center a-amber" data-page="2">
+      <p class="eyebrow">这一年，你听了</p>
+      <div class="num"><span data-count="126.1" data-decimals="1">126.1</span><small>小时</small></div>
+      <p class="sub">相当于连续听了 5.3 天。两份备份合并后，88 天里有播放记录。</p>
+      <div class="stats">
+        <div><b data-count="2954">2,954</b><span>次播放</span></div>
+        <div><b data-count="367">367</b><span>首歌</span></div>
+        <div><b data-count="204">204</b><span>位歌手</span></div>
+      </div>
+      <div class="months" id="months" aria-hidden="true"></div>
+    </section>
+
+    <!-- 03 -->
+    <section class="page center a-coral" data-page="3">
+      <p class="eyebrow">年度之歌</p>
+      <div class="album"><div class="album-disc"></div></div>
+      <h2 class="song-title">橘子酸<small>sour orange</small></h2>
+      <p class="song-artist">那艺娜</p>
+      <p class="song-count">全年播放 <em data-count="131">131</em> 次</p>
+      <p class="foot-note">11 月 17 日，你一天听了 124 遍。</p>
+    </section>
+
+    <!-- 04 年度歌手 绿 -->
+    <section class="page center a-green" data-page="4">
+      <p class="eyebrow">年度歌手</p>
+      <h2 class="artist-name">v是兔子<br>wishtoday</h2>
+      <p class="artist-count">全年 336 次播放 · 累计 17.1 小时</p>
+      <div class="list">
+        <div class="row"><span>v是兔子wishtoday</span><em>336</em></div>
+        <div class="row"><span>中西部情绪麻将</span><em>205</em></div>
+        <div class="row"><span>那艺娜</span><em>134</em></div>
+      </div>
+      <p class="album-line">年度专辑 · <b>疼痛部</b></p>
+    </section>
+
+    <!-- 05 时间画像 -->
+    <section class="page center a-ice" data-page="5">
+      <p class="eyebrow">时间画像</p>
+      <h2 class="time-title">你把夜晚<br>留给了音乐</h2>
+      <div class="time-big">01:00</div>
+      <p class="time-sub">最常在凌晨 1 点打开播放器。</p>
+      <div class="hours" id="hours" aria-hidden="true"></div>
+    </section>
+
+
+
+    <!-- 年度曲线 -->
+    <section class="page center a-ice" data-page="6">
+      <p class="eyebrow">年度曲线</p>
+      <h2 class="words-title">第 21 周，<br>你听得最多</h2>
+      <div class="curve">
+        <svg viewBox="0 0 340 156" role="img" aria-label="每周播放次数曲线">
+          <defs>
+            <linearGradient id="curveFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#8FD8FF" stop-opacity=".28"/>
+              <stop offset="1" stop-color="#8FD8FF" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <path d="M6,142 L6.0,59.9 L20.9,94.3 L35.8,124.5 L50.7,112.9 L65.6,105.8 L80.5,95.6 L95.5,128.7 L110.4,127.4 L125.3,124.7 L140.2,142.0 L155.1,142.0 L170.0,139.8 L184.9,142.0 L199.8,142.0 L214.7,142.0 L229.6,142.0 L244.5,142.0 L259.5,142.0 L274.4,44.2 L289.3,79.2 L304.2,20.0 L319.1,99.0 L334.0,118.7 L334,142 Z" fill="url(#curveFill)"/>
+          <path d="M6.0,59.9 L20.9,94.3 L35.8,124.5 L50.7,112.9 L65.6,105.8 L80.5,95.6 L95.5,128.7 L110.4,127.4 L125.3,124.7 L140.2,142.0 L155.1,142.0 L170.0,139.8 L184.9,142.0 L199.8,142.0 L214.7,142.0 L229.6,142.0 L244.5,142.0 L259.5,142.0 L274.4,44.2 L289.3,79.2 L304.2,20.0 L319.1,99.0 L334.0,118.7" fill="none" stroke="#8FD8FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle class="curve-dot" cx="304.2" cy="20" r="4" fill="#8FD8FF"/>
+          <circle cx="304.2" cy="20" r="9" fill="none" stroke="#8FD8FF" stroke-opacity=".35"/>
+        </svg>
+      </div>
+      <p class="time-sub">那一周 550 次播放。</p>
+      <p class="season-note">9 月 15 日到 10 月 31 日，播放器安静了 45 天。</p>
+    </section>
+
+    <!-- 深夜 -->
+    <section class="page center a-lilac" data-page="7">
+      <p class="eyebrow">深夜时刻</p>
+      <h2 class="night-title">最晚的一次，<br>是凌晨 4:59</h2>
+      <div class="night-time">4:59</div>
+      <p class="time-sub">那一晚，你在听《干杯时我会想起你》。</p>
+      <div class="night-dots" id="nightDots" aria-hidden="true"></div>
+    </section>
+
+    <!-- 关键词 -->
+    <section class="page center a-green" data-page="8">
+      <p class="eyebrow">听歌关键词</p>
+      <h2 class="words-title">这一年，<br>这些词反复出现</h2>
+      <div class="words">
+        <span class="w1">橘子酸</span>
+        <span class="w2">凌晨一点</span>
+        <span class="w3">所以所有你在</span>
+        <span class="w4">单曲循环</span>
+        <span class="w5">冬天结束的时候</span>
+        <span class="w2">情绪</span>
+      </div>
+      <p class="season-note">从你反复播放的歌名里挑出来的。</p>
+    </section>
+
+    <!-- 单曲循环 -->
+    <section class="page center a-amber" data-page="9">
+      <p class="eyebrow">单曲循环</p>
+      <h2 class="words-title">同一首歌，<br>听了 124 遍</h2>
+            <div class="loop-vis">
+        <span class="loop-dot" style="transform:rotate(0deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(30deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(60deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(90deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(120deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(150deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(180deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(210deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(240deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(270deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(300deg) translateY(-96px)"></span>
+        <span class="loop-dot" style="transform:rotate(330deg) translateY(-96px)"></span>
+        <b><span data-count="124">124</span>×</b>
+      </div>
+      <p class="song-count" style="margin-top:34px">《橘子酸 sour orange》· 那艺娜</p>
+      <p class="time-sub">11 月 17 日，你只听了这一首。</p>
+    </section>
+
+    <!-- 跳过 -->
+    <section class="page center a-coral" data-page="10">
+      <p class="eyebrow">手滑时刻</p>
+      <div class="skip-num"><span data-count="1005">1,005</span><small>次跳过</small></div>
+      <p class="sub">差不多每 3 首，就有 1 首被你划走。</p>
+      <div class="track"><i></i></div>
+      <div class="track-legend"><span>34% 跳过</span><span>66% 听完</span></div>
+      <p class="season-note">但也有 22 首歌，你一次都没跳过。</p>
+    </section>
+
+    <!-- 高光时刻 -->
+    <section class="page center a-amber" data-page="11">
+      <p class="eyebrow">高光时刻</p>
+      <h2 class="words-title">三枚纪念章</h2>
+      <div class="medals">
+        <div class="medal-item"><div class="medal"><b>04:59</b></div><span>最晚的一次</span></div>
+        <div class="medal-item"><div class="medal"><b>124</b></div><span>一天循环</span></div>
+        <div class="medal-item"><div class="medal"><b>550</b></div><span>最响的一周</span></div>
+      </div>
+      <p class="season-note">三件小事，构成了这一年。</p>
+    </section>
+
+    <!-- 春夏秋冬 -->
+    <section class="page center a-lilac" data-page="12">
+      <p class="eyebrow">春夏秋冬</p>
+      <h2 class="season-title">每个季节<br>都有一首歌</h2>
+      <div class="seasons">
+        <article class="season s-spring">
+          <span class="s-name">春</span>
+          <b>—</b>
+          <em>还没有记录</em>
+          <i></i>
+        </article>
+        <article class="season s-summer">
+          <span class="s-name">夏</span>
+          <b>所以所有你在</b>
+          <em>Balcony For StrayS</em>
+          <i>77 次播放</i>
+        </article>
+        <article class="season s-autumn">
+          <span class="s-name">秋</span>
+          <b>橘子酸</b>
+          <em>那艺娜</em>
+          <i>131 次播放</i>
+        </article>
+        <article class="season s-winter">
+          <span class="s-name">冬</span>
+          <b>A BONE</b>
+          <em>電波少女、NIHA-C、Jinmenusagi</em>
+          <i>5 次播放</i>
+        </article>
+      </div>
+      <p class="season-note">数据从 6 月 27 日开始，所以没有春天。</p>
+    </section>
+
+    <!-- 声年轮 -->
+    <section class="page center a-coral" data-page="13">
+      <p class="eyebrow">年度听歌风格树</p>
+      <h2 class="tree-title">听歌年轮</h2>
+      <div class="tree-stage" id="treeStage">
+        <canvas id="treeCanvas" width="340" height="340" aria-label="可旋转的 3D 声年轮"></canvas>
+        <div class="tree-loading" id="treeLoading">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <span>正在生长</span>
+        </div>
+      </div>
+      <p class="tree-note"><span id="treeNoteText">这棵树按你的 126 小时、367 首歌长成。</span><b id="treeHint">拖动可以转着看。</b></p>
+    </section>
+
+    <!-- 收尾 -->
+    <section class="page" data-page="14">
+      <h2 class="final-title">2026，音乐<br>把你带到了这里。</h2>
+      <p class="final-sub">明年见。</p>
+      <div class="share">
+        <button class="btn primary" type="button" id="savePosterBtn">保存海报</button>
+        <button class="btn" type="button" id="shareReportBtn">分享链接</button>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="progress"><i id="progress"></i></div>
+</div>
+
+<script>
+
+(function () {
+  const screenEl = document.getElementById('screen');
+  const pages = Array.from(document.querySelectorAll('.page'));
+  const progress = document.getElementById('progress');
+  let index = 0;
+
+  function countUp(el) {
+    if (el.dataset.done) return;
+    el.dataset.done = '1';
+    const target = Number(el.dataset.count);
+    const decimals = Number(el.dataset.decimals || 0);
+    const start = performance.now();
+    const duration = 900;
+    const format = value => decimals > 0 ? value.toFixed(decimals) : Math.round(value).toLocaleString('en-US');
+    function step(now) {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = format(target * eased);
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+  function sync(i) {
+    progress.style.width = ((i + 1) / pages.length * 100) + '%';
+    pages.forEach((page, j) => page.classList.toggle('active', j === i));
+    pages[i].querySelectorAll('[data-count]').forEach(countUp);
+  }
+  function go(next) {
+    const target = Math.max(0, Math.min(pages.length - 1, next));
+    if (target === index) return;
+    index = target;
+    pages[target].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    sync(target);
+  }
+  sync(0);
+
+  document.getElementById('startBtn').addEventListener('click', () => go(1));
+
+  let lock = false;
+  screenEl.addEventListener('wheel', (event) => {
+    // 全屏报告交给触控/触控板原生滚动与整页吸附，不再劫持 wheel 做翻页
+    if (document.documentElement.classList.contains('xs-embedded')) return;
+    event.preventDefault();
+    if (lock || Math.abs(event.deltaY) < 4) return;
+    lock = true;
+    go(index + (event.deltaY > 0 ? 1 : -1));
+    setTimeout(() => { lock = false; }, 720);
+  }, { passive: false });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') { event.preventDefault(); go(index + 1); }
+    if (event.key === 'ArrowUp' || event.key === 'PageUp') { event.preventDefault(); go(index - 1); }
+  });
+
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting && entry.intersectionRatio > 0.55) {
+        const i = pages.indexOf(entry.target);
+        if (i >= 0) { index = i; sync(i); }
+      }
+    });
+  }, { root: screenEl, threshold: [0.55] });
+  pages.forEach((page) => io.observe(page));
+})();
+
+</script>
+<script>
+
+/* ============================================================
+   年度报告数据层
+   - 浏览器直接打开：window.__REPORT__ 为下方示例数据
+   - iOS WKWebView：documentStart 注入 window.__REPORT__ 与
+     window.__REPORT_EMBEDDED__ = true，页面优先使用注入数据
+   - 外部可在任意时刻调用 window.renderReport(data) 重新渲染
+   ============================================================ */
+(function () {
+  const DEFAULT_REPORT = {
+    schema: 1,
+    year: 2026,
+    generatedAt: "2026-12-05T12:00:00+08:00",
+    totalHours: 126.1,
+    totalPlays: 2954,
+    uniqueSongs: 367,
+    uniqueArtists: 204,
+    uniqueAlbums: 204,
+    activeDays: 88,
+    totalDays: 161,
+    firstPlay: { date: "06.27", song: "//群岛（Takashi Kitaguchi Mix）", artist: "返校日 RiotInSchool" },
+    lastPlay: { date: "12.04", song: "A BONE", artist: "電波少女、NIHA-C、Jinmenusagi" },
+    longestStreakDays: 30,
+    topSong: { title: "橘子酸", subtitle: "sour orange", artist: "那艺娜", plays: 131, maxDayPlays: 124, maxDayDate: "11.17" },
+    topArtists: [
+      { name: "v是兔子wishtoday", plays: 336, hours: 17.1 },
+      { name: "中西部情绪麻将", plays: 205, hours: 11.2 },
+      { name: "那艺娜", plays: 134, hours: 7.4 }
+    ],
+    topAlbum: "疼痛部",
+    peakHour: 1,
+    nightShare: 0.623,
+    latestTime: "04:59",
+    latestSong: "干杯时我会想起你",
+    keywords: ["橘子酸", "凌晨一点", "所以所有你在", "单曲循环", "冬天结束的时候", "情绪"],
+    loopCount: 124,
+    loopSong: "橘子酸 sour orange",
+    loopArtist: "那艺娜",
+    unfinishedCount: 1005,
+    unfinishedPercent: 34,
+    fullyListenedSongs: 22,
+    maxWeek: 21,
+    maxWeekPlays: 550,
+    silenceDays: 45,
+    medals: [
+      { value: "04:59", label: "最晚的一次" },
+      { value: "124", label: "一天循环" },
+      { value: "550", label: "最响的一周" }
+    ],
+    seasons: [
+      { name: "春", song: "—", artist: "还没有记录", plays: 0 },
+      { name: "夏", song: "所以所有你在", artist: "Balcony For StrayS", plays: 77 },
+      { name: "秋", song: "橘子酸", artist: "那艺娜", plays: 131 },
+      { name: "冬", song: "A BONE", artist: "電波少女、NIHA-C、Jinmenusagi", plays: 5 }
+    ],
+    monthly: [290, 668, 413, 10, 227, 1312, 34, 0, 0, 0, 0, 0],
+    hours: [305, 341, 329, 211, 79, 59, 40, 24, 23, 53, 52, 128, 23, 83, 157, 88, 81, 92, 26, 43, 71, 130, 192, 324],
+    weekly: [0, 59.9, 94.3, 124.5, 112.9, 105.8, 95.6, 128.7, 127.4, 124.7, 142, 142, 139.8, 142, 142, 142, 142, 142, 142, 44.2, 79.2, 20, 99, 118.7],
+    nightHours: [305, 341, 329, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 192, 324],
+    treeStats: { hours: 126.1, plays: 2954, songs: 367, artists: 204, days: 88, nightShare: 0.623, late: 1265, months: 7 },
+    treeNote: "这棵树按你的 126 小时、367 首歌长成。"
+  };
+
+  window.__REPORT_DEFAULTS__ = DEFAULT_REPORT;
+  // iOS 若已在 documentStart 注入数据，这里不覆盖
+  if (!window.__REPORT__) window.__REPORT__ = DEFAULT_REPORT;
+
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const pageEl = i => $('.page[data-page="' + i + '"]');
+  const num = value => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const fmt = value => num(value).toLocaleString('en-US');
+  const one = value => (Math.round(num(value) * 10) / 10).toFixed(1);
+  const esc = value => String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  function mergeDeep(base, next) {
+    if (Array.isArray(base)) return Array.isArray(next) ? next.slice() : base.slice();
+    const out = Object.assign({}, base);
+    if (!next || typeof next !== 'object' || Array.isArray(next)) return out;
+    Object.keys(next).forEach(key => {
+      const value = next[key];
+      if (value === undefined || value === null) return;
+      if (base && base[key] && typeof base[key] === 'object' && !Array.isArray(base[key]) &&
+          typeof value === 'object' && !Array.isArray(value)) {
+        out[key] = mergeDeep(base[key], value);
+      } else {
+        out[key] = value;
+      }
+    });
+    return out;
+  }
+
+  function monthDay(value) {
+    const parts = String(value == null ? '' : value).match(/\d+/g);
+    if (!parts || !parts.length) return String(value == null ? '—' : value);
+    const month = parts.length >= 3 ? parts[parts.length - 2] : parts[0];
+    const day = parts.length >= 2 ? parts[parts.length - 1] : parts[0];
+    return Number(month) + ' 月 ' + Number(day) + ' 日';
+  }
+
+  function clockText(value) {
+    return String(value == null ? '' : value).replace(/^0(?=\d:)/, '');
+  }
+
+  function hourLabel(value) {
+    const hour = ((Math.round(num(value)) % 24) + 24) % 24;
+    return String(hour).padStart(2, '0') + ':00';
+  }
+
+  function hourPeriod(value) {
+    const hour = ((Math.round(num(value)) % 24) + 24) % 24;
+    if (hour < 6) return '凌晨';
+    if (hour < 9) return '早上';
+    if (hour < 12) return '上午';
+    if (hour < 13) return '中午';
+    if (hour < 18) return '下午';
+    return '晚上';
+  }
+
+  function hour12(value) {
+    const hour = ((Math.round(num(value)) % 24) + 24) % 24;
+    return hour % 12 || 12;
+  }
+
+  function setCount(el, value, decimals) {
+    if (!el) return;
+    el.dataset.count = String(num(value));
+    if (decimals) el.dataset.decimals = String(decimals);
+    else delete el.dataset.decimals;
+    delete el.dataset.done;
+    el.textContent = decimals ? num(value).toFixed(decimals) : fmt(value);
+  }
+
+  function setText(sel, text, root) {
+    const el = $(sel, root);
+    if (el) el.textContent = text;
+    return el;
+  }
+
+  function renderMonths(values) {
+    const el = document.getElementById('months');
+    if (!el) return;
+    const list = Array.isArray(values) && values.length ? values.map(num) : [0];
+    let peak = 0;
+    list.forEach((value, i) => { if (value > list[peak]) peak = i; });
+    const max = Math.max.apply(null, list.concat([1]));
+    el.innerHTML = list.map((value, i) =>
+      '<i style="height:' + Math.max(3, value / max * 100) + '%;animation-delay:' + (i * 0.05).toFixed(2) +
+      's" class="' + (i === peak ? 'peak' : '') + '"></i>'
+    ).join('');
+  }
+
+  function renderHours(values) {
+    const el = document.getElementById('hours');
+    if (!el) return;
+    const list = Array.isArray(values) && values.length ? values.map(num) : new Array(24).fill(0);
+    let peak = 0;
+    list.forEach((value, i) => { if (value > list[peak]) peak = i; });
+    const max = Math.max.apply(null, list.concat([1]));
+    el.innerHTML = list.map((value, i) =>
+      '<i style="height:' + Math.max(3, value / max * 96) + '%" class="' + (i === peak && max > 0 ? 'on' : '') + '"></i>'
+    ).join('');
+  }
+
+  function renderNightDots(values) {
+    const el = document.getElementById('nightDots');
+    if (!el) return;
+    const list = Array.isArray(values) ? values : [];
+    el.innerHTML = Array.from({ length: 24 }, (_, i) =>
+      '<i class="' + (i < 6 && num(list[i]) > 0 ? 'on' : '') + '"></i>'
+    ).join('');
+  }
+
+  function renderCurve(values) {
+    const svg = $('.curve svg');
+    if (!svg) return;
+    const list = Array.isArray(values) && values.length ? values.map(num) : [0, 0];
+    const n = list.length;
+    const max = Math.max.apply(null, list.concat([1]));
+    const top = 18, bottom = 142, x0 = 6, x1 = 334;
+    const pts = list.map((value, i) => [
+      x0 + (x1 - x0) * (n > 1 ? i / (n - 1) : 0),
+      bottom - (Math.max(0, value) / max) * (bottom - top)
+    ]);
+    let peak = 0;
+    list.forEach((value, i) => { if (value > list[peak]) peak = i; });
+    const line = pts.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1)).join(' ');
+    const area = line +
+      ' L' + pts[pts.length - 1][0].toFixed(1) + ',' + bottom +
+      ' L' + pts[0][0].toFixed(1) + ',' + bottom + ' Z';
+    const dot = pts[peak] || [x0, bottom];
+    svg.innerHTML =
+      '<defs><linearGradient id="curveFill" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#8FD8FF" stop-opacity=".28"/>' +
+        '<stop offset="1" stop-color="#8FD8FF" stop-opacity="0"/>' +
+      '</linearGradient></defs>' +
+      '<path d="' + area + '" fill="url(#curveFill)"/>' +
+      '<path d="' + line + '" fill="none" stroke="#8FD8FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle class="curve-dot" cx="' + dot[0].toFixed(1) + '" cy="' + dot[1].toFixed(1) + '" r="4" fill="#8FD8FF"/>' +
+      '<circle cx="' + dot[0].toFixed(1) + '" cy="' + dot[1].toFixed(1) + '" r="9" fill="none" stroke="#8FD8FF" stroke-opacity=".35"/>';
+  }
+
+  function renderWords(values) {
+    const wrap = $('.words');
+    if (!wrap) return;
+    const list = (Array.isArray(values) ? values : [])
+      .map(value => String(value == null ? '' : value).trim())
+      .filter(Boolean).slice(0, 6);
+    const classes = ['w1', 'w2', 'w3', 'w4', 'w5', 'w2'];
+    wrap.innerHTML = list.map((word, i) =>
+      '<span class="' + classes[i] + '">' + esc(word) + '</span>'
+    ).join('');
+  }
+
+  function renderAll(r) {
+    /* ---------- 01 封面 ---------- */
+    setText('.page[data-page="0"] .cover-title span', String(r.year));
+    const coverSub = $('.page[data-page="0"] .cover-sub');
+    if (coverSub) {
+      coverSub.textContent = (r.ai && r.ai.headline)
+        ? String(r.ai.headline)
+        : '把这一年的声音，重新放一遍。';
+    }
+
+    /* ---------- 时间轴 ---------- */
+    const timeline = pageEl(1);
+    if (timeline) {
+      const title = $('.words-title', timeline);
+      if (title) title.innerHTML = esc(fmt(r.totalDays)) + ' 天，<br>从第一首到最后一首';
+      const items = $$('.tl-item', timeline);
+      const fill = (item, entry) => {
+        if (!item) return;
+        const data = entry || {};
+        setText('.tl-date', String(data.date == null ? '—' : data.date), item);
+        setText('b', String(data.song == null ? '—' : data.song), item);
+        setText('em', String(data.artist == null ? '' : data.artist), item);
+      };
+      fill(items[0], r.firstPlay);
+      fill(items[1], r.lastPlay);
+      setText('.season-note', fmt(r.totalDays) + ' 天里，你有 ' + fmt(r.activeDays) + ' 天打开了它。', timeline);
+    }
+
+    /* ---------- 02 统计 ---------- */
+    const stats = pageEl(2);
+    if (stats) {
+      setCount($('.num [data-count]', stats), r.totalHours, 1);
+      setText('.sub', '相当于连续听了 ' + one(num(r.totalHours) / 24) + ' 天。两份备份合并后，' +
+        fmt(r.activeDays) + ' 天里有播放记录。', stats);
+      const cells = $$('.stats b', stats);
+      setCount(cells[0], r.totalPlays);
+      setCount(cells[1], r.uniqueSongs);
+      setCount(cells[2], r.uniqueArtists);
+      renderMonths(r.monthly);
+    }
+
+    /* ---------- 03 年度之歌 ---------- */
+    const songPage = pageEl(3);
+    const topSong = r.topSong || {};
+    if (songPage) {
+      const title = $('.song-title', songPage);
+      if (title) title.innerHTML = esc(topSong.title || '—') +
+        (topSong.subtitle ? '<small>' + esc(topSong.subtitle) + '</small>' : '');
+      setText('.song-artist', String(topSong.artist == null ? '' : topSong.artist), songPage);
+      setCount($('.song-count em', songPage), topSong.plays);
+      setText('.foot-note', topSong.maxDayDate
+        ? monthDay(topSong.maxDayDate) + '，你一天听了 ' + fmt(topSong.maxDayPlays) + ' 遍。'
+        : '这一年，你把这首歌反复放了很多遍。', songPage);
+
+      const album = $('.album', songPage);
+      if (album) {
+        const art = String(topSong.artworkUrl || '').replace(/"/g, '%22');
+        if (art) {
+          album.style.backgroundImage =
+            'linear-gradient(180deg, rgba(8,9,13,.16), rgba(8,9,13,.58)), url("' + art + '")';
+          album.style.backgroundSize = 'cover';
+          album.style.backgroundPosition = 'center';
+          const disc = $('.album-disc', songPage);
+          if (disc) disc.style.display = 'none';
+        } else {
+          album.style.backgroundImage = '';
+          const disc = $('.album-disc', songPage);
+          if (disc) disc.style.display = 'block';
+        }
+      }
+    }
+
+    /* ---------- 04 年度歌手 ---------- */
+    const artistPage = pageEl(4);
+    const artists = Array.isArray(r.topArtists) ? r.topArtists : [];
+    const topArtist = artists[0] || {};
+    if (artistPage) {
+      setText('.artist-name', String(topArtist.name == null ? '—' : topArtist.name), artistPage);
+      setText('.artist-count', '全年 ' + fmt(topArtist.plays) + ' 次播放 · 累计 ' + one(topArtist.hours) + ' 小时', artistPage);
+      $$('.list .row', artistPage).forEach((row, i) => {
+        const item = artists[i];
+        if (!item) { row.style.display = 'none'; return; }
+        row.style.display = '';
+        setText('span', String(item.name == null ? '—' : item.name), row);
+        setText('em', fmt(item.plays), row);
+      });
+      setText('.album-line b', String(r.topAlbum == null ? '—' : r.topAlbum), artistPage);
+    }
+
+    /* ---------- 05 时间画像 ---------- */
+    const timePage = pageEl(5);
+    if (timePage) {
+      setText('.time-big', hourLabel(r.peakHour), timePage);
+      setText('.time-sub', '最常在' + hourPeriod(r.peakHour) + ' ' + hour12(r.peakHour) + ' 点打开播放器。', timePage);
+      renderHours(r.hours);
+    }
+
+    /* ---------- 年度曲线 ---------- */
+    const curvePage = pageEl(6);
+    if (curvePage) {
+      const title = $('.words-title', curvePage);
+      if (title) title.innerHTML = '第 ' + esc(fmt(r.maxWeek)) + ' 周，<br>你听得最多';
+      renderCurve(r.weekly);
+      setText('.time-sub', '那一周 ' + fmt(r.maxWeekPlays) + ' 次播放。', curvePage);
+      setText('.season-note', '这一年，播放器安静了 ' + fmt(r.silenceDays) + ' 天。', curvePage);
+    }
+
+    /* ---------- 深夜时刻 ---------- */
+    const nightPage = pageEl(7);
+    if (nightPage) {
+      const title = $('.night-title', nightPage);
+      if (title) title.innerHTML = '最晚的一次，<br>是凌晨 ' + esc(clockText(r.latestTime) || '—');
+      setText('.night-time', String(r.latestTime == null ? '—' : r.latestTime), nightPage);
+      setText('.time-sub', r.latestSong
+        ? '那一晚，你在听《' + String(r.latestSong) + '》。'
+        : '那一晚，播放器还亮着。', nightPage);
+      renderNightDots(r.nightHours);
+    }
+
+    /* ---------- 关键词 ---------- */
+    const wordsPage = pageEl(8);
+    if (wordsPage) {
+      const aiWords = (r.ai && Array.isArray(r.ai.keywords) && r.ai.keywords.length)
+        ? r.ai.keywords : null;
+      renderWords(aiWords || r.keywords);
+      const note = $('.season-note', wordsPage);
+      if (note) {
+        note.textContent = aiWords
+          ? 'AI 逐首读完歌词，挑出了这些词。'
+          : '从你反复播放的歌名里挑出来的。';
+      }
+    }
+
+    /* ---------- 单曲循环 ---------- */
+    const loopPage = pageEl(9);
+    if (loopPage) {
+      const title = $('.words-title', loopPage);
+      if (title) title.innerHTML = '同一首歌，<br>听了 ' + esc(fmt(r.loopCount)) + ' 遍';
+      const count = $('.loop-vis b', loopPage);
+      if (count) {
+        count.innerHTML = '<span data-count="' + num(r.loopCount) + '">' + esc(fmt(r.loopCount)) + '</span>×';
+        const span = $('span', count);
+        if (span) delete span.dataset.done;
+      }
+      setText('.song-count', '《' + String(r.loopSong == null ? '—' : r.loopSong) + '》· ' +
+        String(r.loopArtist == null ? '' : r.loopArtist), loopPage);
+      setText('.time-sub', r.topSong && r.topSong.maxDayDate
+        ? monthDay(r.topSong.maxDayDate) + '，你只听了这一首。'
+        : '那几天，你只听了这一首。', loopPage);
+    }
+
+    /* ---------- 手滑时刻（未听完） ---------- */
+    const skipPage = pageEl(10);
+    if (skipPage) {
+      setCount($('.skip-num [data-count]', skipPage), r.unfinishedCount);
+      setText('.skip-num small', '首没听完', skipPage);
+      const percent = Math.max(0, Math.min(100, num(r.unfinishedPercent)));
+      const every = Math.max(1, Math.round(100 / Math.max(1, percent)));
+      setText('.sub', '差不多每 ' + fmt(every) + ' 首，就有 1 首没听完。', skipPage);
+      const bar = $('.track i', skipPage);
+      if (bar) bar.style.width = percent + '%';
+      const legend = $$('.track-legend span', skipPage);
+      if (legend[0]) legend[0].textContent = percent + '% 没听完';
+      if (legend[1]) legend[1].textContent = Math.max(0, 100 - percent) + '% 听完';
+      setText('.season-note', '但也有 ' + fmt(r.fullyListenedSongs) + ' 首歌，你完整听完了。', skipPage);
+    }
+
+    /* ---------- 高光时刻 ---------- */
+    const medalPage = pageEl(11);
+    if (medalPage) {
+      const medals = Array.isArray(r.medals) ? r.medals : [];
+      $$('.medal-item', medalPage).forEach((item, i) => {
+        const medal = medals[i];
+        if (!medal) { item.style.display = 'none'; return; }
+        item.style.display = '';
+        setText('.medal b', typeof medal.value === 'number' ? fmt(medal.value) : String(medal.value == null ? '—' : medal.value), item);
+        setText('span', String(medal.label == null ? '' : medal.label), item);
+      });
+    }
+
+    /* ---------- 春夏秋冬 ---------- */
+    const seasonPage = pageEl(12);
+    if (seasonPage) {
+      const seasons = Array.isArray(r.seasons) ? r.seasons : [];
+      const fallbackNames = ['春', '夏', '秋', '冬'];
+      $$('.season', seasonPage).forEach((card, i) => {
+        const season = seasons[i] || {};
+        setText('.s-name', String(season.name || fallbackNames[i]), card);
+        const plays = num(season.plays);
+        if (plays > 0) {
+          setText('b', String(season.song == null ? '—' : season.song), card);
+          setText('em', String(season.artist == null ? '' : season.artist), card);
+          setText('i', fmt(plays) + ' 次播放', card);
+        } else {
+          setText('b', '—', card);
+          setText('em', '还没有记录', card);
+          setText('i', '', card);
+        }
+      });
+    }
+
+    /* ---------- 声年轮 ---------- */
+    setText('#treeNoteText', String(r.treeNote == null ? DEFAULT_REPORT.treeNote : r.treeNote));
+
+    /* ---------- 收尾 ---------- */
+    const finalTitle = $('.page[data-page="14"] .final-title');
+    if (finalTitle) finalTitle.innerHTML = esc(r.year) + '，音乐<br>把你带到了这里。';
+    const finalSub = $('.page[data-page="14"] .final-sub');
+    if (finalSub) {
+      finalSub.textContent = (r.ai && r.ai.summary) ? String(r.ai.summary) : '明年见。';
+    }
+  }
+
+  window.renderReport = function (data) {
+    const report = mergeDeep(DEFAULT_REPORT, data || {});
+    window.__REPORT_CURRENT__ = report;
+    if (window.__REPORT_EMBEDDED__ === true || /[?&]embedded=1/.test(location.search)) document.documentElement.classList.add('xs-embedded');
+    renderAll(report);
+    if (typeof window.__rebuildTree === 'function') window.__rebuildTree();
+    return report;
+  };
+})();
+
+</script>
+<script>
+
+/* 声年轮 · Ink Studio 真 3D 树 */
+(function () {
+  const stage = document.getElementById('treeStage');
+  const canvas = document.getElementById('treeCanvas');
+  const loading = document.getElementById('treeLoading');
+  const hint = document.getElementById('treeHint');
+  if (!stage || !canvas) return;
+
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let renderer = null, world = null, yaw = 0.55, pitch = 0.03, spin = REDUCED ? 0 : 0.09;
+  let dragging = false, lastX = 0, visible = false, started = false, failed = false;
+  let last = 0, raf = 0;
+
+  function artSize() {
+    const w = Math.round(stage.clientWidth || 340);
+    return Math.max(240, Math.min(420, w));
+  }
+
+  const DEFAULT_TREE_STATS = {
+    hours: 126.1,
+    plays: 2954,
+    songs: 367,
+    artists: 204,
+    days: 88,
+    nightShare: 0.623,
+    late: 1265,
+    months: 7
+  };
+  const DEFAULT_PALETTE = {
+    bark: '#5f4132',
+    leafWarm: '#ffa968',
+    leafCool: '#66b494',
+    accent: '#FFC24B',
+    glow: '#ff7a2a'
+  };
+  const PALETTE_BARK = [8, 9, 10, 11, 12];
+  const PALETTE_LEAF_DEEP = [14, 15, 16, 17];
+  const PALETTE_LEAF_WARM = [17, 18, 19, 20, 21];
+  const PALETTE_LEAF_HOT = [19, 20, 21, 22, 23];
+  const PALETTE_LEAF_COOL = [27, 28, 29, 30, 31];
+
+  function hexNumber(value) {
+    const text = String(value || '').replace('#', '');
+    const full = text.length === 3 ? text.split('').map(c => c + c).join('') : text.padEnd(6, '0');
+    const n = parseInt(full.slice(0, 6), 16);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function shadeHex(value, factor) {
+    const n = hexNumber(value);
+    const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+    const r = clamp(((n >> 16) & 255) * factor);
+    const g = clamp(((n >> 8) & 255) * factor);
+    const b = clamp((n & 255) * factor);
+    return (r << 16) | (g << 8) | b;
+  }
+
+  function rampPalette(C, indexes, value, low, high) {
+    const step = indexes.length > 1 ? (high - low) / (indexes.length - 1) : 0;
+    indexes.forEach((index, i) => { C[index] = shadeHex(value, low + step * i); });
+  }
+
+  function buildWorld(makeBuilder, makeSculpt, KIT) {
+    const K = KIT;
+    const report = window.__REPORT_CURRENT__ || {};
+    const ai = report.ai || {};
+    const palette = Object.assign({}, DEFAULT_PALETTE, ai.palette || {});
+    const S0 = Object.assign({}, DEFAULT_TREE_STATS, report.treeStats || {});
+    const seed = Number.isFinite(Number(ai.seed)) ? Number(ai.seed) : 20261204;
+    const canopyBoost = Math.max(0.6, Math.min(1.8, Number.isFinite(Number(ai.canopyBoost)) ? Number(ai.canopyBoost) : 1));
+    const C = [
+      0x050507, 0x0d0d10, 0x161619, 0x202024, 0x2c2c31,
+      0x1c1310, 0x2a1c16, 0x3a2620, 0x4c332a, 0x5f4132,
+      0x74503c, 0x8a6148, 0xa17658, 0xb98d6c,
+      0x6b2f18, 0x8a3d1d, 0xa94c22, 0xc75f2a, 0xe0763a,
+      0xf28f4e, 0xffa968, 0xffc28a, 0xffd7ad, 0xffe8cc,
+      0x14302c, 0x1b4239, 0x235647, 0x2d6c56, 0x3a8468,
+      0x4c9c7c, 0x66b494, 0x8acbb0, 0xb5e4d0, 0xdff5ea,
+      0x2a2036, 0x3c2c4e, 0x57406f, 0x7a5c95, 0xa17fc0, 0xc7a6ff,
+      0x5a1f30, 0x8a2f47, 0xb84563, 0xe06a88, 0xff9ec4,
+      0x9ab02a, 0xd8ff4f, 0xf4ffb0, 0xfff8e0,
+      0x1a3a4a, 0x2a5b73, 0x4687a6, 0x7ab6d4, 0xb8e2f5,
+      0xf8f1e4,
+      0x16240f, 0x22371a, 0x2f4a22, 0x3d5f2a, 0x4e7433, 0x628b3d, 0x7aa64c, 0x97c05f
+    ];
+    // ai.palette 覆盖对应色系；未自定义的色系保留原调色板，保证浏览器默认视觉不变
+    if (palette.bark !== DEFAULT_PALETTE.bark) {
+      rampPalette(C, PALETTE_BARK, palette.bark, 0.55, 1.12);
+    }
+    if (palette.leafWarm !== DEFAULT_PALETTE.leafWarm) {
+      rampPalette(C, PALETTE_LEAF_DEEP, palette.leafWarm, 0.42, 0.8);
+      rampPalette(C, PALETTE_LEAF_WARM, palette.leafWarm, 0.78, 1.2);
+      rampPalette(C, PALETTE_LEAF_HOT, palette.leafWarm, 0.95, 1.38);
+    }
+    if (palette.leafCool !== DEFAULT_PALETTE.leafCool) {
+      rampPalette(C, PALETTE_LEAF_COOL, palette.leafCool, 0.6, 1.15);
+    }
+    if (palette.accent !== DEFAULT_PALETTE.accent) C[21] = hexNumber(palette.accent);
+    const B = makeBuilder(seed, C);
+    const S = K.sculpt(makeSculpt(B));
+
+    Object.assign(S, {
+      pixel: true,
+      sun: K.V.norm([-0.48, 0.8, 0.36]),
+      amb: 0.14, sky: 0.1, sunK: 0.62, aoK: 0.5
+    });
+    S.pixelSize(9);
+
+    let a0 = (seed * 2654435761) >>> 0;
+    const rng = () => {
+      a0 = (a0 + 0x6d2b79f5) >>> 0;
+      let t = a0;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+
+    const bark = { r: [8, 9, 10, 11, 12] };
+    const leafWarm = { r: [17, 18, 19, 20, 21] };
+    const leafHot = { r: [19, 20, 21, 22, 23] };
+    const leafCool = { r: [27, 28, 29, 30, 31] };
+    const leafDeep = { r: [14, 15, 16, 17] };
+    const grass = { r: [57, 58, 59, 60, 61] };
+    const moss = { r: [59, 60, 61] };
+
+    // 地台：泥土 + 草皮 + 垂草
+    const soil = { r: [5, 6, 7, 8] };
+    S.ground(soil, { rad: 4.4, y: -0.5, res: 0.22, edge: 0.1 });
+    B.cyl(0, -0.48, 0, 4.2, 0.46, [6, 7, 8], { s: 0.14 });
+
+    const lawnMat = K.pixel.lawn({
+      r: [57, 58, 59, 60, 61],
+      tufts: 0.36, cell: 4, patch: 1.9,
+      flowers: [[54, 0.026], [43, 0.03], [21, 0.02], [38, 0.014], [49, 0.012]],
+      seed: 31
+    });
+    S.ground(lawnMat, { rad: 4.3, y: 0.015, res: 0.17, edge: 0.12 });
+
+    const rim = [];
+    const RIM_N = 34, RIM_R = 4.3;
+    for (let i = 0; i <= RIM_N; i++) {
+      const a = i / RIM_N * Math.PI * 2;
+      rim.push([Math.cos(a) * RIM_R, 0.05, Math.sin(a) * RIM_R]);
+    }
+    S.lip(rim, {
+      mat: { r: [57, 58, 59, 60] },
+      drop: 9, tuft: 4, depth: 2.2, seed: 77,
+      out: i => { const a = i / RIM_N * Math.PI * 2; return [Math.cos(a), Math.sin(a)]; }
+    });
+
+    function blades(x, z, s, lx, lz) {
+      const n = 5 + Math.floor(rng() * 3);
+      for (let k = 0; k < n; k++) {
+        const a = rng() * Math.PI * 2;
+        const bx = x + Math.cos(a) * 0.07 * s;
+        const bz = z + Math.sin(a) * 0.07 * s;
+        const h = (0.24 + rng() * 0.3) * s;
+        const lean = 0.1 + rng() * 0.14;
+        const ang = (lx || lz)
+          ? Math.atan2(lz + (rng() - 0.5) * 0.5, lx + (rng() - 0.5) * 0.5)
+          : rng() * Math.PI * 2;
+        const tx = bx + Math.cos(ang) * lean * s;
+        const tz = bz + Math.sin(ang) * lean * s;
+        const mat = rng() > 0.35 ? { r: [57, 58, 59, 60] } : { r: [58, 59, 60, 61] };
+        S.tube(
+          [[bx, 0.02, bz], [bx + (tx - bx) * 0.5, h * 0.58, bz + (tz - bz) * 0.5], [tx, h, tz]],
+          0.075 * s, 0.004, mat, { res: 0.035 }
+        );
+        if (rng() > 0.72)
+          B.iso(tx, h + 0.03, tz, 0.028, B.P[62], 0.9, { nd: true });
+      }
+    }
+
+    for (let i = 0; i < 40; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 1.25 + Math.pow(rng(), 0.7) * 2.7;
+      blades(Math.cos(a) * r, Math.sin(a) * r, 0.85 + rng() * 0.5);
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 4.02 + rng() * 0.18;
+      blades(Math.cos(a) * r, Math.sin(a) * r, 0.9 + rng() * 0.2, Math.cos(a), Math.sin(a));
+    }
+
+    // 树干高度跟着总时长走
+    const H = 5.2 + Math.min(1.15, S0.hours / 120 * 0.9);
+    const trunk = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      trunk.push([Math.sin(t * 2.6) * 0.26, t * H, Math.cos(t * 1.9) * 0.2]);
+    }
+    S.tube(trunk, u => 0.5 - u * 0.3, 0, bark, { res: 0.12 });
+
+    // 五根主枝按歌手播放量分配
+    const limbs = [
+      { a: 0.35, y: 3.4, w: 1.00 },
+      { a: 1.55, y: 3.95, w: 0.99 },
+      { a: 2.75, y: 4.2, w: 0.91 },
+      { a: 3.95, y: 3.7, w: 0.36 },
+      { a: 5.15, y: 3.3, w: 0.34 }
+    ];
+
+    function limb(L) {
+      const reach = 0.82 + L.w * 0.42;
+      const rise = 0.52 + L.w * 0.32;
+      const len = 1.95 + L.w * 1.15;
+      const radius = 0.12 + L.w * 0.09;
+      const dir = K.V.norm([Math.cos(L.a) * reach, rise, Math.sin(L.a) * reach]);
+      const base = [Math.sin(L.a) * 0.16, L.y, Math.cos(L.a) * 0.14];
+      const bend = [base[0] + dir[0] * len * 0.45 + (rng() - 0.5) * 0.22, base[1] + dir[1] * len * 0.45, base[2] + dir[2] * len * 0.45 + (rng() - 0.5) * 0.22];
+      const tip = [base[0] + dir[0] * len, base[1] + dir[1] * len, base[2] + dir[2] * len];
+      S.tube([base, bend, tip], radius, radius * 0.32, bark, { res: 0.1 });
+
+      const out = [[tip, dir]];
+      const nSub = L.w > 0.5 ? 3 : 2;
+      for (let k = 0; k < nSub; k++) {
+        const a2 = L.a + (k - (nSub - 1) / 2) * 1.0 + (rng() - 0.5) * 0.35;
+        const d2 = K.V.norm([Math.cos(a2) * 0.9, 0.66 + rng() * 0.35, Math.sin(a2) * 0.9]);
+        const f = 0.4 + k * 0.14;
+        const s2 = [base[0] + dir[0] * len * f, base[1] + dir[1] * len * f, base[2] + dir[2] * len * f];
+        const l2 = 0.9 + rng() * 0.5 + L.w * 0.5;
+        const e2 = [s2[0] + d2[0] * l2, s2[1] + d2[1] * l2, s2[2] + d2[2] * l2];
+        S.tube([s2, e2], radius * 0.5, radius * 0.17, bark, { res: 0.09 });
+        out.push([e2, d2]);
+      }
+      return out;
+    }
+
+    const tips = [];
+    for (const L of limbs) {
+      for (const [p, d] of limb(L)) tips.push([p, d, L.w]);
+    }
+
+    // 冠层：夜间占比 63.8%，所以暖色为主，冷色只留几簇
+    const coolAt = new Set();
+    tips.forEach(([p, d, w], i) => {
+      const size = (0.78 + w * 0.5 + rng() * 0.2) * canopyBoost;
+      const at = [p[0] + d[0] * 0.3, p[1] + d[1] * 0.28 + 0.22, p[2] + d[2] * 0.3];
+      let mat = at[1] > H - 0.1 ? leafHot : at[1] > H - 0.75 ? leafWarm : leafDeep;
+      if (coolAt.has(i)) mat = leafCool;
+      S.canopy({
+        at, size: [size * 1.16, size * 0.98, size * 1.12],
+        lobes: 3, cluster: 4, leaf: 6, bump: 1.4,
+        seed: 500 + i * 7, mat, res: 0.09
+      });
+      // 第二团错开半个身位，让树冠更满
+      S.canopy({
+        at: [at[0] + (rng() - 0.5) * 0.55, at[1] + (rng() - 0.3) * 0.4, at[2] + (rng() - 0.5) * 0.55],
+        size: [size * 0.84, size * 0.7, size * 0.82],
+        lobes: 3, cluster: 4, leaf: 6, bump: 1.5,
+        seed: 700 + i * 13, mat: coolAt.has(i) ? leafDeep : leafWarm, res: 0.09
+      });
+    });
+
+    for (let i = 0; i < 4; i++) {
+      const a = 2.0 + i * 0.9;
+      S.canopy({
+        at: [Math.cos(a) * 2.8, 6.3 + rng() * 1.1, Math.sin(a) * 2.8 - 1.3],
+        size: [1.12 * canopyBoost, 0.85 * canopyBoost, 0.9 * canopyBoost],
+        lobes: 2, cluster: 4, leaf: 6, bump: 1.5,
+        seed: 900 + i, mat: leafDeep, res: 0.11
+      });
+    }
+    S.canopy({ at: [0.06, H + 2.25, 0.04], size: [1.25 * canopyBoost, 1.05 * canopyBoost, 1.2 * canopyBoost], lobes: 4, cluster: 5, leaf: 7, bump: 1.4, seed: 1201, mat: leafHot, res: 0.1 });
+    S.canopy({ at: [-0.2, H + 0.8, -0.1], size: [1.15 * canopyBoost, 0.9 * canopyBoost, 1.1 * canopyBoost], lobes: 3, cluster: 5, leaf: 7, bump: 1.5, seed: 1206, mat: leafWarm, res: 0.1 });
+    // 侧边稍低的冠层，打破平底
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + 0.35;
+      const r = 2.4 + rng() * 0.8;
+      const sz = (0.58 + rng() * 0.18) * canopyBoost;
+      S.canopy({
+        at: [Math.cos(a) * r, H - 0.85 + rng() * 0.9, Math.sin(a) * r],
+        size: [sz * 1.15, sz * 0.9, sz * 1.1],
+        lobes: 3, cluster: 4, leaf: 6, bump: 1.5,
+        seed: 1300 + i, mat: i % 3 === 0 ? leafDeep : leafWarm, res: 0.09
+      });
+    }
+    S.canopy({ at: [0.7, H + 0.25, 0.45], size: [0.9 * canopyBoost, 0.75 * canopyBoost, 0.9 * canopyBoost], lobes: 3, cluster: 4, leaf: 6, bump: 1.5, seed: 1210, mat: leafWarm, res: 0.09 });
+    S.canopy({ at: [-0.85, H + 0.45, -0.35], size: [0.82 * canopyBoost, 0.7 * canopyBoost, 0.84 * canopyBoost], lobes: 3, cluster: 4, leaf: 6, bump: 1.5, seed: 1211, mat: leafHot, res: 0.09 });
+
+    // 树根
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + 0.3;
+      S.tube([[0, 0.4, 0], [Math.cos(a) * 0.66, 0.16, Math.sin(a) * 0.66], [Math.cos(a) * 1.32, 0.03, Math.sin(a) * 1.32]],
+        0.13, 0.03, bark, { res: 0.09 });
+    }
+
+    // 苔藓
+    for (let i = 0; i < 10; i++) {
+      const a = rng() * Math.PI * 2, r = 0.8 + rng() * 3.0;
+      S.ball([Math.cos(a) * r, 0.02 + rng() * 0.04, Math.sin(a) * r], [0.15 + rng() * 0.22, 0.05, 0.15 + rng() * 0.2], moss, { res: 0.08, ghost: true });
+    }
+
+    // 野花：22 株，几朵成片
+    for (let i = 0; i < 22; i++) {
+      const a = rng() * Math.PI * 2, r = 1.4 + rng() * 2.7;
+      const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+      const petal = [B.P[54], B.P[43], B.P[21], B.P[49], B.P[38]][i % 5];
+      const group = i % 3 === 0 ? 3 : 1;
+      for (let g = 0; g < group; g++) {
+        const x = cx + (rng() - 0.5) * 0.3, z = cz + (rng() - 0.5) * 0.3;
+        const h = 0.3 + rng() * 0.3;
+        const lean = (rng() - 0.5) * 0.1;
+        S.tube([[x, 0.02, z], [x + lean * 0.5, h * 0.6, z + lean * 0.4], [x + lean, h, z + lean]],
+          0.024, 0.006, { r: [58, 59, 60] }, { res: 0.03 });
+        const hx = x + lean, hy = h + 0.04, hz = z + lean;
+        B.iso(hx, hy, hz, 0.055, petal, 0.95, { nd: true });
+        B.iso(hx + 0.055, hy, hz, 0.035, petal, 0.9, { nd: true });
+        B.iso(hx - 0.055, hy, hz, 0.035, petal, 0.9, { nd: true });
+        B.iso(hx, hy, hz + 0.055, 0.035, petal, 0.9, { nd: true });
+        B.iso(hx, hy, hz - 0.055, 0.035, petal, 0.9, { nd: true });
+        B.iso(hx, hy + 0.02, hz, 0.028, B.P[54], 0.95, { nd: true });
+      }
+    }
+
+    // 树冠暖光
+    const glowSpheres = [
+      [-1.1, 6.3, 0.3, 2.0, 0.05],
+      [1.0, 6.0, -0.4, 2.1, 0.045],
+      [0.1, 7.2, 0.6, 1.7, 0.04]
+    ].map(([x, y, z, radius, density]) =>
+      K.atmosphere.sphere({ at: [x, y, z], radius, density, color: palette.glow }));
+
+    // 年轮：数据跨 7 个月，环数压到 4 圈留在岛内
+    const rings = Math.min(4, S0.months);
+    for (let ring = 0; ring < rings; ring++) {
+      const rad = 1.1 + ring * 0.72;
+      const n = Math.round(rad * 26);
+      const col = ring === rings - 1 ? B.P[21] : B.P[46 + ring % 3];
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2 + ring * 0.33;
+        B.iso(Math.cos(a) * rad, 0.08, Math.sin(a) * rad, 0.02 + ring * 0.004, col, 0.8, { em: true, nd: true });
+      }
+    }
+
+    // 萤火：深夜 0–5 点的 655 次播放，约每 12 次一只
+    const flyCount = Math.max(30, Math.min(64, Math.round(S0.late / 20)));
+    for (let i = 0; i < flyCount; i++) {
+      const a = rng() * Math.PI * 2, r = 0.8 + rng() * 3.6;
+      B.iso(Math.cos(a) * r, 0.4 + rng() * 7.2, Math.sin(a) * r, 0.018 + rng() * 0.016,
+        rng() > 0.45 ? B.P[47] : B.P[21], 0.72, { em: true, nd: true });
+    }
+    for (let i = 0; i < 26; i++) {
+      const a = rng() * Math.PI * 2, r = 0.6 + rng() * 2.3;
+      B.iso(Math.cos(a) * r, 5.4 + rng() * 2.6, Math.sin(a) * r, 0.02 + rng() * 0.015,
+        B.P[47], 0.8, { em: true, nd: true });
+    }
+
+    S.bake();
+    return B.finish({
+      cam: { target: [0, H - 1.35, 0], dist: 14.4, yaw: 0.55, pitch: 0.03, focalLength: 25 },
+      radius: 10,
+      detail: 18,
+      dither: 0,
+      atmosphere: glowSpheres,
+      look: { pixel: true, pixelSize: 2, clean: 1, splatCoverage: 'continuous' },
+      skyEnvironment: {
+        defaults: {
+          zenith: '#050507', horizon: '#2a1208', ground: '#050507',
+          sunColor: '#ffd9a8', sunAzimuth: -0.95, sunAltitude: 0.42,
+          sunSize: 0.05, sunStrength: 0.5, daylight: 0.16
+        }
+      },
+      aerialPerspective: { start: 8, density: 0.01, contrast: 0.35 }
+    });
+  }
+
+  function showFallback() {
+    if (failed) return;
+    failed = true;
+    const poster = document.createElement('div');
+    poster.setAttribute('aria-label', '声年轮静态预览');
+    poster.style.cssText = 'width:100%;height:100%;border-radius:50%;' +
+      'background:repeating-radial-gradient(circle at 50% 50%, rgba(255,194,75,.22) 0 2px, transparent 2px 16px);';
+    stage.insertBefore(poster, canvas.nextSibling);
+    canvas.style.display = 'none';
+    loading.classList.add('done');
+    hint.textContent = '静态预览，3D 需要在本地服务里打开。';
+  }
+
+  async function boot() {
+    if (started) return;
+    started = true;
+    if (typeof makeBuilder !== 'function' || typeof KIT === 'undefined') { showFallback(); return; }
+    // iOS 资源包：renderer 已用 esbuild 打成 classic script（window.InkWebGL），
+    // 避免 WKWebView 对 file:// ES Module 的 CORS 限制。
+    const mod = window.InkWebGL || null;
+    if (!mod || !mod.createRenderer) { showFallback(); return; }
+    try {
+      world = buildWorld(makeBuilder, makeSculpt, KIT);
+      const size = artSize();
+      canvas.width = size;
+      canvas.height = size;
+      renderer = mod.createRenderer(canvas, {
+        toolkit: { KIT, PixelLook, makeBuilder, makeSculpt }
+      });
+      loading.classList.add('done');
+      last = performance.now();
+      loop(last);
+    } catch (error) {
+      console.error(error);
+      showFallback();
+    }
+  }
+
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    if (!renderer || !world) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!visible) return;
+    if (!dragging) yaw += spin * dt;
+    renderer.render(world, {
+      width: canvas.width,
+      height: canvas.height,
+      time: 0,
+      camera: { ...world.cam, yaw, pitch }
+    });
+  }
+
+  // 拖动旋转
+  stage.addEventListener('pointerdown', (event) => {
+    if (!renderer) return;
+    dragging = true;
+    lastX = event.clientX;
+    stage.setPointerCapture(event.pointerId);
+  });
+  stage.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    yaw -= (event.clientX - lastX) * 0.007;
+    lastX = event.clientX;
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((name) =>
+    stage.addEventListener(name, () => { dragging = false; })
+  );
+
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      visible = entry.isIntersecting && entry.intersectionRatio > 0.4;
+      if (visible) boot();
+    });
+  }, { threshold: [0.4] });
+  io.observe(stage);
+
+  // 暴露给 renderReport：数据变化后重建树。渲染器复用，只替换 world。
+  window.__rebuildTree = function () {
+    if (failed) return;
+    if (typeof makeBuilder !== 'function' || typeof KIT === 'undefined') return; // 等 IntersectionObserver 触发的 boot
+    if (!renderer || !world) { boot(); return; }
+    try {
+      const next = buildWorld(makeBuilder, makeSculpt, KIT);
+      if (next) {
+        world = next;
+        last = performance.now();
+      }
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  window.addEventListener('resize', () => {
+    if (!renderer || !world) return;
+    const size = artSize();
+    if (size === canvas.width) return;
+    canvas.width = size;
+    canvas.height = size;
+  });
+})();
+
+</script>
+<script>
+  // 初始化：优先使用 iOS 注入的 window.__REPORT__，否则用内置示例数据
+  window.renderReport(window.__REPORT__);
+</script>
+<script src="ink-studio.browser.js"></script>
+<script src="ink-webgl.browser.js"></script>
+
+<script>
+  // 保存海报 / 分享链接 → 原生
+  (function () {
+    function post(type, payload) {
+      try {
+        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.xsReport) {
+          window.webkit.messageHandlers.xsReport.postMessage(Object.assign({ type: type }, payload || {}));
+        }
+      } catch (e) {}
+    }
+    var save = document.getElementById('savePosterBtn');
+    var share = document.getElementById('shareReportBtn');
+    if (save) save.addEventListener('click', function (e) { e.preventDefault(); post('savePoster'); });
+    if (share) share.addEventListener('click', function (e) { e.preventDefault(); post('share'); });
+  })();
+</script>
+</body>
+</html>

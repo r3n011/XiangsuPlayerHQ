@@ -31,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -77,6 +78,16 @@ fun ResearchSettingsContent(
 
     var showExitDialog by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
+    var showRecoveryDialog by remember { mutableStateOf(false) }
+    var recoverySuffix by remember { mutableStateOf("") }
+    var recoveryBusy by remember { mutableStateOf(false) }
+    var recoveryMessage by remember { mutableStateOf<String?>(null) }
+    var recoveredLicense by remember { mutableStateOf<String?>(null) }
+    var recoveryEmail by remember { mutableStateOf("") }
+    var showEmailDialog by remember { mutableStateOf(false) }
+    var emailDraft by remember { mutableStateOf("") }
+    var emailBusy by remember { mutableStateOf(false) }
+    var emailMessage by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -110,7 +121,13 @@ fun ResearchSettingsContent(
 
         when (uiState.phase) {
             ResearchPhase.NOT_PARTICIPATING -> NotParticipatingCard(
-                onJoin = { onOpenLegal(true) }
+                onJoin = { onOpenLegal(true) },
+                onRecover = {
+                    recoverySuffix = ""
+                    recoveryMessage = null
+                    recoveredLicense = null
+                    showRecoveryDialog = true
+                }
             )
             ResearchPhase.COOLDOWN -> CooldownCard(uiState)
             ResearchPhase.ENDED -> EndedCard()
@@ -127,6 +144,30 @@ fun ResearchSettingsContent(
                     }
                 },
                 onConfirmExit = { showExitDialog = true }
+            )
+        }
+
+        // 联系邮箱（可选、不验证）：仅用于找回密钥核对
+        if (uiState.licenseKeyMasked != null && uiState.phase != ResearchPhase.COOLDOWN) {
+            Spacer(Modifier.height(10.dp))
+            ContactEmailRow(
+                email = uiState.email,
+                onEdit = {
+                    emailDraft = uiState.email
+                    emailMessage = null
+                    showEmailDialog = true
+                }
+            )
+        }
+
+        // 额度变更 / 密钥恢复等一次性提示（来自服务端 quota.updatedAt 变化）
+        uiState.notice?.let { message ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { viewModel.dismissNotice() },
             )
         }
 
@@ -174,12 +215,206 @@ fun ResearchSettingsContent(
             }
         )
     }
+
+    if (showRecoveryDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!recoveryBusy) showRecoveryDialog = false },
+            title = { Text("找回密钥") },
+            text = {
+                Column {
+                    Text(
+                        text = "输入活动密钥的后四位（如 M4ZP）。找回后会在本机重新生成签名密钥，旧安装上的密钥随即失效。每小时最多查询 6 次。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = recoverySuffix,
+                        onValueChange = {
+                            recoverySuffix = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(4)
+                            recoveryMessage = null
+                        },
+                        enabled = recoveredLicense == null && !recoveryBusy,
+                        singleLine = true,
+                        label = { Text("密钥后四位") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = recoveryEmail,
+                        onValueChange = {
+                            recoveryEmail = it.trim()
+                            recoveryMessage = null
+                        },
+                        enabled = recoveredLicense == null && !recoveryBusy,
+                        singleLine = true,
+                        label = { Text("联系邮箱（可选，用于区分同名密钥）") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    recoveredLicense?.let { key ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "已找到密钥 ${maskResearchKey(key)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    recoveryMessage?.let { message ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !recoveryBusy && (recoveredLicense != null || recoverySuffix.length == 4),
+                    onClick = {
+                        val found = recoveredLicense
+                        if (found != null) {
+                            recoveryBusy = true
+                            viewModel.adoptKey(found) { ok ->
+                                recoveryBusy = false
+                                if (ok) {
+                                    showRecoveryDialog = false
+                                } else {
+                                    recoveryMessage = "恢复失败，请稍后重试"
+                                }
+                            }
+                        } else {
+                            recoveryBusy = true
+                            viewModel.lookupKey(recoverySuffix, recoveryEmail) { result, error ->
+                                recoveryBusy = false
+                                if (result != null && result.licenseKey.isNotBlank()) {
+                                    recoveredLicense = result.licenseKey
+                                    recoveryMessage = "设备状态：${result.keyStatus.ifBlank { "未知" }}"
+                                } else {
+                                    recoveryMessage = error ?: "没有找到对应密钥"
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (recoveredLicense == null) "查询密钥" else "恢复到此设备")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !recoveryBusy,
+                    onClick = { showRecoveryDialog = false }
+                ) {
+                    Text(stringResource(R.string.research_cancel))
+                }
+            }
+        )
+    }
+
+    if (showEmailDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!emailBusy) showEmailDialog = false },
+            title = { Text("联系邮箱") },
+            text = {
+                Column {
+                    Text(
+                        text = "可选填。仅用于找回密钥时人工核对，不会发送验证码或营销邮件。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = emailDraft,
+                        onValueChange = {
+                            emailDraft = it.trim()
+                            emailMessage = null
+                        },
+                        enabled = !emailBusy,
+                        singleLine = true,
+                        label = { Text("name@example.com") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    emailMessage?.let { message ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !emailBusy,
+                    onClick = {
+                        emailBusy = true
+                        viewModel.updateEmail(emailDraft) { ok ->
+                            emailBusy = false
+                            if (ok) {
+                                showEmailDialog = false
+                            } else {
+                                emailMessage = "保存失败，请稍后重试"
+                            }
+                        }
+                    }
+                ) {
+                    Text("保存")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !emailBusy,
+                    onClick = { showEmailDialog = false }
+                ) {
+                    Text(stringResource(R.string.research_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ContactEmailRow(email: String, onEdit: () -> Unit) {
+    SettingsCard {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "联系邮箱（可选）",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onEdit) {
+                    Text("修改")
+                }
+            }
+            Text(
+                text = email.ifBlank { "未填写" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (email.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "仅用于找回密钥时核对身份，不会发送验证码或营销邮件；可以不填。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun maskResearchKey(key: String): String {
+    val tail = key.substringAfterLast('-')
+    return "XS-****-****-$tail"
 }
 
 /* ── 未参与 / 冷却 / 已截止 ───────────────────────────────────────────── */
 
 @Composable
-private fun NotParticipatingCard(onJoin: () -> Unit) {
+private fun NotParticipatingCard(onJoin: () -> Unit, onRecover: () -> Unit) {
     SettingsCard {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -211,6 +446,10 @@ private fun NotParticipatingCard(onJoin: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onRecover) {
+                Text("已有密钥？用后四位找回")
+            }
         }
     }
 }

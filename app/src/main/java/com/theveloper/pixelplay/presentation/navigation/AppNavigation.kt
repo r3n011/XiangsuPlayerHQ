@@ -72,6 +72,7 @@ import com.theveloper.pixelplay.presentation.screens.RadioScreen
 
 import com.theveloper.pixelplay.presentation.screens.AboutScreen
 import com.theveloper.pixelplay.presentation.screens.StatsScreen
+import com.theveloper.pixelplay.presentation.annual.AnnualReportScreen
 import com.theveloper.pixelplay.presentation.screens.SettingsCategoryScreen
 import com.theveloper.pixelplay.presentation.screens.PlayerLyricsAppearanceScreen
 import com.theveloper.pixelplay.presentation.screens.ToplistDetailScreen
@@ -369,6 +370,15 @@ fun AppNavigation(
                         navController = navController
                     )
                 }
+            }
+            composable(
+                route = Screen.AnnualReport.route,
+                arguments = listOf(navArgument("year") { type = NavType.IntType }),
+            ) { backStackEntry ->
+                AnnualReportScreen(
+                    year = backStackEntry.arguments?.getInt("year") ?: java.time.Year.now().value,
+                    onClose = { navController.popBackStack() }
+                )
             }
             composable(
                 Screen.About.route,

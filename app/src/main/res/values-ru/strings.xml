@@ -461,6 +461,7 @@
     <string name="download_queue_chip_label">Загрузки</string>
     <string name="download_queue_chip_progress">Скачано %1$d из %2$d</string>
     <string name="home_card_daily_recommend">Рекомендации дня</string>
+    <string name="home_card_banner">Активности</string>
     <string name="home_card_for_you">Для вас</string>
     <string name="home_card_see_all">Смотреть все</string>
     <string name="home_card_today_hot">Популярное сегодня</string>

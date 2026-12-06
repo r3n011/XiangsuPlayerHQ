@@ -46,6 +46,18 @@ class ResearchApi @Inject constructor(
             parseBody(response, ResearchEnrollResponse.serializer())
         }
 
+    /* ── 密钥找回（公开） ── */
+
+    suspend fun keyLookup(suffix: String, email: String? = null): ResearchKeyLookupResponse =
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(
+                ResearchKeyLookupRequest.serializer(),
+                ResearchKeyLookupRequest(suffix, email?.takeIf { it.isNotBlank() })
+            )
+            val response = post(P_KEY_LOOKUP, body, signed = false)
+            parseBody(response, ResearchKeyLookupResponse.serializer())
+        }
+
     /* ── 听歌事件上传（签名，幂等） ── */
 
     suspend fun listen(request: ResearchListenRequest): ResearchListenResponse =
@@ -251,6 +263,7 @@ class ResearchApi @Inject constructor(
     companion object {
         /* ── 端点路径（canonical 签名用原样 path+query，不含域名） ── */
         private const val P_ENROLL = "/activity/v1/enroll"
+        private const val P_KEY_LOOKUP = "/activity/v1/key-lookup"
         private const val P_LISTEN = "/activity/v1/listen"
         private const val P_ME = "/activity/v1/me"
         private const val P_EXPORT = "/activity/v1/export"

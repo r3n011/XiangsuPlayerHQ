@@ -55,6 +55,10 @@ sealed class Screen(val route: String) {
         const val TODAY_HOT = "today_hot"
     }
     object Stats : Screen("stats")
+    /** 年度听歌报告：本地计算 + HTML 全屏渲染 */
+    object AnnualReport : Screen("annual_report/{year}") {
+        fun createRoute(year: Int) = "annual_report/$year"
+    }
     object GenreDetail : Screen("genre_detail/{genreId}") { // New screen
         fun createRoute(genreId: String) = "genre_detail/$genreId"
     }

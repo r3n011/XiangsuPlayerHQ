@@ -61,6 +61,8 @@ data class ResearchUiState(
     val wifiOnly: Boolean = true,
     val plaintextEnabled: Boolean = false,
     val licenseKeyMasked: String? = null,
+    /** 联系邮箱（可选、不验证） */
+    val email: String = "",
     val cooldownUntil: Long = 0,
     val lastUploadAt: Long = 0,
     val lastUploadCount: Int = 0,
@@ -72,7 +74,9 @@ data class ResearchUiState(
     val latestNotice: ResearchNoticeSummary? = null,
     val hasUnreadNotice: Boolean = false,
     val pendingWithdraw: Boolean = false,
-    val refreshing: Boolean = false
+    val refreshing: Boolean = false,
+    /** 一次性提示：后台改过额度 / 密钥自动恢复等 */
+    val notice: String? = null
 ) {
     val quotaRemainingTokens: Long
         get() = (quotaLimitTokens - quotaUsedTokens).coerceAtLeast(0)
@@ -156,21 +160,38 @@ class ResearchRepository @Inject constructor(
         try {
             val local = collectLocalState()
             if (!authStore.hasSession()) {
-                val cooldownUntil = userPreferencesRepository.researchCooldownUntilFlow.first()
-                val phase = if (System.currentTimeMillis() / 1000 < cooldownUntil) {
-                    ResearchPhase.COOLDOWN
+                // licenseKey 还在但 signKey 丢了（App 更新 / 加密存储迁移）：自动补一枚
+                if (!authStore.licenseKey.isNullOrBlank() && rotateSignKey()) {
+                    // 恢复成功，继续走下面的 /me
                 } else {
-                    ResearchPhase.NOT_PARTICIPATING
+                    val cooldownUntil = userPreferencesRepository.researchCooldownUntilFlow.first()
+                    val phase = if (System.currentTimeMillis() / 1000 < cooldownUntil) {
+                        ResearchPhase.COOLDOWN
+                    } else {
+                        ResearchPhase.NOT_PARTICIPATING
+                    }
+                    _uiState.update {
+                        local.copy(phase = phase, cooldownUntil = cooldownUntil, refreshing = false)
+                    }
+                    if (phase == ResearchPhase.COOLDOWN) retryPendingWithdrawIfNeeded()
+                    return
                 }
-                _uiState.update {
-                    local.copy(phase = phase, cooldownUntil = cooldownUntil, refreshing = false)
-                }
-                if (phase == ResearchPhase.COOLDOWN) retryPendingWithdrawIfNeeded()
-                return
             }
 
             // 会话存在 → /me 刷新资格与额度（校时钟偏移、存 hashSaltId）
-            val me = runCatching { api.me() }.getOrNull()
+            // ⚡ 表达式形式：try/catch 内对 val 多点赋值在本工程 Kotlin 版本下报
+            //    "'val' cannot be reassigned"，表达式形式等价且全版本合法。
+            val me: ResearchMeResponse? = try {
+                api.me()
+            } catch (error: ResearchApiException) {
+                if ((error.code == "INVALID_KEY" || error.code == "SIGNATURE_INVALID") && rotateSignKey()) {
+                    runCatching { api.me() }.getOrNull()
+                } else {
+                    null
+                }
+            } catch (error: Exception) {
+                null
+            }
             if (me == null) {
                 // 离线：用本地缓存渲染，状态保持上次 phase（不误报错误页）
                 val cached = _uiState.value
@@ -189,6 +210,17 @@ class ResearchRepository @Inject constructor(
             }
             authStore.serverTimeOffsetSec =
                 me.serverTime - System.currentTimeMillis() / 1000
+            me.email?.let { authStore.email = it.ifBlank { null } }
+
+            // 后台改过额度：quota.updatedAt 变化时给一次性提示（AI 用量变化不带 updatedAt，不会刷屏）
+            val previousUpdatedAt = authStore.quotaUpdatedAt
+            val updatedAt = me.quota.updatedAt
+            val quotaNotice = if (updatedAt > 0 && previousUpdatedAt > 0 && updatedAt > previousUpdatedAt) {
+                quotaChangeNotice(me.quota)
+            } else {
+                null
+            }
+            if (updatedAt > 0) authStore.quotaUpdatedAt = updatedAt
 
             _uiState.update { state ->
                 collectLocalState().copy(
@@ -201,7 +233,8 @@ class ResearchRepository @Inject constructor(
                     quotaResetAt = me.quota.resetAt,
                     nextUploadAfter = me.upload.nextUploadAfter,
                     deadline = me.activity?.deadline ?: 0,
-                    refreshing = false
+                    refreshing = false,
+                    notice = quotaNotice ?: state.notice
                 )
             }
             refreshRemoteMetaQuiet()
@@ -235,6 +268,7 @@ class ResearchRepository @Inject constructor(
             wifiOnly = userPreferencesRepository.researchWifiOnlyFlow.first(),
             plaintextEnabled = userPreferencesRepository.researchPlaintextEnabledFlow.first(),
             licenseKeyMasked = authStore.licenseKey?.maskKey(),
+            email = authStore.email ?: "",
             cooldownUntil = userPreferencesRepository.researchCooldownUntilFlow.first(),
             lastUploadAt = userPreferencesRepository.researchLastUploadAtFlow.first(),
             lastUploadCount = userPreferencesRepository.researchLastUploadCountFlow.first(),
@@ -375,6 +409,7 @@ class ResearchRepository @Inject constructor(
             osVersion = "Android ${android.os.Build.VERSION.RELEASE}",
             locale = context.resources.configuration.locales[0].toLanguageTag(),
             plaintextEnabled = userPreferencesRepository.researchPlaintextEnabledFlow.first(),
+            email = authStore.email,
             consent = ResearchConsent(
                 agreementVersion = agreementVersion,
                 privacyVersion = privacyVersion,
@@ -385,8 +420,11 @@ class ResearchRepository @Inject constructor(
         return try {
             val response = api.enroll(request)
             authStore.licenseKey = response.licenseKey
-            authStore.signKeyId = response.auth.signKeyId
-            authStore.signKey = response.auth.signKey
+            response.email?.let { authStore.email = it.ifBlank { null } }
+            response.auth?.let {
+                authStore.signKeyId = it.signKeyId
+                authStore.signKey = it.signKey
+            }
             authStore.serverTimeOffsetSec = response.serverTime - System.currentTimeMillis() / 1000
             userPreferencesRepository.setResearchConsent(agreementVersion, privacyVersion, response.serverTime)
             refresh(showLoading = false)
@@ -730,6 +768,132 @@ class ResearchRepository @Inject constructor(
     suspend fun exportRawJson(): String = withContext(kotlinx.coroutines.Dispatchers.IO) {
         api.exportRaw()
     }
+
+    /* ── 密钥恢复（自动 / 后四位找回） ───────────────────────────────── */
+
+    /** 弹一次性提示（余额变更 / 密钥恢复），UI 展示后调用 [dismissNotice] */
+    fun dismissNotice() {
+        _uiState.update { it.copy(notice = null) }
+    }
+
+    /** 用密钥后四位查回 licenseKey（公开接口，每小时限 6 次）；email 可选，用于同名密钥二次筛选 */
+    suspend fun lookupLicenseKey(suffix: String, email: String? = null): ResearchKeyLookupResponse =
+        api.keyLookup(
+            suffix.trim().replace("-", "").uppercase(),
+            email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        )
+
+    /** 保存联系邮箱（可选、不验证）；已参与时同步到服务端 */
+    suspend fun updateEmail(value: String): Boolean {
+        val cleaned = value.trim().lowercase()
+        if (cleaned.isNotEmpty() && (!cleaned.contains("@") || cleaned.startsWith("@") || cleaned.endsWith("@"))) {
+            _uiState.update { it.copy(uploadError = "邮箱格式不正确") }
+            return false
+        }
+        authStore.email = cleaned.ifBlank { null }
+        _uiState.update { it.copy(email = cleaned) }
+        if (!authStore.hasSession()) {
+            _uiState.update {
+                it.copy(notice = if (cleaned.isEmpty()) "已清除联系邮箱" else "已保存联系邮箱，参与活动时会一起提交")
+            }
+            return true
+        }
+        return try {
+            val summary = runCatching { api.legalSummary() }.getOrNull()
+            val agreementVersion = summary?.documents?.firstOrNull { it.key == "agreement" }?.currentVersion
+                ?: _uiState.value.legalAgreementVersion.ifBlank { "2026-12" }
+            val privacyVersion = summary?.documents?.firstOrNull { it.key == "privacy" }?.currentVersion
+                ?: _uiState.value.legalPrivacyVersion.ifBlank { "2026-12" }
+            val request = ResearchEnrollRequest(
+                deviceCode = authStore.getOrCreateDeviceCode(),
+                appVersion = BuildConfig.VERSION_NAME,
+                osVersion = "Android ${android.os.Build.VERSION.RELEASE}",
+                locale = context.resources.configuration.locales[0].toLanguageTag(),
+                plaintextEnabled = userPreferencesRepository.researchPlaintextEnabledFlow.first(),
+                email = authStore.email,
+                consent = ResearchConsent(
+                    agreementVersion = agreementVersion,
+                    privacyVersion = privacyVersion,
+                    acceptedAt = System.currentTimeMillis() / 1000
+                ),
+                attestation = ResearchAttestation(type = "none")
+            )
+            val response = api.enroll(request)
+            response.email?.let { authStore.email = it.ifBlank { null } }
+            _uiState.update {
+                it.copy(
+                    email = authStore.email ?: "",
+                    notice = if (cleaned.isEmpty()) "已清除联系邮箱" else "联系邮箱已更新"
+                )
+            }
+            true
+        } catch (error: Exception) {
+            Timber.w(error, "ResearchRepository: update email failed")
+            _uiState.update { it.copy(uploadError = error.message ?: "保存失败") }
+            false
+        }
+    }
+
+    /** 采纳找回的 licenseKey：清掉旧签名后重新注册，服务端会轮换新 signKey */
+    suspend fun adoptLicenseKey(licenseKey: String): Boolean {
+        if (licenseKey.isBlank()) return false
+        authStore.licenseKey = licenseKey
+        authStore.signKey = null
+        authStore.signKeyId = null
+        val ok = rotateSignKey()
+        if (ok) {
+            _uiState.update { it.copy(notice = "密钥已恢复，本机签名密钥已重新生成") }
+            refresh(showLoading = false)
+        }
+        return ok
+    }
+
+    /** 重新签发签名密钥：App 更新导致 signKey 丢失、或服务端恢复设备后旧签名失效 */
+    private suspend fun rotateSignKey(): Boolean {
+        val license = authStore.licenseKey ?: return false
+        return try {
+            val summary = runCatching { api.legalSummary() }.getOrNull()
+            val agreementVersion = summary?.documents?.firstOrNull { it.key == "agreement" }?.currentVersion
+                ?: _uiState.value.legalAgreementVersion.ifBlank { "2026-12" }
+            val privacyVersion = summary?.documents?.firstOrNull { it.key == "privacy" }?.currentVersion
+                ?: _uiState.value.legalPrivacyVersion.ifBlank { "2026-12" }
+            val request = ResearchEnrollRequest(
+                deviceCode = authStore.getOrCreateDeviceCode(),
+                appVersion = BuildConfig.VERSION_NAME,
+                osVersion = "Android ${android.os.Build.VERSION.RELEASE}",
+                locale = context.resources.configuration.locales[0].toLanguageTag(),
+                plaintextEnabled = userPreferencesRepository.researchPlaintextEnabledFlow.first(),
+                email = authStore.email,
+                consent = ResearchConsent(
+                    agreementVersion = agreementVersion,
+                    privacyVersion = privacyVersion,
+                    acceptedAt = System.currentTimeMillis() / 1000
+                ),
+                attestation = ResearchAttestation(type = "none"),
+                rotateSignKey = true
+            )
+            val response = api.enroll(request)
+            val auth = response.auth ?: return false
+            authStore.licenseKey = response.licenseKey.ifBlank { license }
+            authStore.signKeyId = auth.signKeyId
+            authStore.signKey = auth.signKey
+            authStore.serverTimeOffsetSec = response.serverTime - System.currentTimeMillis() / 1000
+            _uiState.update { it.copy(notice = it.notice ?: "签名密钥已自动恢复") }
+            true
+        } catch (error: Exception) {
+            Timber.w(error, "ResearchRepository: rotate sign key failed")
+            false
+        }
+    }
+
+    private fun quotaChangeNotice(quota: ResearchQuota): String {
+        if (quota.limitTokens <= 0) return "后台已更新额度：当前没有可用的活动额度"
+        return "额度已更新：本周期共 ${formatQuota(quota.limitTokens)}，剩余 ${formatQuota(quota.effectiveRemaining)}"
+    }
+
+    private fun formatQuota(value: Long): String =
+        if (value >= 10_000) String.format(java.util.Locale.CHINA, "%.1f 万 Tokens", value / 10_000.0)
+        else "$value Tokens"
 
     /* ── 本地缓存 ─────────────────────────────────────────────────────── */
 

@@ -98,6 +98,16 @@ class ResearchAuthStore @Inject constructor(
         get() = prefs.getLong(KEY_SERVER_TIME_OFFSET, 0L)
         set(value) = prefs.edit().putLong(KEY_SERVER_TIME_OFFSET, value).apply()
 
+    /** 联系邮箱（可选、不验证）：仅用于找回密钥时人工核对 */
+    var email: String?
+        get() = prefs.getString(KEY_EMAIL, null)
+        set(value) = prefs.edit().putString(KEY_EMAIL, value).apply()
+
+    /** 服务端额度最后更新时间：用于识别「后台改过余额」并给用户提示 */
+    var quotaUpdatedAt: Long
+        get() = prefs.getLong(KEY_QUOTA_UPDATED_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_QUOTA_UPDATED_AT, value).apply()
+
     /** 登录会话是否完整（注册成功且三件套齐全） */
     fun hasSession(): Boolean =
         !licenseKey.isNullOrBlank() && !signKeyId.isNullOrBlank() && !signKey.isNullOrBlank()
@@ -116,9 +126,11 @@ class ResearchAuthStore @Inject constructor(
         const val KEY_SIGN_KEY_ID = "sign_key_id"
         const val KEY_SIGN_KEY = "sign_key"
         const val KEY_SERVER_TIME_OFFSET = "server_time_offset_sec"
+        const val KEY_QUOTA_UPDATED_AT = "quota_updated_at"
+        const val KEY_EMAIL = "email"
 
         val MIRRORED_KEYS = listOf(
-            KEY_DEVICE_CODE, KEY_LICENSE_KEY, KEY_SIGN_KEY_ID, KEY_SIGN_KEY
+            KEY_DEVICE_CODE, KEY_LICENSE_KEY, KEY_SIGN_KEY_ID, KEY_SIGN_KEY, KEY_EMAIL
         )
     }
 }

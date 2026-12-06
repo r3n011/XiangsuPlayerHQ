@@ -461,6 +461,7 @@
     <string name="download_queue_chip_label">Téléchargements</string>
     <string name="download_queue_chip_progress">%1$d / %2$d téléchargés</string>
     <string name="home_card_daily_recommend">Recommandations du jour</string>
+    <string name="home_card_banner">Activités</string>
     <string name="home_card_for_you">Pour vous</string>
     <string name="home_card_see_all">Tout voir</string>
     <string name="home_card_today_hot">Tendances du jour</string>
