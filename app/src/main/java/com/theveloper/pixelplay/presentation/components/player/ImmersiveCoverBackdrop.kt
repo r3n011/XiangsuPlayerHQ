@@ -66,7 +66,11 @@ fun ImmersiveCoverBackdrop(
      */
     vibrantUnderlay: Boolean = false,
     /** Expressive 图形 ID：按它做异形 → 全屏的连续轮廓 Morph。 */
-    expressiveCoverShapeId: String? = null
+    expressiveCoverShapeId: String? = null,
+    /** Apple Music 动态封面：命中时清晰层播视频而不是静态图 */
+    canvasArtwork: com.theveloper.pixelplay.data.canvas.CanvasArtwork? = null,
+    /** 动态封面是否播放（跟随播放/暂停） */
+    canvasIsPlaying: () -> Boolean = { true }
 ) {
     val fraction = contentFraction.coerceIn(0f, 1f)
     var rootBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
@@ -178,6 +182,25 @@ fun ImmersiveCoverBackdrop(
                 //    下半屏整块盖成一层纯取色 —— 这正是「沉浸封面下面被叠了一层取色」的
                 //    根源，也会把同时开启的绚丽背景压没。清晰封面层底部的溶解已由上面的
                 //    DstIn 渐变完成，这里不需要任何主题色蒙层。
+                // ⚡ 浅色模式可读性蒙层（仅浅色）：亮色主题的文字/控件是深色角色色，
+                //    而封面模糊层常偏暗（深色照片 / 红绿色调），直接压字看不清。
+                //    这里在模糊层之上、清晰封面层之下加白色纵向渐变 —— 下半屏逐步
+                //    提亮到接近白色，标题/按钮/时间轴清晰可读；上半屏被清晰封面盖住，
+                //    封面本身不会被洗白。深色模式完全不加（保持原样）。
+                if (!isDarkTheme) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color.White.copy(alpha = 0.06f),
+                                    0.42f to Color.White.copy(alpha = 0.45f),
+                                    0.60f to Color.White.copy(alpha = 0.80f),
+                                    1.00f to Color.White.copy(alpha = 0.94f)
+                                )
+                            )
+                    )
+                }
 
                 // ④ 清晰封面层：矩形随 fraction 从真实封面平滑放大到上半屏，收起时缩回封面。
                 //    只改变绘制区域并使用 ContentScale.Crop，图片不会被拉伸变形；
@@ -232,12 +255,25 @@ fun ImmersiveCoverBackdrop(
                                 )
                             }
                     ) {
-                        AsyncImage(
-                            model = request,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        // ⚡ 动态封面优先：命中 Apple Music Canvas 时，沉浸清晰层
+                        //    播放动态视频（跟随播放/暂停），而不是静态图 —— 否则
+                        //    动态封面只在下面淡出的小封面槽里播、沉浸层看不到。
+                        val canvas = canvasArtwork
+                        if (canvas?.preferredAnimationUrl != null) {
+                            com.theveloper.pixelplay.presentation.components.player.CanvasArtworkPlayer(
+                                primaryUrl = canvas.animated,
+                                fallbackUrl = canvas.videoUrl,
+                                isPlaying = canvasIsPlaying(),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            AsyncImage(
+                                model = request,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
             }

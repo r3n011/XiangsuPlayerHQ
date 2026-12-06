@@ -1373,6 +1373,12 @@ fun FullPlayerContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            // ⚡ lite（no-gms）没有投屏能力（CastContext 不可用，CastStateHolder
+                            //    在 lite 上是空转），而下方的 UnifiedPlayerCastLayer 也按
+                            //    GMS 门控不渲染 sheet —— 旧实现只门了 sheet 没门按钮，
+                            //    lite 用户点投放 = 完全没反应（真机复现）。lite 下隐藏按钮，
+                            //    播放列表按钮顺带补上左侧全圆角。
+                            val castEnabled = com.theveloper.pixelplay.BuildConfig.GMS_ENABLED
                             val showCastLabel = isCastConnecting || (isRemotePlaybackActive && selectedRouteName != null)
                             val isBluetoothActive =
                                 isBluetoothEnabled && !bluetoothName.isNullOrEmpty() && !isRemotePlaybackActive && !isCastConnecting
@@ -1394,7 +1400,7 @@ fun FullPlayerContent(
                                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
                             )
                             val castContainerColor = playerOnAccentColor.copy(alpha = 0.7f)
-                            Box(
+                            if (castEnabled) Box(
                                 modifier = Modifier
                                     .height(42.dp)
                                     .align(Alignment.CenterVertically)
@@ -1492,9 +1498,9 @@ fun FullPlayerContent(
                                         .size(height = 42.dp, width = 50.dp)
                                         .clip(
                                             RoundedCornerShape(
-                                                topStart = 6.dp,
+                                                topStart = if (castEnabled) 6.dp else 50.dp,
                                                 topEnd = 50.dp,
-                                                bottomStart = 6.dp,
+                                                bottomStart = if (castEnabled) 6.dp else 50.dp,
                                                 bottomEnd = 50.dp
                                             )
                                         )
@@ -1625,9 +1631,12 @@ fun FullPlayerContent(
                             //    否则沉浸式封面一放大，下面那层流体就被整块盖成「取色背景」。
                             vibrantUnderlay = playerBackgroundStyle == BackgroundStyle.VIBRANT &&
                                 !(customPlayerBackgroundEnabled && !customPlayerBackgroundUri.isNullOrBlank()),
-                            expressiveCoverShapeId = expressivePlayerArtShapeId.takeIf {
-                                playerStyle == PlayerStyle.EXPRESSIVE
-                            }
+                            // ⚡ Expressive 不再做异形轮廓 Morph：真机上过渡依旧卡顿，
+                            //    用户明确要求沉浸动画与经典模式**完全一致**（矩形放大）。
+                            //    expressiveCoverShapeId 不传 → 走经典 clipToBounds 路径。
+                            // ⚡ 动态封面：命中 Canvas 时沉浸清晰层播动态视频而不是静态图。
+                            canvasArtwork = canvasArtwork,
+                            canvasIsPlaying = { fullPlayerStableState.isPlaying }
                         )
                     }
                 }

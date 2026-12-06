@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -143,10 +144,12 @@ fun HomeBannerSection(
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (list.size == 1) {
-            BannerCard(item = list[0], onOpen = { open(list[0]) }, onDismiss = { viewModel.dismiss(list[0]) })
+            BannerCard(item = list[0], onOpen = { open(list[0]) })
         } else {
             val pager = rememberPagerState(pageCount = { list.size })
-            val maxHeight = list.maxOf { it.height }.dp
+            // ⚡ 轮播高度 = 各卡内容实测高度的最大值（未测出前用服务端 height 兜底）
+            val measuredHeights = remember { mutableStateMapOf<String, Int>() }
+            val pagerHeightDp = list.maxOf { measuredHeights[it.id] ?: it.height }
             LaunchedEffect(list.size) {
                 while (true) {
                     delay(6000)
@@ -159,10 +162,14 @@ fun HomeBannerSection(
                 state = pager,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(maxHeight)
+                    .height(pagerHeightDp.dp)
             ) { page ->
                 val item = list[page]
-                BannerCard(item = item, onOpen = { open(item) }, onDismiss = { viewModel.dismiss(item) })
+                BannerCard(
+                    item = item,
+                    onOpen = { open(item) },
+                    onHeightMeasured = { h -> measuredHeights[item.id] = h }
+                )
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
@@ -198,11 +205,19 @@ fun HomeBannerSection(
 }
 
 @Composable
-private fun BannerCard(item: BannerItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
+private fun BannerCard(
+    item: BannerItem,
+    onOpen: () -> Unit,
+    onHeightMeasured: (Int) -> Unit = {}
+) {
+    val context = LocalContext.current
+    // ⚡ 高度按 WebView 实际内容自适应：服务端 height 只是兜底初值，内容更矮就收缩，
+    //    避免整卡上下大片空白（真机复现的「布局不对」）。
+    var contentHeight by remember(item.id) { mutableStateOf(item.height) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(item.height.dp)
+            .height(contentHeight.dp)
             .clip(RoundedCornerShape(24.dp))
     ) {
         BannerWebView(
@@ -214,22 +229,19 @@ private fun BannerCard(item: BannerItem, onOpen: () -> Unit, onDismiss: () -> Un
             onPlayAll = { },
             onOpenReport = { },
             onDismiss = { },
+            onContentHeight = { cssHeightPx ->
+                // 视口 width=device-width + initial-scale=1 → 1 CSS px ≈ 1 dp
+                val dp = (cssHeightPx / context.resources.displayMetrics.density)
+                    .toInt().coerceIn(96, 360)
+                if (dp != contentHeight) {
+                    contentHeight = dp
+                    onHeightMeasured(dp)
+                }
+            },
             modifier = Modifier.fillMaxSize()
         )
         Box(modifier = Modifier.fillMaxSize().clickable { onOpen() })
-        if (item.dismissible) {
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(ComposeColor.Black.copy(alpha = 0.42f))
-            ) {
-                Icon(Icons.Rounded.Close, contentDescription = "关闭推荐", tint = ComposeColor.White, modifier = Modifier.size(14.dp))
-            }
-        }
+        // ⚡ 关闭按钮已按用户要求移除（观感差）：Banner 显隐改由「自定义首页」控制。
     }
 }
 
@@ -346,12 +358,15 @@ private fun BannerWebView(
     onPlayAll: () -> Unit,
     onOpenReport: (Int) -> Unit,
     onDismiss: () -> Unit,
+    /** 内容实测高度回调（CSS px）；详情页全屏模式不需要，默认空 */
+    onContentHeight: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val playRef = rememberUpdatedState(onPlay)
     val playAllRef = rememberUpdatedState(onPlayAll)
     val reportRef = rememberUpdatedState(onOpenReport)
     val dismissRef = rememberUpdatedState(onDismiss)
+    val contentHeightRef = rememberUpdatedState(onContentHeight)
     val bridge = remember {
         BannerJsBridge(
             playId = { playRef.value(it) },
@@ -391,7 +406,24 @@ private fun BannerWebView(
                 isHorizontalScrollBarEnabled = false
                 overScrollMode = android.view.View.OVER_SCROLL_NEVER
                 addJavascriptInterface(bridge, "XSBannerNative")
-                webViewClient = WebViewClient()
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        measureContentHeight(view)
+                    }
+
+                    override fun onLoadResource(view: WebView, url: String?) {
+                        measureContentHeight(view)
+                    }
+
+                    private fun measureContentHeight(view: WebView) {
+                        view.evaluateJavascript(
+                            "(document.documentElement||document.body).scrollHeight"
+                        ) { value ->
+                            val px = value?.trim('"', ' ')?.toIntOrNull() ?: return@evaluateJavascript
+                            contentHeightRef.value(px)
+                        }
+                    }
+                }
                 loadDataWithBaseURL(
                     "https://xiangsudev.cn/",
                     wrapBannerHtml(html, songsJson, blocksJson),
@@ -431,6 +463,11 @@ private fun wrapBannerHtml(fragment: String, songsJson: String, blocksJson: Stri
   function playAll(){ try { native().playAll(); } catch(e) {} }
   function openReport(year){ try { native().openReport(Number(year) || 2026); } catch(e) {} }
   function dismiss(){ try { native().dismiss(); } catch(e) {} }
+  // ⚡ 兼容服务端按 iOS「XS 桥」写法的调用（XS.openReport / xs.play 等）：
+  //    服务端 HTML 如果不直接调上面的全局函数而是走 XS 对象，没有这个别名时
+  //    调用会被服务端自己的 try/catch 静默吞掉 —— 表现就是「听歌回顾打不开」。
+  window.XS = { play: play, playAll: playAll, openReport: openReport, dismiss: dismiss };
+  window.xs = window.XS;
   function cardStyle(light){
     return light
       ? 'padding:10px;margin-top:8px;border-radius:14px;background:rgba(24,24,26,.05);border:1px solid rgba(0,0,0,.07);color:#1D1D1F;cursor:pointer'
