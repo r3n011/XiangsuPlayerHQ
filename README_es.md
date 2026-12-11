@@ -23,15 +23,15 @@ Fuentes online multiplataforma · Pulido para usuarios chinos · Estética pixel
 
 ## 🖼️ Capturas de pantalla
 
-<p align="center">
-  <img src="assets/screenshot1.jpg" width="19%" />
-  &nbsp;
-  <img src="assets/screenshot2.jpg" width="19%" />
-  &nbsp;
-  <img src="assets/screenshot3.jpg" width="19%" />
-  &nbsp;
-  <img src="assets/screenshot4.jpg" width="19%" />
-</p>
+| Inicio · Mezcla diaria | Búsqueda · Multi-fuente | Biblioteca · Artistas | Reproduciendo · Portada |
+| :---: | :---: | :---: | :---: |
+| <img src="assets/preview-home.jpg" width="100%" /> | <img src="assets/preview-search.png" width="100%" /> | <img src="assets/preview-library.png" width="100%" /> | <img src="assets/preview-player.jpg" width="100%" /> |
+
+| Letras · Inmersivo | Cola de reproducción | Menú de canción | Resultados de búsqueda |
+| :---: | :---: | :---: | :---: |
+| <img src="assets/preview-lyrics.jpg" width="100%" /> | <img src="assets/preview-queue.png" width="100%" /> | <img src="assets/preview-song-menu.png" width="100%" /> | <img src="assets/preview-search-result.png" width="100%" /> |
+
+<sub>Capturas de la versión 3.0.x · Android · Tema oscuro (color dinámico de Material You)</sub>
 
 ---
 

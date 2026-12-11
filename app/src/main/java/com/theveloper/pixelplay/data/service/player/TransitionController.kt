@@ -131,9 +131,22 @@ class TransitionController @Inject constructor(
 
         // 智能过渡混音引擎接管「有分析数据」的曲目；这里只启动它的进度订阅。
         mixEngine.start()
+
+        // ⚡ 混音降级回调：副播放器预载失败/超时（在线流、云歌曲常见）时，
+        //    本曲交给旧交叉淡入兜底 —— 否则两套调度都沉默，表现为直接硬切歌。
+        mixEngine.onLegacyFallbackNeeded = { mediaId ->
+            val item = engine.masterPlayer.currentMediaItem
+            if (item?.mediaId == mediaId && !engine.isManagedOverlapRunning()) {
+                Timber.tag("TransitionDebug").i(
+                    "Mix engine declined track %s (preload failed) — falling back to legacy crossfade",
+                    mediaId
+                )
+                scheduleTransitionFor(item, forceLegacy = true)
+            }
+        }
     }
 
-    private fun scheduleTransitionFor(currentMediaItem: MediaItem) {
+    private fun scheduleTransitionFor(currentMediaItem: MediaItem, forceLegacy: Boolean = false) {
         // Cancel any existing job first and reset pauseAtEnd so a stale `true`
         // from the previous job doesn't cause an unexpected pause.
         transitionSchedulerJob?.cancel()
@@ -152,7 +165,8 @@ class TransitionController @Inject constructor(
 
             // 智能混音接管：避免旧的简单交叉淡入与 60Hz 双轨混音同时改写音量。
             // 不要 cancelNext()：混音引擎可能已经为本曲预载了副播放器。
-            if (mixEngine.shouldHandleTrack(currentMediaItem.mediaId)) {
+            // forceLegacy=true 表示混音引擎已声明本曲无法混音（预载失败），必须走旧路径。
+            if (!forceLegacy && mixEngine.shouldHandleTrack(currentMediaItem.mediaId)) {
                 engine.setPauseAtEndOfMediaItems(shouldPause = false)
                 return@launch
             }

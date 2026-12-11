@@ -437,6 +437,23 @@
     transition: opacity .6s ease;
   }
   .tree-loading.done { opacity: 0; pointer-events: none; }
+  /* 3D 按需生成：15MB 的 ink 引擎不再随报告首屏加载，点按钮才载入。 */
+  .tree-boot {
+    justify-self: center;
+    margin-top: 6px;
+    padding: 10px 20px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,194,75,.45);
+    background: rgba(255,194,75,.12);
+    color: #FFC24B;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tree-boot:active { background: rgba(255,194,75,.24); }
+  .tree-boot[disabled] { opacity: .55; }
   .dots { display: flex; justify-content: center; gap: 6px; }
   .dots i {
     width: 5px; height: 5px; border-radius: 50%;
@@ -1037,11 +1054,11 @@
       <div class="tree-stage" id="treeStage">
         <canvas id="treeCanvas" width="340" height="340" aria-label="可旋转的 3D 声年轮"></canvas>
         <div class="tree-loading" id="treeLoading">
-          <div class="dots"><i></i><i></i><i></i></div>
-          <span>正在生长</span>
+          <button class="tree-boot" type="button" id="treeBootBtn">生成 3D 年轮</button>
+          <span id="treeLoadingText">3D 年轮按需生成，点按钮开始</span>
         </div>
       </div>
-      <p class="tree-note"><span id="treeNoteText">这棵树按你的 126 小时、367 首歌长成。</span><b id="treeHint">拖动可以转着看。</b></p>
+      <p class="tree-note"><span id="treeNoteText">这棵树按你的 126 小时、367 首歌长成。</span><b id="treeHint">点击上方按钮生成后拖动可以转着看。</b></p>
     </section>
 
     <!-- 收尾 -->
@@ -1585,12 +1602,28 @@
   const canvas = document.getElementById('treeCanvas');
   const loading = document.getElementById('treeLoading');
   const hint = document.getElementById('treeHint');
+  const bootBtn = document.getElementById('treeBootBtn');
+  const loadingText = document.getElementById('treeLoadingText');
   if (!stage || !canvas) return;
 
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let renderer = null, world = null, yaw = 0.55, pitch = 0.03, spin = REDUCED ? 0 : 0.09;
   let dragging = false, lastX = 0, visible = false, started = false, failed = false;
   let last = 0, raf = 0;
+
+  function setStatus(text, dots) {
+    if (loadingText) loadingText.textContent = text;
+    let row = loading ? loading.querySelector('.dots') : null;
+    if (dots && !row && loading) {
+      row = document.createElement('div');
+      row.className = 'dots';
+      row.innerHTML = '<i></i><i></i><i></i>';
+      loading.insertBefore(row, loadingText || null);
+    } else if (!dots && row) {
+      row.remove();
+    }
+    if (bootBtn) bootBtn.style.display = dots ? 'none' : '';
+  }
 
   function artSize() {
     const w = Math.round(stage.clientWidth || 340);
@@ -1946,41 +1979,170 @@
     });
   }
 
-  function showFallback() {
-    if (failed) return;
+  // 静态兜底：WebGL 不可用时用 Canvas 2D 画一棵同色系的树，避免「一片空白」。
+  function drawFallbackTree() {
+    const size = artSize();
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const report = window.__REPORT_CURRENT__ || {};
+    const palette = Object.assign({}, DEFAULT_PALETTE, (report.ai && report.ai.palette) || {});
+    let seed = 20261204;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    ctx.fillStyle = '#06060a';
+    ctx.fillRect(0, 0, size, size);
+    const baseY = size * 0.9;
+    const topY = size * 0.3;
+    function branch(x, y, angle, len, width, depth) {
+      if (depth <= 0 || len < 4) return;
+      const nx = x + Math.cos(angle) * len;
+      const ny = y - Math.sin(angle) * len;
+      ctx.strokeStyle = palette.bark;
+      ctx.lineWidth = Math.max(1, width);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+      if (depth <= 3) {
+        const r = size * (0.018 + rnd() * 0.028);
+        ctx.fillStyle = rnd() > 0.45 ? palette.leafWarm : palette.leafCool;
+        ctx.globalAlpha = 0.75;
+        ctx.beginPath();
+        ctx.arc(nx, ny, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      branch(nx, ny, angle + 0.38 + rnd() * 0.22, len * 0.72, width * 0.66, depth - 1);
+      branch(nx, ny, angle - 0.38 - rnd() * 0.22, len * 0.72, width * 0.66, depth - 1);
+    }
+    // 地台 + 年轮
+    ctx.strokeStyle = 'rgba(255,107,61,.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(size / 2, baseY, size * 0.36, size * 0.1, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(size / 2, baseY, size * 0.36 * i / 4, size * 0.1 * i / 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    branch(size / 2, baseY, Math.PI / 2, size * 0.2, size * 0.028, 7);
+    // 萤火
+    for (let i = 0; i < 26; i++) {
+      ctx.fillStyle = i % 3 === 0 ? palette.accent : '#FFC24B';
+      ctx.globalAlpha = 0.5 + rnd() * 0.5;
+      ctx.beginPath();
+      ctx.arc(rnd() * size, topY + rnd() * (baseY - topY), 1 + rnd() * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function showFallback(message) {
     failed = true;
-    const poster = document.createElement('div');
-    poster.setAttribute('aria-label', '声年轮静态预览');
-    poster.style.cssText = 'width:100%;height:100%;border-radius:50%;' +
-      'background:repeating-radial-gradient(circle at 50% 50%, rgba(255,194,75,.22) 0 2px, transparent 2px 16px);';
-    stage.insertBefore(poster, canvas.nextSibling);
-    canvas.style.display = 'none';
-    loading.classList.add('done');
-    hint.textContent = '静态预览，3D 需要在本地服务里打开。';
+    try { drawFallbackTree(); } catch (error) { console.error(error); }
+    if (loading) loading.classList.add('done');
+    if (hint) hint.textContent = message || '静态预览。';
+  }
+
+  let libsPromise = null;
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = src;
+      el.async = false;
+      el.onload = () => resolve();
+      el.onerror = () => reject(new Error('failed to load ' + src));
+      document.head.appendChild(el);
+    });
+  }
+
+  // ink 引擎合计约 16MB：只在用户点「生成 3D 年轮」时才载入，避免报告首屏卡顿 / ANR。
+  function ensureInkLibs() {
+    if (typeof makeBuilder === 'function' && typeof KIT !== 'undefined' && window.InkWebGL) {
+      return Promise.resolve();
+    }
+    if (!libsPromise) {
+      libsPromise = loadScript('ink-studio.browser.js')
+        .then(() => loadScript('ink-webgl.browser.js'))
+        .catch((error) => {
+          libsPromise = null;
+          throw error;
+        });
+    }
+    return libsPromise;
+  }
+
+  function nextFrame() {
+    return new Promise((resolve) => requestAnimationFrame(() => resolve()));
   }
 
   async function boot() {
     if (started) return;
     started = true;
-    if (typeof makeBuilder !== 'function' || typeof KIT === 'undefined') { showFallback(); return; }
-    // iOS 资源包：renderer 已用 esbuild 打成 classic script（window.InkWebGL），
-    // 避免 WKWebView 对 file:// ES Module 的 CORS 限制。
-    const mod = window.InkWebGL || null;
-    if (!mod || !mod.createRenderer) { showFallback(); return; }
+    visible = true; // 用户已经点按钮，必然在本页；不依赖 IntersectionObserver 的时序
+    setStatus('正在加载 3D 引擎…', true);
     try {
-      world = buildWorld(makeBuilder, makeSculpt, KIT);
+      await ensureInkLibs();
+    } catch (error) {
+      console.error(error);
+      started = false;
+      setStatus('3D 引擎加载失败', false);
+      showFallback('3D 引擎加载失败，已切换静态预览。');
+      return;
+    }
+    if (typeof makeBuilder !== 'function' || typeof KIT === 'undefined') {
+      started = false;
+      setStatus('3D 引擎不可用', false);
+      showFallback('3D 引擎不可用，已切换静态预览。');
+      return;
+    }
+    // renderer 已用 esbuild 打成 classic script（window.InkWebGL），
+    // 避免 WebView 对 file:// ES Module 的 CORS 限制。
+    const mod = window.InkWebGL || null;
+    if (!mod || !mod.createRenderer) {
+      started = false;
+      setStatus('当前环境不支持 3D', false);
+      showFallback('当前环境不支持 3D，已切换静态预览。');
+      return;
+    }
+    setStatus('正在生长…', true);
+    // 先让「正在生长」画出来，再做重活（建树 + 建渲染器）。
+    await nextFrame();
+    await nextFrame();
+    let bootTimer = 0;
+    try {
+      bootTimer = setTimeout(() => {
+        if (renderer) return;
+        started = false;
+        setStatus('生成超时', false);
+        showFallback('3D 生成超时，已切换静态预览。');
+      }, 30000);
       const size = artSize();
       canvas.width = size;
       canvas.height = size;
       renderer = mod.createRenderer(canvas, {
         toolkit: { KIT, PixelLook, makeBuilder, makeSculpt }
       });
-      loading.classList.add('done');
+      world = buildWorld(makeBuilder, makeSculpt, KIT);
+      clearTimeout(bootTimer);
+      if (loading) loading.classList.add('done');
+      if (hint) hint.textContent = '拖动可以转着看。';
       last = performance.now();
       loop(last);
     } catch (error) {
+      clearTimeout(bootTimer);
       console.error(error);
-      showFallback();
+      renderer = null;
+      world = null;
+      started = false;
+      setStatus('生成失败', false);
+      showFallback('生成失败，已切换静态预览。');
     }
   }
 
@@ -2017,16 +2179,28 @@
 
   const io = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
+      // 只用来暂停/恢复渲染循环；3D 生成必须由用户点按钮触发，避免滑动到本页时主线程被建树卡死。
       visible = entry.isIntersecting && entry.intersectionRatio > 0.4;
-      if (visible) boot();
     });
   }, { threshold: [0.4] });
   io.observe(stage);
 
+  if (bootBtn) {
+    bootBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      boot();
+    });
+  }
+  window.__bootTree = boot;
+  window.__disableTree3D = function () {
+    failed = true;
+    showFallback('3D 已关闭，当前为静态预览。');
+  };
+
   // 暴露给 renderReport：数据变化后重建树。渲染器复用，只替换 world。
   window.__rebuildTree = function () {
     if (failed) return;
-    if (typeof makeBuilder !== 'function' || typeof KIT === 'undefined') return; // 等 IntersectionObserver 触发的 boot
+    if (typeof makeBuilder !== 'function' || typeof KIT === 'undefined') return; // 尚未加载 ink 引擎（未点生成）
     if (!renderer || !world) { boot(); return; }
     try {
       const next = buildWorld(makeBuilder, makeSculpt, KIT);
@@ -2040,6 +2214,7 @@
   };
 
   window.addEventListener('resize', () => {
+    if (failed) { try { drawFallbackTree(); } catch (error) { console.error(error); } }
     if (!renderer || !world) return;
     const size = artSize();
     if (size === canvas.width) return;
@@ -2064,8 +2239,9 @@
     }
   })();
 </script>
-<script src="ink-studio.browser.js"></script>
-<script src="ink-webgl.browser.js"></script>
+<!-- ink 3D 引擎（约 16MB）改为点击「生成 3D 年轮」时由 treeStage 脚本动态加载，
+     避免报告首屏解析巨型 JS 造成卡顿 / 滑动到年轮页时 ANR。 -->
+</body>
 
 <script>
   /* ============================================================

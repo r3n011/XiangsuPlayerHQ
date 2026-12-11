@@ -9,4 +9,5 @@
     <string name="annual_share_chooser">Share annual report</string>
     <string name="annual_share_uploading">Creating share link…</string>
     <string name="annual_share_text">My %1$d annual music report · Xiangsu Player\n%2$s</string>
+    <string name="annual_report_rendering">Rendering annual report… %1$d%%</string>
 </resources>

@@ -169,6 +169,9 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
     var webRef by remember { mutableStateOf<WebView?>(null) }
     // 记录已经推给 WebView 的 JSON；AI 文案回填后 state.json 变化 → 触发 renderReport 重渲染。
     var appliedJson by remember { mutableStateOf<String?>(null) }
+    // ⚡ 渲染进度：WebView 加载 + JS 渲染期间显示进度浮层，避免「打开后长时间黑屏、看不到进度」。
+    var loadProgress by remember { mutableStateOf(0) }
+    var pageRendered by remember { mutableStateOf(false) }
     val bridge = remember {
         AnnualReportBridge(
             webViewProvider = { webRef },
@@ -177,8 +180,15 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
         )
     }
 
+    // 兜底：onPageFinished 万一不回调（资源缺失等），15s 后也要把进度浮层收起来。
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(15_000L)
+        pageRendered = true
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
     AndroidView(
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
             WebView(ctx).apply {
                 settings.javaScriptEnabled = true
@@ -223,9 +233,19 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
                         val latest = jsonRef
                         appliedJson = latest
                         view?.evaluateJavascript(renderReportScript(latest), null)
+                        // ⚡ 渲染完成后稍等一帧再收起进度浮层，避免 JS 首屏绘制前的黑/白闪。
+                        loadProgress = 100
+                        view?.postDelayed({ pageRendered = true }, 420L)
                     }
                 }
                 webChromeClient = object : android.webkit.WebChromeClient() {
+                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                        super.onProgressChanged(view, newProgress)
+                        if (newProgress in 0..100) {
+                            loadProgress = newProgress
+                        }
+                    }
+
                     override fun onConsoleMessage(message: android.webkit.ConsoleMessage?): Boolean {
                         Timber.tag("AnnualReport").w(
                             "JS console [%s] %s:%s: %s",
@@ -259,6 +279,41 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
             }
         }
     )
+
+        if (!pageRendered) {
+            RenderProgressOverlay(progress = loadProgress)
+        }
+    }
+}
+
+/** 渲染进度浮层：黑底 + 环形进度 + 百分比文案，页面绘制完成后淡出之前一直在。 */
+@Composable
+private fun RenderProgressOverlay(progress: Int) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ComposeColor(0xFF050507)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            CircularProgressIndicator(
+                progress = { (progress.coerceIn(0, 100) / 100f) },
+                modifier = Modifier.size(44.dp),
+                color = ComposeColor(0xFFFF5A1F),
+                trackColor = ComposeColor(0x33FFFFFF),
+                strokeWidth = 3.dp
+            )
+            Text(
+                text = stringResource(R.string.annual_report_rendering, progress.coerceIn(0, 100)),
+                color = ComposeColor(0xCCF4F1E8),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
 }
 
 /** 把报告容器与每一页的高度写成 WebView 视口高度，保证一屏一页、scroll-snap 按页吸附。 */

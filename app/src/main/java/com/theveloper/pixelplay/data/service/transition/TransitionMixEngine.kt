@@ -158,9 +158,13 @@ class TransitionMixEngine @Inject constructor(
 
     private companion object {
         private const val TICK_MS = 300L
-        private const val FRAME_INTERVAL_MS = 16L
+        // ⚡ 30Hz 而非 60Hz：混音每帧要做最多两次 dispatcher 切换 + 3 次 DSP 写 + 状态发布，
+        //    60Hz 在真机上表现为「过渡时一卡一卡」。30Hz 音量斜坡依然平滑，主线程压力减半。
+        private const val FRAME_INTERVAL_MS = 33L
         /** 目标点前 0.45s 启动副播放器，用于解码器 preroll。 */
         private const val START_PREROLL_MS = 450L
+        /** 混音期间 UI 状态发布间隔（~10Hz 节流）。 */
+        private const val UI_PUBLISH_INTERVAL_MS = 100L
         private const val PRELOAD_LEAD_EXTRA_MS = 14_000L
         private const val MIN_PRELOAD_LEAD_MS = 30_000L
         private const val MAX_PRELOAD_LEAD_MS = 40_000L
@@ -187,9 +191,24 @@ class TransitionMixEngine @Inject constructor(
     private val analysisAttempted: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
+    /**
+     * 混音降级回调：副播放器预载失败 / 超时导致本曲无法混音时触发一次，
+     * 由 TransitionController 接管并回落到旧交叉淡入 —— 否则在线流/云歌曲
+     * 会「既没有混音、也没有交叉淡化」，表现为直接硬切歌。
+     */
+    @Volatile
+    var onLegacyFallbackNeeded: ((String) -> Unit)? = null
+
+    /** 本曲已通知过降级，避免每 300ms 重复触发。 */
+    private val legacyFallbackNotified: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
     private var tickJob: Job? = null
     private var mixJob: Job? = null
     private var watchdogJob: Job? = null
+
+    /** 混音循环里 UI 状态发布的节流时间戳（~10Hz），音频 ramp 仍按帧推进。 */
+    private var lastUiPublishMs = 0L
 
     /**
      * 混音世代号：每次 startMix / reset 自增。
@@ -255,6 +274,12 @@ class TransitionMixEngine @Inject constructor(
      * 因此「同步播放强制硬切」分支无落点；若后续接入同步播放，应在这里返回 false，
      * 由 SyncAudio 自己按硬切处理，避免主机只广播主轨时远端听不到 B。
      */
+    /** 本曲混音不可用时通知一次控制器（回落旧交叉淡入）。 */
+    private fun notifyLegacyFallback(mediaId: String) {
+        if (!legacyFallbackNotified.add(mediaId)) return
+        runCatching { onLegacyFallbackNeeded?.invoke(mediaId) }
+    }
+
     fun shouldHandleTrack(mediaId: String): Boolean {
         val current = preferencesRepository.preferences.value
         if (!current.enabled) return false
@@ -309,6 +334,8 @@ class TransitionMixEngine @Inject constructor(
             lastMasterPositionMs = 0L
             preloadTimedOutFor = null
             midFreezeProgress = null
+            // 只保留当前曲的降级通知记录，避免集合无限增长
+            legacyFallbackNotified.clear()
         }
 
         ensureAnalysis(mediaId)
@@ -410,7 +437,10 @@ class TransitionMixEngine @Inject constructor(
                 val started = prepareNextTrack(nextId, startOffset)
                 preparedTargetId = if (started) nextId else null
                 preparedAtMs = SystemClock.elapsedRealtime()
-                if (!started) preloadTimedOutFor = mediaId
+                if (!started) {
+                    preloadTimedOutFor = mediaId
+                    notifyLegacyFallback(mediaId)
+                }
             }
         } else if (preparedTargetId != null && preparedTargetId != nextId) {
             clearPreload("target changed")
@@ -424,9 +454,11 @@ class TransitionMixEngine @Inject constructor(
         if (preparedTargetId != null && !engine.isAuxiliaryPrepared() &&
             SystemClock.elapsedRealtime() - preparedAtMs > PRELOAD_TIMEOUT_MS
         ) {
-            // 预载失败 / 12s 超时：走原生切歌。
+            // 预载失败 / 12s 超时：本曲无法混音 → 通知控制器回落旧交叉淡入，
+            // 而不是让两套调度都沉默（旧实现在这里直接硬切）。
             clearPreload("preload timeout")
             preloadTimedOutFor = mediaId
+            notifyLegacyFallback(mediaId)
         }
 
         publishState(plan, target)
@@ -654,13 +686,19 @@ class TransitionMixEngine @Inject constructor(
                     engine.setManagedTransitionDspFrom(frame.fromDsp)
                     engine.setManagedTransitionDspTo(frame.toDsp)
                 }
-                _state.update { current ->
-                    if (!current.mixing) {
-                        current
-                    } else {
-                        current.copy(
-                            progress = TransitionMixMath.monotonicProgress(current.progress, progress),
-                        )
+                // ⚡ UI 状态节流到 ~10Hz：进度条/丝带只需要视觉平滑，30Hz 的 Compose 状态
+                //    发布会让全屏播放器/迷你条持续重组，叠加音频 ramp 就是「一卡一卡」的来源。
+                val nowMs = SystemClock.elapsedRealtime()
+                if (nowMs - lastUiPublishMs >= UI_PUBLISH_INTERVAL_MS) {
+                    lastUiPublishMs = nowMs
+                    _state.update { current ->
+                        if (!current.mixing) {
+                            current
+                        } else {
+                            current.copy(
+                                progress = TransitionMixMath.monotonicProgress(current.progress, progress),
+                            )
+                        }
                     }
                 }
 

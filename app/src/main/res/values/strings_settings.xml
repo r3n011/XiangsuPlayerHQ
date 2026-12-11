@@ -1201,6 +1201,36 @@
     <string name="setcat_startup_style_emerge">Emerge</string>
     <string name="setcat_startup_style_scale">Scale</string>
     <string name="setcat_startup_style_none">Off</string>
+    <!-- Custom desktop shortcut icon -->
+    <string name="custom_icon_section_title">Custom icon</string>
+    <string name="custom_icon_preview_title">Custom icon</string>
+    <string name="custom_icon_preview_desc">Only applies to shortcuts created below; the app list icon stays unchanged.</string>
+    <string name="custom_icon_enable_title">Enable custom icon</string>
+    <string name="custom_icon_enable_desc">Changes only the desktop shortcut you create here. Android does not allow replacing the app list icon at runtime.</string>
+    <string name="custom_icon_background_title">Background image</string>
+    <string name="custom_icon_background_default">Default icon</string>
+    <string name="custom_icon_background_selected">Custom image selected</string>
+    <string name="custom_icon_background_remove">Remove image</string>
+    <string name="custom_icon_logo_title">Overlay music logo</string>
+    <string name="custom_icon_logo_desc">Draws the app logo on top of the background; the color is customizable.</string>
+    <string name="custom_icon_fill_solid">Solid</string>
+    <string name="custom_icon_fill_gradient">Gradient</string>
+    <string name="custom_icon_color_label">Color</string>
+    <string name="custom_icon_gradient_start">Gradient start</string>
+    <string name="custom_icon_gradient_end">Gradient end</string>
+    <string name="custom_icon_create_shortcut">Create desktop shortcut</string>
+    <string name="custom_icon_shortcut_note">Your launcher may ask for confirmation. If an older shortcut with the same name exists, remove it first to see the new icon.</string>
+    <string name="custom_icon_color_custom">Custom</string>
+    <string name="custom_icon_hue">Hue</string>
+    <string name="custom_icon_saturation">Saturation</string>
+    <string name="custom_icon_brightness">Brightness</string>
+    <string name="custom_icon_done">Done</string>
+    <string name="custom_icon_cancel">Cancel</string>
+    <string name="custom_icon_background_imported">Background image updated</string>
+    <string name="custom_icon_background_failed">Could not import the image</string>
+    <string name="custom_icon_shortcut_pinned">Shortcut request sent</string>
+    <string name="custom_icon_shortcut_unsupported">Your launcher does not support pinned shortcuts</string>
+    <string name="custom_icon_shortcut_failed">Could not create the shortcut</string>
 
     <!-- Mini player -->
     <string name="setcat_appearance_miniplayer_section">Mini player</string>

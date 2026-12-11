@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -158,13 +161,16 @@ private fun BitStageOverlayContent(
                 .pointerInput(Unit) { detectTapGestures { } }
         )
 
+        // ⚡ 操作提示框移到软件顶部：底部会和迷你播放条打架，且顶部不会被通知栏遮挡
+        //    （自身让出状态栏 inset）。
         BitStageHud(
             stageState = stageState,
             onStop = onStop,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = 16.dp)
-                .padding(bottom = bottomInset + 10.dp)
+                .padding(top = 8.dp)
         )
     }
 }
@@ -206,9 +212,9 @@ private fun BitStageHud(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(visuals.hudSurface)
-            .border(1.dp, visuals.accent.copy(alpha = 0.28f), RoundedCornerShape(20.dp))
+            .border(1.dp, visuals.accent.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

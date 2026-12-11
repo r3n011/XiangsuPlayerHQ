@@ -9,4 +9,5 @@
     <string name="annual_share_chooser">分享年度报告</string>
     <string name="annual_share_uploading">正在生成分享链接…</string>
     <string name="annual_share_text">我的 %1$d 年度听歌报告 · 像素播放器\n%2$s</string>
+    <string name="annual_report_rendering">正在渲染年度报告… %1$d%%</string>
 </resources>

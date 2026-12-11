@@ -1104,6 +1104,36 @@
     <string name="setcat_startup_style_emerge">浮出</string>
     <string name="setcat_startup_style_scale">缩放</string>
     <string name="setcat_startup_style_none">关闭</string>
+    <!-- Custom desktop shortcut icon -->
+    <string name="custom_icon_section_title">自定义图标</string>
+    <string name="custom_icon_preview_title">自定义图标</string>
+    <string name="custom_icon_preview_desc">只影响下方创建的桌面快捷方式，应用列表里的图标保持不变。</string>
+    <string name="custom_icon_enable_title">启用自定义图标</string>
+    <string name="custom_icon_enable_desc">仅改变你在这里创建的桌面快捷方式；Android 不允许运行时替换应用列表图标。</string>
+    <string name="custom_icon_background_title">背景图片</string>
+    <string name="custom_icon_background_default">默认图标</string>
+    <string name="custom_icon_background_selected">已选择自定义图片</string>
+    <string name="custom_icon_background_remove">移除图片</string>
+    <string name="custom_icon_logo_title">叠加音乐标志</string>
+    <string name="custom_icon_logo_desc">在背景上叠加应用标志，颜色可自定义。</string>
+    <string name="custom_icon_fill_solid">单色</string>
+    <string name="custom_icon_fill_gradient">渐变</string>
+    <string name="custom_icon_color_label">颜色</string>
+    <string name="custom_icon_gradient_start">渐变起点</string>
+    <string name="custom_icon_gradient_end">渐变终点</string>
+    <string name="custom_icon_create_shortcut">创建桌面快捷方式</string>
+    <string name="custom_icon_shortcut_note">桌面可能会弹窗确认；如果已有同名旧快捷方式，请先删除再创建以看到新图标。</string>
+    <string name="custom_icon_color_custom">自定义</string>
+    <string name="custom_icon_hue">色相</string>
+    <string name="custom_icon_saturation">饱和度</string>
+    <string name="custom_icon_brightness">亮度</string>
+    <string name="custom_icon_done">完成</string>
+    <string name="custom_icon_cancel">取消</string>
+    <string name="custom_icon_background_imported">背景图片已更新</string>
+    <string name="custom_icon_background_failed">图片导入失败</string>
+    <string name="custom_icon_shortcut_pinned">已请求创建快捷方式</string>
+    <string name="custom_icon_shortcut_unsupported">当前桌面不支持固定快捷方式</string>
+    <string name="custom_icon_shortcut_failed">创建快捷方式失败</string>
 
     <!-- 迷你播放条 -->
     <string name="setcat_appearance_miniplayer_section">迷你播放条</string>

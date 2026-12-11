@@ -8,11 +8,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -174,6 +181,8 @@ private fun BitChatContent(
         modifier = modifier
             .fillMaxSize()
             .background(visuals.pageBackground)
+            // ⚡ 顶栏让出状态栏：旧实现顶栏贴屏幕顶，会被通知栏/状态栏压住。
+            .windowInsetsPadding(WindowInsets.statusBars)
     ) {
         Row(
             modifier = Modifier
@@ -339,6 +348,8 @@ private fun BitChatContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(visuals.pageBackground)
+                // ⚡ 输入区跟随输入法/导航栏：旧实现没有 inset，键盘弹出时输入框被挡住。
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(horizontal = 16.dp)
                 .padding(top = 8.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -377,18 +388,23 @@ private fun BitMessageView(
 ) {
     if (message.role == com.theveloper.pixelplay.data.bit.BitRole.USER) {
         val visuals = LocalBitVisuals.current
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.weight(1f))
+        // ⚡ 用户消息右对齐：旧实现把气泡放在 weight(4f, fill=false) 的加权槽里，
+        //    文字实际落在槽首（20% 处）= 视觉居中/偏左。改为 Arrangement.End +
+        //    最大宽度约束；圆角对齐播放器卡片的 22dp（配色仍用 Bit 自己的）。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
             Text(
                 text = message.cards.firstOrNull()?.text.orEmpty(),
                 color = visuals.textPrimary,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 modifier = Modifier
-                    .weight(4f, fill = false)
-                    .clip(RoundedCornerShape(16.dp))
+                    .widthIn(max = 300.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .background(visuals.cardElevated)
-                    .border(1.dp, visuals.accent.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                    .border(1.dp, visuals.accent.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }

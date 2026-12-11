@@ -1733,6 +1733,9 @@ fun SettingsCategoryScreen(
                                 )
                             }
 
+                            // 自定义桌面快捷方式图标：背景图 + 可选 SVG 标志（单色 / 渐变）。
+                            // 只影响这里创建的快捷方式，应用列表图标保持不变。
+                            CustomIconSettingsSection()
 
                             SettingsSubsection(title = stringResource(R.string.setcat_global_theme)) {
                                 ThemeSelectorItem(

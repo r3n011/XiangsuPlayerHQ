@@ -24,7 +24,8 @@ import kotlin.math.roundToInt
 
 /** 智能过渡的全部持久化偏好。 */
 data class TransitionPreferences(
-    val mode: Int = MODE_SMART,
+    /** ⚡ 默认关闭：智能过渡是实验性功能，不再默认接管所有曲目。 */
+    val mode: Int = MODE_OFF,
     val durationSeconds: Float = DEFAULT_DURATION_SECONDS,
     val bassSwap: Boolean = true,
     val loudnessMatch: Boolean = true,
@@ -200,10 +201,11 @@ class TransitionPreferencesRepository @Inject constructor(
 
         val mode = when {
             migrated -> prefs[KEY_MODE]
+            // 旧的「交叉淡化」开关开着 → 沿用按时长交叉；否则默认关闭智能过渡
             legacyEnabled -> TransitionPreferences.MODE_FIXED
-            else -> TransitionPreferences.MODE_SMART
+            else -> TransitionPreferences.MODE_OFF
         }?.coerceIn(TransitionPreferences.MODE_OFF, TransitionPreferences.MODE_SMART)
-            ?: TransitionPreferences.MODE_SMART
+            ?: TransitionPreferences.MODE_OFF
 
         val duration = when {
             migrated -> prefs[KEY_DURATION]

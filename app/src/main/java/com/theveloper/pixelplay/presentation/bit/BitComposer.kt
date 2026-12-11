@@ -126,7 +126,8 @@ fun BitComposer(
                     )
                 },
                 maxLines = 4,
-                shape = RoundedCornerShape(20.dp),
+                // 与播放器卡片一致的 22dp 圆角（配色仍用 Bit 自己的一套）
+                shape = RoundedCornerShape(22.dp),
                 textStyle = androidx.compose.material3.LocalTextStyle.current.copy(
                     color = visuals.textPrimary,
                     fontSize = 14.sp
