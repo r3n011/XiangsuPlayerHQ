@@ -132,6 +132,7 @@
     <string name="search_filter_all">All</string>
     <string name="search_filter_artists">Sanatçılar</string>
     <string name="search_filter_bilibili">Bilibili</string>
+    <string name="search_platform_picker_title">Arama platformu</string>
     <string name="search_filter_kuwo">Kuwo</string>
     <string name="search_filter_online">Netease</string>
     <string name="search_filter_playlists">Çalma listeleri</string>

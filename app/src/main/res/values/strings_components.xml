@@ -132,6 +132,7 @@
     <string name="search_filter_online">Netease</string>
     <string name="search_filter_kuwo">Kuwo</string>
     <string name="search_filter_bilibili">Bilibili</string>
+    <string name="search_platform_picker_title">Search platform</string>
     <string name="cd_export_all">Export all</string>
     <string name="cd_merge_all">Merge all</string>
     <string name="cd_share_all">Share all</string>

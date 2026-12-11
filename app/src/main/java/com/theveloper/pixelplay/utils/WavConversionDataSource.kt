@@ -160,8 +160,14 @@ class WavConversionDataSource private constructor(
                 return result
             }
 
+            // ⚡ DSD（DSF/DFF/DSD/DIF）链路简化：miniaudio 本身不支持 DSD，
+            //    旧实现每次播放都要先试「miniaudio 流式」和「miniaudio 整首解码」，
+            //    两步必然失败后才落到纯 Kotlin 解码器 —— 白费两次失败尝试 + 用户白等。
+            //    现在 DSD 直接跳到 Step 3（纯 Kotlin DSD→PCM），其它格式行为不变。
+            val isDsdFile = ext in DFF_EXTENSIONS
+
             // Step 1: Try miniaudio streaming (zero-copy, no temp file) when in streaming mode
-            if (transcodeMode == TranscodeMode.STREAM_WHILE_TRANSCODE) {
+            if (!isDsdFile && transcodeMode == TranscodeMode.STREAM_WHILE_TRANSCODE) {
                 Timber.tag(TAG).i("Step 1: Trying miniaudio streaming for ${file.name}")
                 try {
                     miniaudioSource = MiniaudioDataSource(
@@ -180,12 +186,13 @@ class WavConversionDataSource private constructor(
             }
 
             // Step 2: miniaudio decode to temp file (works for ANY format miniaudio supports)
-            Timber.tag(TAG).i("Step 2: Trying miniaudio decode-to-file for ${file.name}")
+            //    DSD 跳过（miniaudio 不认），直接走 Step 3 的纯 Kotlin 解码器。
             val tempDir = File(context.cacheDir, "wav_converted")
             tempDir.mkdirs()
             // 不再清空临时目录，保留缓存文件
 
-            val decoder = try {
+            val decoder = if (isDsdFile) null else try {
+                Timber.tag(TAG).i("Step 2: Trying miniaudio decode-to-file for ${file.name}")
                 MiniaudioDecoder.open(filePath, MiniaudioDecoder.FORMAT_S16, 0, 0)
             } catch (e: Throwable) {
                 Timber.tag(TAG).w(e, "miniaudio decoder open failed for ${file.name}")

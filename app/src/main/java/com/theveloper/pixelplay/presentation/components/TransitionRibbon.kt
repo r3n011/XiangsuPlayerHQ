@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -163,13 +165,19 @@ internal fun FullPlayerTransitionBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 76.dp),
             )
-            TransitionProgressTrack(
-                progress = state.progress,
+            // ⚡ 改用 Material 3 进度条组件（替换自定义 Canvas 轨道）：
+            //    圆头、无 gap、去掉默认末端小圆点；颜色取主题 primary，
+            //    轨道底仍是当前前景色 16%，深浅主题下与其它元素同一套对比度。
+            LinearProgressIndicator(
+                progress = { targetProgress },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(FullTrackHeight),
+                color = scheme.primary,
                 trackColor = onBaseColor.copy(alpha = 0.16f),
-                gradientStart = scheme.primary,
-                gradientEnd = scheme.tertiary,
-                modifier = Modifier.weight(1f),
-                trackHeight = FullTrackHeight,
+                strokeCap = StrokeCap.Round,
+                gapSize = 0.dp,
+                drawStopIndicator = {},
             )
             Text(
                 text = state.toTitle,

@@ -130,6 +130,7 @@
     <string name="search_filter_all">All</string>
     <string name="search_filter_artists">아티스트</string>
     <string name="search_filter_bilibili">Bilibili</string>
+    <string name="search_platform_picker_title">검색 플랫폼</string>
     <string name="search_filter_kuwo">Kuwo</string>
     <string name="search_filter_online">Netease</string>
     <string name="search_filter_playlists">플레이리스트</string>

@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -467,6 +468,60 @@ fun SearchScreen(
     }
     val onlineSearchState by lxViewModel.uiState.collectAsStateWithLifecycle()
     val soulseekState by soulseekViewModel.uiState.collectAsStateWithLifecycle()
+
+    // ⚡ 平台切换改为「单按钮 + 分组弹层」（替换原来一长条横滑 chips）：
+    //    在线组只显示当前平台名，点击弹出按 官方/内置/Soulseek/落雪 分组的平台列表。
+    var showPlatformPicker by rememberSaveable { mutableStateOf(false) }
+    val onlinePlatformLabel = remember(
+        currentFilter,
+        isOnlineScope,
+        onlineSearchState.selectedSource,
+        onlineSearchState.sources
+    ) {
+        if (!isOnlineScope) {
+            AppLocaleManager.getString(R.string.ui_residue_download_selection_badge_local)
+        } else when (currentFilter) {
+            SearchFilterType.BILIBILI_MUSIC ->
+                AppLocaleManager.getString(R.string.search_filter_bilibili)
+            SearchFilterType.SOULSEEK ->
+                AppLocaleManager.getString(R.string.soulseek_source_name)
+            SearchFilterType.LX_MUSIC -> {
+                val key = onlineSearchState.selectedSource
+                when (key) {
+                    "kw" -> AppLocaleManager.getString(R.string.ui_residue_search_filter_kuwo)
+                    "tx" -> AppLocaleManager.getString(R.string.ui_qq_music)
+                    "kg" -> AppLocaleManager.getString(R.string.ui_residue_source_badge_kugou)
+                    "mg" -> AppLocaleManager.getString(R.string.ui_migu)
+                    else -> onlineSearchState.sources[key]?.name?.ifBlank { key }
+                        ?: AppLocaleManager.getString(R.string.ui_lx_music)
+                }
+            }
+            else -> AppLocaleManager.getString(R.string.search_filter_online)
+        }
+    }
+    val platformPickerJsSources = remember(onlineSearchState.sources) {
+        onlineSearchState.sources.entries
+            .filter { (_, info) -> info.actions.contains("musicSearch") }
+            .map { (key, info) -> key to info.name.ifBlank { key } }
+    }
+    if (showPlatformPicker) {
+        PlatformPickerSheet(
+            currentFilter = currentFilter,
+            selectedSource = onlineSearchState.selectedSource,
+            localSelected = !isOnlineScope,
+            jsSources = platformPickerJsSources,
+            onDismiss = { showPlatformPicker = false },
+            onPickLocal = {
+                playerViewModel.updateSearchFilter(lastLocalFilter)
+                showPlatformPicker = false
+            },
+            onPick = { filter, sourceKey ->
+                if (sourceKey != null) lxViewModel.selectedSource = sourceKey
+                playerViewModel.updateSearchFilter(filter)
+                showPlatformPicker = false
+            }
+        )
+    }
     // ⚡ 首次进入 Soulseek 来源时先解释 P2P，再建立连接
     LaunchedEffect(currentFilter, soulseekState.consentAccepted) {
         if (currentFilter == SearchFilterType.SOULSEEK) {
@@ -814,16 +869,14 @@ fun SearchScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            SearchScopeToggle(
-                                isOnline = isOnlineScope,
-                                onScopeChange = { online ->
-                                    playerViewModel.updateSearchFilter(
-                                        if (online) lastOnlineFilter else lastLocalFilter
-                                    )
-                                }
+                            // ⚡ 平台入口：本地/在线统一进弹层（本地是列表第一项），
+                            //    当前平台名直接显示在按钮上。
+                            CurrentPlatformButton(
+                                label = onlinePlatformLabel,
+                                onClick = { showPlatformPicker = true }
                             )
                             val filterScrollState = rememberScrollState()
-                            LaunchedEffect(isOnlineScope) { filterScrollState.scrollTo(0) }
+                            LaunchedEffect(currentFilter) { filterScrollState.scrollTo(0) }
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
@@ -831,75 +884,50 @@ fun SearchScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (isOnlineScope) {
-                                    // 在线组：网易云 / B站 + 内置音源（酷我/QQ音乐/酷狗/咪咕）+ 落雪 JS 音源
-                                    SearchFilterChip(SearchFilterType.ONLINE, currentFilter, playerViewModel)
-                                    SearchFilterChip(SearchFilterType.BILIBILI_MUSIC, currentFilter, playerViewModel)
-                                    // ⚡ Soulseek P2P：独立在线来源，样式与其它筛选 chip 完全一致
-                                    SearchFilterChip(SearchFilterType.SOULSEEK, currentFilter, playerViewModel)
-                                    // ⚡ 内置音源（落雪同款官方搜索，不依赖 JS 导入）：酷我/QQ音乐/酷狗/咪咕
-                                    LxSourceFilterChip(
-                                        sourceKey = "kw",
-                                        sourceName = AppLocaleManager.getString(R.string.ui_residue_search_filter_kuwo),
-                                        selected = currentFilter == SearchFilterType.LX_MUSIC &&
-                                            onlineSearchState.selectedSource == "kw",
-                                        onClick = {
-                                            lxViewModel.selectedSource = "kw"
-                                            playerViewModel.updateSearchFilter(SearchFilterType.LX_MUSIC)
-                                        }
-                                    )
-                                    LxSourceFilterChip(
-                                        sourceKey = "tx",
-                                        sourceName = AppLocaleManager.getString(R.string.ui_qq_music),
-                                        selected = currentFilter == SearchFilterType.LX_MUSIC &&
-                                            onlineSearchState.selectedSource == "tx",
-                                        onClick = {
-                                            lxViewModel.selectedSource = "tx"
-                                            playerViewModel.updateSearchFilter(SearchFilterType.LX_MUSIC)
-                                        }
-                                    )
-                                    LxSourceFilterChip(
-                                        sourceKey = "kg",
-                                        sourceName = AppLocaleManager.getString(R.string.ui_residue_source_badge_kugou),
-                                        selected = currentFilter == SearchFilterType.LX_MUSIC &&
-                                            onlineSearchState.selectedSource == "kg",
-                                        onClick = {
-                                            lxViewModel.selectedSource = "kg"
-                                            playerViewModel.updateSearchFilter(SearchFilterType.LX_MUSIC)
-                                        }
-                                    )
-                                    LxSourceFilterChip(
-                                        sourceKey = "mg",
-                                        sourceName = AppLocaleManager.getString(R.string.ui_migu),
-                                        selected = currentFilter == SearchFilterType.LX_MUSIC &&
-                                            onlineSearchState.selectedSource == "mg",
-                                        onClick = {
-                                            lxViewModel.selectedSource = "mg"
-                                            playerViewModel.updateSearchFilter(SearchFilterType.LX_MUSIC)
-                                        }
-                                    )
-                                    // ⚡ 落雪音源：只显示支持 musicSearch 的源（对齐落雪逻辑），点击后走 JS 引擎搜索该源
-                                    onlineSearchState.sources.entries
-                                        .filter { (_, info) -> info.actions.contains("musicSearch") }
-                                        .forEach { (key, info) ->
-                                            LxSourceFilterChip(
-                                                sourceKey = key,
-                                                sourceName = info.name.ifBlank { key },
-                                                selected = currentFilter == SearchFilterType.LX_MUSIC &&
-                                                    onlineSearchState.selectedSource == key,
-                                                onClick = {
-                                                    lxViewModel.selectedSource = key
-                                                    playerViewModel.updateSearchFilter(SearchFilterType.LX_MUSIC)
-                                                }
-                                            )
-                                        }
-                                } else {
-                                    // 本地组：仅搜索本机媒体库
+                                // ⚡ 子筛选标签在平台按钮右侧：
+                                //    本地 → 全部/歌曲/专辑/歌手/歌单；在线 → 歌曲/歌手/歌单
+                                if (!isOnlineScope) {
                                     SearchFilterChip(SearchFilterType.ALL, currentFilter, playerViewModel)
                                     SearchFilterChip(SearchFilterType.SONGS, currentFilter, playerViewModel)
                                     SearchFilterChip(SearchFilterType.ALBUMS, currentFilter, playerViewModel)
                                     SearchFilterChip(SearchFilterType.ARTISTS, currentFilter, playerViewModel)
                                     SearchFilterChip(SearchFilterType.PLAYLISTS, currentFilter, playerViewModel)
+                                } else when (currentFilter) {
+                                    SearchFilterType.ONLINE -> {
+                                        SearchChip(
+                                            label = AppLocaleManager.getString(R.string.ui_residue_tab_songs),
+                                            selected = onlineSubTab == 0,
+                                            onClick = { onlineSearchTab = 0 },
+                                            leadingIcon = Icons.Rounded.MusicNote
+                                        )
+                                        SearchChip(
+                                            label = AppLocaleManager.getString(R.string.ui_residue_search_filter_artists),
+                                            selected = onlineSubTab == 1,
+                                            onClick = { onlineSearchTab = 1 },
+                                            leadingIcon = Icons.Rounded.Person
+                                        )
+                                        SearchChip(
+                                            label = AppLocaleManager.getString(R.string.ui_residue_search_filter_playlists),
+                                            selected = onlineSubTab == 2,
+                                            onClick = { onlineSearchTab = 2 },
+                                            leadingIcon = Icons.Rounded.LibraryMusic
+                                        )
+                                    }
+                                    SearchFilterType.LX_MUSIC -> {
+                                        SearchChip(
+                                            label = AppLocaleManager.getString(R.string.ui_residue_tab_songs),
+                                            selected = onlineSubTab == 0,
+                                            onClick = { onlineSearchTab = 0 },
+                                            leadingIcon = Icons.Rounded.MusicNote
+                                        )
+                                        SearchChip(
+                                            label = AppLocaleManager.getString(R.string.ui_residue_search_filter_playlists),
+                                            selected = onlineSubTab == 2,
+                                            onClick = { onlineSearchTab = 2 },
+                                            leadingIcon = Icons.Rounded.LibraryMusic
+                                        )
+                                    }
+                                    else -> Unit
                                 }
                             }
                         }
@@ -929,14 +957,9 @@ fun SearchScreen(
                             animationSpec = tween(durationMillis = 190),
                             label = "search_results_fade"
                         ) { (mode, isEmpty, isSearching) ->
-                            // ⚡ 网易云子分类：歌曲 / 歌手 / 歌单，走同一渲染分支（含子分类切换）
+                            // ⚡ 网易云子分类：歌曲 / 歌手 / 歌单（子分类标签已移到顶部平台按钮右侧）
                             if (mode == "online" || mode == "online_artist" || mode == "online_playlist") {
                                 Column(modifier = Modifier.fillMaxSize()) {
-                                    OnlineSearchSubTabs(
-                                        selectedTab = onlineSubTab,
-                                        showArtistTab = true,
-                                        onTabSelected = { onlineSearchTab = it }
-                                    )
                                     when (onlineSubTab) {
                                         // ⚡ 歌手
                                         1 -> OnlineArtistResults(
@@ -1044,11 +1067,7 @@ fun SearchScreen(
                                     }
                                 }
                                 Column(modifier = Modifier.fillMaxSize()) {
-                                    OnlineSearchSubTabs(
-                                        selectedTab = onlineSubTab,
-                                        showArtistTab = false,
-                                        onTabSelected = { onlineSearchTab = it }
-                                    )
+                                    // ⚡ 子分类标签已移到顶部平台按钮右侧
                                     if (onlineSubTab == 2) {
                                         OnlinePlaylistResults(
                                             state = onlineSearchState,
@@ -2280,6 +2299,192 @@ private fun LxSourceFilterChip(
         selected = selected,
         onClick = onClick
     )
+}
+
+/**
+ * 平台切换单按钮：显示当前平台名 + 下拉箭头。
+ * ⚡ 替换原先在线组的一长条横滑 chips —— 平台多时不再需要「滑动找平台」，
+ *    点击直接弹出分组列表（官方 / 内置 / Soulseek / 落雪）。
+ */
+@Composable
+private fun CurrentPlatformButton(
+    label: String,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = colors.primary,
+        contentColor = colors.onPrimary,
+        modifier = Modifier.height(SearchChipHeight)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(start = 12.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                modifier = Modifier.size(SearchChipIconSize)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/** 平台选择弹层：官方 / 内置音源 / Soulseek / 落雪 JS 源 分组列表。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlatformPickerSheet(
+    currentFilter: SearchFilterType,
+    selectedSource: String,
+    /** 本地搜索是否为当前范围（本地也在平台列表第一项） */
+    localSelected: Boolean,
+    jsSources: List<Pair<String, String>>,
+    onDismiss: () -> Unit,
+    onPickLocal: () -> Unit,
+    onPick: (SearchFilterType, String?) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = MaterialTheme.colorScheme
+    AppBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 20.dp)
+        ) {
+            Text(
+                text = AppLocaleManager.getString(R.string.search_platform_picker_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
+            )
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                // ⚡ 本地搜索也是「平台」：固定在列表第一项
+                PlatformPickerRow(
+                    label = AppLocaleManager.getString(R.string.ui_residue_download_selection_badge_local),
+                    selected = localSelected,
+                    onClick = onPickLocal
+                )
+                PlatformPickerRow(
+                    label = AppLocaleManager.getString(R.string.search_filter_online),
+                    selected = !localSelected && currentFilter == SearchFilterType.ONLINE,
+                    onClick = { onPick(SearchFilterType.ONLINE, null) }
+                )
+                PlatformPickerRow(
+                    label = AppLocaleManager.getString(R.string.search_filter_bilibili),
+                    selected = currentFilter == SearchFilterType.BILIBILI_MUSIC,
+                    onClick = { onPick(SearchFilterType.BILIBILI_MUSIC, null) }
+                )
+                PlatformPickerGroupHeader(
+                    AppLocaleManager.getString(R.string.ui_built_in_sources_bdc8ae7)
+                )
+                PlatformPickerRow(
+                    label = AppLocaleManager.getString(R.string.ui_residue_search_filter_kuwo),
+                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "kw",
+                    onClick = { onPick(SearchFilterType.LX_MUSIC, "kw") }
+                )
+                PlatformPickerRow(
+                    label = AppLocaleManager.getString(R.string.ui_qq_music),
+                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "tx",
+                    onClick = { onPick(SearchFilterType.LX_MUSIC, "tx") }
+                )
+                PlatformPickerRow(
+                    label = AppLocaleManager.getString(R.string.ui_residue_source_badge_kugou),
+                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "kg",
+                    onClick = { onPick(SearchFilterType.LX_MUSIC, "kg") }
+                )
+                PlatformPickerRow(
+                    label = AppLocaleManager.getString(R.string.ui_migu),
+                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "mg",
+                    onClick = { onPick(SearchFilterType.LX_MUSIC, "mg") }
+                )
+                PlatformPickerGroupHeader(
+                    AppLocaleManager.getString(R.string.soulseek_source_name)
+                )
+                PlatformPickerRow(
+                    label = AppLocaleManager.getString(R.string.soulseek_source_name),
+                    selected = currentFilter == SearchFilterType.SOULSEEK,
+                    onClick = { onPick(SearchFilterType.SOULSEEK, null) }
+                )
+                if (jsSources.isNotEmpty()) {
+                    PlatformPickerGroupHeader(
+                        AppLocaleManager.getString(R.string.ui_lx_music)
+                    )
+                    jsSources.forEach { (key, name) ->
+                        PlatformPickerRow(
+                            label = name,
+                            selected = currentFilter == SearchFilterType.LX_MUSIC &&
+                                selectedSource == key,
+                            onClick = { onPick(SearchFilterType.LX_MUSIC, key) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlatformPickerGroupHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun PlatformPickerRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) colors.primary else colors.onSurface,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }
 
 @Composable

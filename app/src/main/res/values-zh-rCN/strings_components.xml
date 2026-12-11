@@ -132,6 +132,7 @@
     <string name="search_filter_online">网易云</string>
     <string name="search_filter_kuwo">酷我</string>
     <string name="search_filter_bilibili">B站</string>
+    <string name="search_platform_picker_title">搜索平台</string>
     <string name="cd_export_all">全部导出</string>
     <string name="cd_merge_all">全部合并</string>
     <string name="cd_share_all">全部分享</string>

@@ -130,6 +130,7 @@
     <string name="search_filter_all">All</string>
     <string name="search_filter_artists">Artistas</string>
     <string name="search_filter_bilibili">Bilibili</string>
+    <string name="search_platform_picker_title">Plataforma de búsqueda</string>
     <string name="search_filter_kuwo">Kuwo</string>
     <string name="search_filter_online">Netease</string>
     <string name="search_filter_playlists">Listas de reproducción</string>
