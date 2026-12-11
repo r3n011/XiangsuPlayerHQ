@@ -32,12 +32,16 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ClearAll
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -89,6 +93,8 @@ fun AiAssistantScreen(
     onBackClick: () -> Unit,
     onNavigateToSettings: (SettingsCategory) -> Unit,
     playerViewModel: PlayerViewModel,
+    /** 点击聊天结果里的专辑名 → 打开网易云专辑详情页 */
+    onOpenAlbum: (LxSongInfo) -> Unit = {},
     viewModel: AiAssistantViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -176,7 +182,8 @@ fun AiAssistantScreen(
                         onPlaySong = { song, songs ->
                             val ordered = listOf(song) + songs.filter { it.id != song.id }
                             playerViewModel.playCloudSongs(ordered, AppLocaleManager.getString(R.string.ui_ai_assistant))
-                        }
+                        },
+                        onOpenAlbum = onOpenAlbum
                     )
                 }
             }
@@ -373,7 +380,11 @@ private fun EmptyState(onSelect: (String) -> Unit) {
 }
 
 @Composable
-private fun MessageBubble(msg: AiChatMsg, onPlaySong: (LxSongInfo, List<LxSongInfo>) -> Unit) {
+private fun MessageBubble(
+    msg: AiChatMsg,
+    onPlaySong: (LxSongInfo, List<LxSongInfo>) -> Unit,
+    onOpenAlbum: (LxSongInfo) -> Unit = {}
+) {
     val colors = MaterialTheme.colorScheme
     when (msg.role) {
         AiChatRole.USER -> {
@@ -382,12 +393,32 @@ private fun MessageBubble(msg: AiChatMsg, onPlaySong: (LxSongInfo, List<LxSongIn
                     shape = RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomEnd = 20.dp, bottomStart = 20.dp),
                     color = colors.primaryContainer
                 ) {
-                    Text(
-                        text = msg.text,
-                        color = colors.onPrimaryContainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // 图片消息：直接铺在气泡里，限制最大尺寸
+                        msg.imageUri?.let { uri ->
+                            SmartImage(
+                                model = uri,
+                                contentDescription = null,
+                                targetSize = SmartImageListTargetSize,
+                                useDiskCache = false,
+                                modifier = Modifier
+                                    .widthIn(max = 220.dp)
+                                    .heightIn(max = 260.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                        }
+                        if (msg.text.isNotBlank()) {
+                            Text(
+                                text = msg.text,
+                                color = colors.onPrimaryContainer,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -437,7 +468,7 @@ private fun MessageBubble(msg: AiChatMsg, onPlaySong: (LxSongInfo, List<LxSongIn
                     }
                     if (msg.songs.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
-                        SongResults(songs = msg.songs, onPlaySong = onPlaySong)
+                        SongResults(songs = msg.songs, onPlaySong = onPlaySong, onOpenAlbum = onOpenAlbum)
                     }
                 }
             }
@@ -491,7 +522,11 @@ private fun ThinkingCard(msg: AiChatMsg) {
 }
 
 @Composable
-private fun SongResults(songs: List<LxSongInfo>, onPlaySong: (LxSongInfo, List<LxSongInfo>) -> Unit) {
+private fun SongResults(
+    songs: List<LxSongInfo>,
+    onPlaySong: (LxSongInfo, List<LxSongInfo>) -> Unit,
+    onOpenAlbum: (LxSongInfo) -> Unit = {}
+) {
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -551,6 +586,32 @@ private fun SongResults(songs: List<LxSongInfo>, onPlaySong: (LxSongInfo, List<L
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        // 专辑名单独一行、可点击 → 打开网易云专辑详情页
+                        if (song.albumName.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onOpenAlbum(song) }
+                                    .padding(horizontal = 2.dp, vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Album,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = song.albumName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }

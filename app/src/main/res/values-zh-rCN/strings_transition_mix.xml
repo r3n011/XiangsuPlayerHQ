@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transition_mix_ready_generic">下一首已就绪</string>
+    <string name="transition_mix_ready_title">下一首：%1$s</string>
+    <string name="transition_mix_ready_badge">已就绪</string>
+    <string name="transition_mix_style_smart">SMART</string>
+</resources>

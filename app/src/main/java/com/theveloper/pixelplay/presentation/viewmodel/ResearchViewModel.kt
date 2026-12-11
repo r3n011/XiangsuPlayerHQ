@@ -4,11 +4,14 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
+import com.theveloper.pixelplay.data.research.ResearchApiException
+import com.theveloper.pixelplay.data.research.ResearchKeyLookupResponse
 import com.theveloper.pixelplay.data.research.ResearchLegalDocument
 import com.theveloper.pixelplay.data.research.ResearchLegalSummary
 import com.theveloper.pixelplay.data.research.ResearchNoticePage
 import com.theveloper.pixelplay.data.research.ResearchNoticeSummary
 import com.theveloper.pixelplay.data.research.ResearchRepository
+import com.theveloper.pixelplay.data.research.toUserMessage
 import com.theveloper.pixelplay.data.research.ResearchUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -69,6 +72,29 @@ class ResearchViewModel @Inject constructor(
 
     fun refresh() = viewModelScope.launch { repository.refresh() }
 
+    /** 关闭一次性提示（额度变更 / 密钥恢复） */
+    fun dismissNotice() = repository.dismissNotice()
+
+    /** 后四位找回：成功返回密钥信息，失败返回可读原因；email 可选，用于同名密钥二次筛选 */
+    fun lookupKey(suffix: String, email: String? = null, onResult: (ResearchKeyLookupResponse?, String?) -> Unit) =
+        viewModelScope.launch {
+            try {
+                onResult(repository.lookupLicenseKey(suffix, email), null)
+            } catch (error: ResearchApiException) {
+                onResult(null, error.toUserMessage())
+            } catch (error: Exception) {
+                onResult(null, error.message ?: "网络错误")
+            }
+        }
+
+    /** 采纳找回的密钥（会重新注册并轮换签名密钥） */
+    fun adoptKey(licenseKey: String, onResult: (Boolean) -> Unit) =
+        viewModelScope.launch { onResult(repository.adoptLicenseKey(licenseKey)) }
+
+    /** 保存联系邮箱（可选、不验证） */
+    fun updateEmail(value: String, onResult: (Boolean) -> Unit) =
+        viewModelScope.launch { onResult(repository.updateEmail(value)) }
+
     /** 进入协议页：拉两份全文（网络优先 / 缓存兜底）。任何异常都落到失败态，绝不静默空白 */
     fun loadLegalDocuments() = viewModelScope.launch {
         _legalLoading.value = true
@@ -102,11 +128,34 @@ class ResearchViewModel @Inject constructor(
         }
     }
 
-    /** 同意并注册；返回是否成功（失败时 uiState.uploadError 有提示，协议页保持打开） */
+    /** 同意并注册；返回是否成功（失败时 uiState.enrollErrorCode / uploadError 有提示，协议页保持打开） */
     fun consentAndEnroll(onResult: (Boolean) -> Unit) = viewModelScope.launch {
         val ok = repository.consentAndEnroll()
         onResult(ok)
     }
+
+    /** 拉取注册验证码（加入前弹窗：题目 + 3 个选项） */
+    fun requestCaptcha() = viewModelScope.launch { repository.requestCaptcha() }
+
+    /** 记录验证码答案与设备名，等待同意协议后提交 enroll */
+    fun confirmCaptcha(answer: String, deviceName: String) =
+        repository.confirmCaptcha(answer, deviceName)
+
+    /** 取消验证（关闭弹窗） */
+    fun cancelCaptcha() = repository.cancelCaptcha()
+
+    /** 修改设备名（失败时 UI 保留旧值并提示） */
+    fun updateDeviceName(value: String, onResult: (Boolean) -> Unit) = viewModelScope.launch {
+        onResult(repository.updateDeviceName(value))
+    }
+
+    /** 解冻：管理员发放的解冻码 */
+    fun unfreeze(code: String, onResult: (Boolean) -> Unit) = viewModelScope.launch {
+        onResult(repository.unfreeze(code))
+    }
+
+    /** 关闭解冻弹窗时清掉错误提示 */
+    fun clearUnfreezeError() = repository.clearUnfreezeError()
 
     fun uploadNow(onResult: (Boolean) -> Unit = {}) = viewModelScope.launch {
         val ok = repository.uploadNow()

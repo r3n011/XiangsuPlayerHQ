@@ -392,7 +392,8 @@
     <string name="ui_invalid_playback_url">"Tautan pemutaran tidak valid"</string>
     <string name="ui_invalid_share_link">"Tautan berbagi tidak valid"</string>
     <string name="ui_invitation_sent">"Undangan terkirim"</string>
-    <string name="ui_invite_code_lagbwt">"Kode undangan: LAGBWT"</string>
+    <string name="ui_mimo_invite_code">"NJHKYD"</string>
+    <string name="ui_mimo_register_cta">"Daftar &amp; klaim kreditmu"</string>
     <string name="ui_japan">"Jepang"</string>
     <string name="ui_jasmine">"Jasmine"</string>
     <string name="ui_javascript_engine_information">"Informasi mesin JavaScript"</string>
@@ -823,7 +824,7 @@
     <string name="ui_top_songs">"Lagu paling sering didengar"</string>
     <string name="ui_trending_pop">"Pop yang sedang naik"</string>
     <string name="ui_trial_credit_is_valid_for_40_days">"Kredit uji coba berlaku selama 40 hari"</string>
-    <string name="ui_try_xiaomi_models_including_mimo_v2_5_register_with_the">"Coba model unggulan Xiaomi seperti MiMo V2.5. Daftar dengan kode undangan: keduanya mendapat kredit uji API ¥10 + diskon 10% untuk pesanan pertama."</string>
+    <string name="ui_try_xiaomi_models_including_mimo_v2_5_register_with_the">"Coba model unggulan Xiaomi seperti MiMo V2.6. Daftar dengan kode undangan: keduanya mendapat kredit uji API ¥10 + diskon 10% untuk pesanan pertama. Kode terisi otomatis saat mendaftar dan kredit berlaku 40 hari."</string>
     <string name="ui_understanding_your_request">"Memahami permintaanmu…"</string>
     <string name="ui_understanding_your_request_and_choosing_search_keywords">"Mengurai permintaanmu dan mengumpulkan kata kunci pencarian kandidat…"</string>
     <string name="ui_unexpected_kugou_personal_fm_response_error_code">"Respons Personal FM Kugou tidak terduga (error_code=%1$s)"</string>

@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.data.backup
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.backup.format.BackupReader
 import com.theveloper.pixelplay.data.backup.format.BackupWriter
 import com.theveloper.pixelplay.data.backup.history.BackupHistoryRepository
@@ -14,12 +15,14 @@ import com.theveloper.pixelplay.data.backup.model.BackupFormat
 import com.theveloper.pixelplay.data.backup.model.BackupTransferProgressUpdate
 import com.theveloper.pixelplay.data.backup.model.BackupValidationResult
 import com.theveloper.pixelplay.data.backup.model.DeviceInfo
+import com.theveloper.pixelplay.data.backup.model.RestoreMode
 import com.theveloper.pixelplay.data.backup.model.RestorePlan
 import com.theveloper.pixelplay.data.backup.model.RestoreResult
 import com.theveloper.pixelplay.data.backup.module.BackupModuleHandler
 import com.theveloper.pixelplay.data.backup.restore.RestoreExecutor
 import com.theveloper.pixelplay.data.backup.restore.RestorePlanner
 import com.theveloper.pixelplay.data.backup.validation.ValidationPipeline
+import com.theveloper.pixelplay.utils.AppLocaleManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -53,16 +56,22 @@ class BackupManager @Inject constructor(
             var step = 0
 
             reportProgress(onProgress, BackupOperationType.EXPORT, ++step, totalSteps,
-                "Preparing backup", "Building your selected backup sections.")
+                AppLocaleManager.getString(R.string.backup_progress_preparing_backup),
+                AppLocaleManager.getString(R.string.backup_progress_preparing_backup_desc))
 
             // Collect module payloads
             val modulePayloads = mutableMapOf<String, String>()
+            val assetBinaries = mutableMapOf<String, ByteArray>()
             selectedSections.forEach { section ->
                 reportProgress(onProgress, BackupOperationType.EXPORT, ++step, totalSteps,
-                    "Collecting ${section.label}", section.description, section)
+                    AppLocaleManager.getString(R.string.backup_progress_collecting_module, section.label),
+                    section.description, section)
                 val handler = handlers[section]
                     ?: throw IllegalStateException("No handler for module ${section.key}")
                 modulePayloads[section.key] = handler.export()
+                if (section == BackupSection.ASSETS) {
+                    assetBinaries.putAll(handler.exportAssets())
+                }
             }
 
             // Build manifest
@@ -70,41 +79,71 @@ class BackupManager @Inject constructor(
                 context.packageManager.getPackageInfo(context.packageName, 0)
             } catch (_: Exception) { null }
 
+            val buildNumber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                packageInfo?.longVersionCode?.toString() ?: "0"
+            } else {
+                @Suppress("DEPRECATION")
+                packageInfo?.versionCode?.toString() ?: "0"
+            }
+            val createdAt = System.currentTimeMillis()
             val manifest = BackupManifest(
                 schemaVersion = BackupManifest.CURRENT_SCHEMA_VERSION,
+                minReaderVersion = BackupManifest.CURRENT_SCHEMA_VERSION,
                 appVersion = packageInfo?.versionName ?: "unknown",
-                appVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    packageInfo?.longVersionCode?.toInt() ?: 0
-                } else {
-                    @Suppress("DEPRECATION")
-                    packageInfo?.versionCode ?: 0
-                },
-                createdAt = System.currentTimeMillis(),
+                buildNumber = buildNumber,
+                platform = BackupManifest.PLATFORM_ANDROID,
+                createdAt = createdAt,
+                createdAtIso = java.time.Instant.ofEpochMilli(createdAt).toString(),
                 deviceInfo = DeviceInfo(
                     manufacturer = Build.MANUFACTURER,
                     model = Build.MODEL,
+                    systemVersion = "Android ${Build.VERSION.RELEASE}",
                     androidVersion = Build.VERSION.SDK_INT
                 )
             )
 
             reportProgress(onProgress, BackupOperationType.EXPORT, ++step, totalSteps,
-                "Packaging backup", if (format == BackupFormat.EXTERNAL_PXPDAT) "Creating .pxpbak file" else "Creating .pxpl archive.")
+                AppLocaleManager.getString(R.string.backup_progress_packaging),
+                AppLocaleManager.getString(
+                    if (format == BackupFormat.EXTERNAL_PXPDAT) R.string.backup_progress_packaging_pxpbak
+                    else R.string.backup_progress_packaging_pxpl
+                ))
 
             if (format == BackupFormat.EXTERNAL_PXPDAT) {
                 backupWriter.writeExternalFormat(uri, manifest, modulePayloads).getOrThrow()
             } else {
-                backupWriter.write(uri, manifest, modulePayloads).getOrThrow()
+                backupWriter.write(uri, manifest, modulePayloads, assetBinaries).getOrThrow()
             }
 
             reportProgress(onProgress, BackupOperationType.EXPORT, ++step, totalSteps,
-                "Backup complete", "Your PixelPlay backup was created successfully.")
+                AppLocaleManager.getString(R.string.backup_progress_complete),
+                AppLocaleManager.getString(R.string.backup_progress_complete_desc))
         }
+    }
+
+    /**
+     * 导出前的轻量条目数估算（仅用于 UI 展示，不触发实际导出）。
+     * 无法低成本估算的模块不会出现在结果里。
+     */
+    suspend fun estimateEntryCounts(
+        sections: Set<BackupSection> = BackupSection.defaultSelection
+    ): Map<BackupSection, Int> = withContext(Dispatchers.IO) {
+        val estimates = mutableMapOf<BackupSection, Int>()
+        sections.forEach { section ->
+            val handler = handlers[section] ?: return@forEach
+            val count = runCatching { handler.estimateEntryCount() }.getOrDefault(0)
+            if (count > 0) estimates[section] = count
+        }
+        estimates.toMap()
     }
 
     /**
      * Inspects a backup file and returns a RestorePlan (without actually restoring).
      */
-    suspend fun inspectBackup(uri: Uri): Result<RestorePlan> = withContext(Dispatchers.IO) {
+    suspend fun inspectBackup(
+        uri: Uri,
+        restoreMode: RestoreMode = RestoreMode.MERGE
+    ): Result<RestorePlan> = withContext(Dispatchers.IO) {
         runCatching {
             // Validate file first
             val fileValidation = validationPipeline.validateFile(uri)
@@ -117,7 +156,7 @@ class BackupManager @Inject constructor(
             }
 
             // Build restore plan
-            val plan = restorePlanner.buildRestorePlan(uri).getOrThrow()
+            val plan = restorePlanner.buildRestorePlan(uri, restoreMode).getOrThrow()
 
             // Validate manifest
             val manifestValidation = validationPipeline.validateManifest(plan.manifest)

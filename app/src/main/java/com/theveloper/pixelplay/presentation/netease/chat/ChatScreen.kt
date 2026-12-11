@@ -45,7 +45,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.draw.clip
+import com.theveloper.pixelplay.presentation.components.CommonEmojiPalette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -88,6 +93,8 @@ import java.util.Locale
 @Composable
 fun ChatScreen(
     onBack: () -> Unit,
+    /** 点击私信里的专辑卡片 → 打开该专辑（传网易云专辑 id） */
+    onOpenAlbum: (Long) -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel()
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
@@ -238,6 +245,7 @@ fun ChatScreen(
                                     onJoinTogether = { inviterId, roomId ->
                                         viewModel.joinTogether(inviterId, roomId)
                                     },
+                                    onOpenAlbum = onOpenAlbum,
                                     onOpenPlaylist = { playlist ->
                                         scope.launch {
                                             val songs = viewModel.loadPlaylistSongs(playlist.playlistId)
@@ -298,51 +306,92 @@ private fun ChatInputBar(
     isSending: Boolean,
     onSend: () -> Unit
 ) {
+    var showEmoji by remember { mutableStateOf(false) }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 // ⚡ 取「系统导航栏」与「输入法」两者的较大值，而不是各自叠加：
                 //   键盘关闭时只留导航栏高度，键盘弹出时输入框顶到键盘上方。
                 //   两者各自 padding 会累加，键盘收起后输入框下方就会多留出一条空白。
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.Bottom
         ) {
-            TextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f),
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.chat_input_hint),
-                        fontFamily = LocalAppFontFamily.current
-                    )
-                },
-                maxLines = 4,
-                shape = RoundedCornerShape(22.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                )
-            )
-            Spacer(Modifier.width(8.dp))
-            IconButton(
-                onClick = onSend,
-                enabled = value.isNotBlank() && !isSending
+            if (showEmoji) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    CommonEmojiPalette.forEach { emoji ->
+                        Text(
+                            text = emoji,
+                            style = MaterialTheme.typography.headlineSmall,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onValueChange(value + emoji) }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.Bottom
             ) {
-                if (isSending) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                } else {
+                IconButton(
+                    onClick = { showEmoji = !showEmoji },
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(
-                        Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = stringResource(R.string.chat_send),
-                        tint = MaterialTheme.colorScheme.primary
+                        imageVector = Icons.Rounded.EmojiEmotions,
+                        contentDescription = null,
+                        tint = if (showEmoji) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
                     )
+                }
+                Spacer(Modifier.width(4.dp))
+                TextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.weight(1f),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.chat_input_hint),
+                            fontFamily = LocalAppFontFamily.current
+                        )
+                    },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(22.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    )
+                )
+                Spacer(Modifier.width(4.dp))
+                IconButton(
+                    onClick = onSend,
+                    enabled = value.isNotBlank() && !isSending,
+                    // ⚡ 与左侧表情按钮同尺寸（40dp / 图标 22dp），左右各 4dp 内边距，
+                    //    视觉上完全对称
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    if (isSending) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    } else {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = stringResource(R.string.chat_send),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
         }
@@ -357,7 +406,8 @@ private fun MessageBubble(
     playerViewModel: PlayerViewModel,
     onPlayFailed: (String) -> Unit,
     onJoinTogether: (inviterId: String, roomId: String) -> Unit,
-    onOpenPlaylist: (ChatResource.Playlist) -> Unit
+    onOpenPlaylist: (ChatResource.Playlist) -> Unit,
+    onOpenAlbum: (Long) -> Unit
 ) {
     val bubbleColor = if (isMine) {
         MaterialTheme.colorScheme.primary
@@ -407,7 +457,8 @@ private fun MessageBubble(
                     resource = resource,
                     playerViewModel = playerViewModel,
                     onPlayFailed = onPlayFailed,
-                    onOpenPlaylist = onOpenPlaylist
+                    onOpenPlaylist = onOpenPlaylist,
+                    onOpenAlbum = onOpenAlbum
                 )
             }
 
@@ -445,7 +496,8 @@ private fun ResourceCard(
     resource: ChatResource,
     playerViewModel: PlayerViewModel,
     onPlayFailed: (String) -> Unit,
-    onOpenPlaylist: (ChatResource.Playlist) -> Unit
+    onOpenPlaylist: (ChatResource.Playlist) -> Unit,
+    onOpenAlbum: (Long) -> Unit
 ) {
     val (title, subtitle, cover) = when (resource) {
         is ChatResource.Song -> Triple(resource.name, resource.artists, resource.coverUrl)
@@ -484,8 +536,16 @@ private fun ResourceCard(
                     Modifier.clickable { onOpenPlaylist(playlist) }
                 }
 
-                // 专辑暂未接入曲目列表，保持不可点击
-                is ChatResource.Album -> Modifier
+                // 点击专辑：直达专辑详情页。专辑页本地库优先，查不到会自动回退
+                // 内置 NCM 接口（/api/v1/album/{id}）拉取完整曲目。
+                is ChatResource.Album -> {
+                    val album = resource
+                    if (album.albumId > 0L) {
+                        Modifier.clickable { onOpenAlbum(album.albumId) }
+                    } else {
+                        Modifier
+                    }
+                }
             }
         ),
         colors = CardDefaults.cardColors(

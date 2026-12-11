@@ -275,6 +275,8 @@
     <string name="presentation_batch_f_progress_thumb_puffy">푹신한</string>
     <string name="presentation_batch_f_progress_thumb_square">사각형</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">곡을 탐색할 때 사용할 손잡이를 선택하세요.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">이 트랙 스타일은 손잡이를 표시하지 않습니다. 다른 스타일을 선택하면 손잡이와 회전을 설정할 수 있습니다.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">선택한 트랙에 손잡이가 표시될 때만 회전을 사용할 수 있습니다.</string>
     <string name="presentation_batch_f_progress_title">진행 표시줄</string>
     <string name="presentation_batch_f_progress_track_heading">트랙 스타일</string>
     <string name="presentation_batch_f_progress_track_subtitle">재생 진행 표시줄의 그리기 방식을 선택하세요.</string>

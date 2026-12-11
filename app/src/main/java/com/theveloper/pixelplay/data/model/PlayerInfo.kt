@@ -70,6 +70,9 @@ data class PlayerInfo(
     val themeColors: WidgetThemeColors? = null,
     val isShuffleEnabled: Boolean = false,
     val repeatMode: Int = 0, // 0 = OFF, 1 = ONE, 2 = ALL
+    /** 「NEXT UP」卡片用：队列里的下一首（空串时小组件隐藏该区块） */
+    val nextSongTitle: String = "",
+    val nextSongArtist: String = "",
     val wearThemePalette: WearThemePalette? = null,
     val wearQueueRevision: String = "",
 ) {

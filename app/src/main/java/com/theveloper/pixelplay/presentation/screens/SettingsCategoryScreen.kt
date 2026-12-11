@@ -6,6 +6,10 @@ import com.theveloper.pixelplay.utils.AppLocaleManager
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.components.PixelAlertDialog
 import com.theveloper.pixelplay.presentation.components.BackupModuleSelectionDialog
+import com.theveloper.pixelplay.presentation.components.BackupRestoreModeSelector
+import com.theveloper.pixelplay.presentation.components.BackupSensitiveWarningCard
+import com.theveloper.pixelplay.presentation.components.BackupSectionGroupedSelectionList
+import com.theveloper.pixelplay.presentation.components.RestoreResultDialog
 import com.theveloper.pixelplay.presentation.components.TranscodeCacheListDialog
 import com.theveloper.pixelplay.utils.TranscodeCacheManager
 import com.theveloper.pixelplay.utils.KuromojiEngine
@@ -182,7 +186,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -251,7 +255,7 @@ import com.theveloper.pixelplay.data.backup.model.BackupOperationType
 import com.theveloper.pixelplay.data.backup.model.BackupSection
 import com.theveloper.pixelplay.data.backup.model.BackupFormat
 import com.theveloper.pixelplay.data.backup.model.BackupTransferProgressUpdate
-import com.theveloper.pixelplay.data.backup.model.ModuleRestoreDetail
+import com.theveloper.pixelplay.data.backup.model.RestoreMode
 import com.theveloper.pixelplay.data.backup.model.RestorePlan
 import com.theveloper.pixelplay.data.preferences.AppLanguage
 import com.theveloper.pixelplay.data.preferences.AppThemeMode
@@ -286,6 +290,7 @@ import com.theveloper.pixelplay.presentation.components.PlayerProgressStyle
 import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.model.SettingsCategory
 import com.theveloper.pixelplay.presentation.navigation.Screen
+import com.theveloper.pixelplay.presentation.bit.BitSettingsEntryCard
 import com.theveloper.pixelplay.presentation.viewmodel.LyricsRefreshProgress
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.SettingsViewModel
@@ -377,6 +382,11 @@ fun SettingsCategoryScreen(
     var exportSections by remember { mutableStateOf(BackupSection.defaultSelection) }
     var exportFormat by remember { mutableStateOf<BackupFormat>(BackupFormat.PXPL) }
     var importFileUri by remember { mutableStateOf<Uri?>(null) }
+    // 导出敏感数据前确认（credentials 已勾选时）
+    var showExportSensitiveConfirm by remember { mutableStateOf(false) }
+    // 恢复前二次确认（覆盖模式额外警示）
+    var showRestoreConfirm by remember { mutableStateOf(false) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var minSongDurationDraft by remember(uiState.minSongDuration) {
         mutableStateOf(uiState.minSongDuration.toFloat())
     }
@@ -591,6 +601,11 @@ fun SettingsCategoryScreen(
                ) {
                     when (category) {
                         SettingsCategory.AI_INTEGRATION -> {
+                            BitSettingsEntryCard(
+                                onClick = {
+                                    navController.navigateSafely(Screen.BitSettings.route)
+                                }
+                            )
                             AiIntegrationSettingsContent(settingsViewModel = settingsViewModel)
                         }
                         SettingsCategory.RESEARCH -> {
@@ -727,7 +742,7 @@ fun SettingsCategoryScreen(
                                             }
                                             if (usbExclusiveActive) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(6.dp),
+                                                    shape = RoundedCornerShape(10.dp),
                                                     color = MaterialTheme.colorScheme.primary,
                                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                                 ) {
@@ -764,37 +779,42 @@ fun SettingsCategoryScreen(
                                                 }
                                             )
                                         }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        val found = usbDacManager.scanDevices()
-                                                        if (found.isEmpty()) {
-                                                            playerViewModel.sendToast(
-                                                                context.getString(R.string.usb_status_none_found)
-                                                            )
-                                                        } else {
-                                                            playerViewModel.sendToast(
-                                                                context.getString(
-                                                                    R.string.usb_status_found,
-                                                                    found.size
-                                                                )
-                                                            )
-                                                        }
-                                                    }
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text(stringResource(R.string.usb_status_rescan)) }
-                                            FilledTonalButton(
-                                                onClick = { showUsbDeviceSelector = true },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text(stringResource(R.string.usb_status_switch_device)) }
-                                        }
                                     }
+                                }
+
+                                // ⚡ 操作按钮移出状态卡：状态卡只呈现状态，动作独立成行；
+                                //    圆角统一到设置页标准 22dp（原先走 M3 默认胶囊，与其它设置项不一致）
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val found = usbDacManager.scanDevices()
+                                                if (found.isEmpty()) {
+                                                    playerViewModel.sendToast(
+                                                        context.getString(R.string.usb_status_none_found)
+                                                    )
+                                                } else {
+                                                    playerViewModel.sendToast(
+                                                        context.getString(
+                                                            R.string.usb_status_found,
+                                                            found.size
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(22.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(stringResource(R.string.usb_status_rescan)) }
+                                    FilledTonalButton(
+                                        onClick = { showUsbDeviceSelector = true },
+                                        shape = RoundedCornerShape(22.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(stringResource(R.string.usb_status_switch_device)) }
                                 }
                             }
 
@@ -887,63 +907,37 @@ fun SettingsCategoryScreen(
                                 }
 
                                 // 只读信息行（无点击行为）：采样率策略 + DoP 能力
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Equalizer,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.usb_follow_source_title),
-                                            style = MaterialTheme.typography.bodyLarge
+                                //    统一成与 SettingsItem 一致的卡片行（surfaceContainer + 10dp 圆角 + 16dp 内边距），
+                                //    原先只是裸 Row + 8dp 内边距，没有卡片底，和上面的设置项脱节
+                                UsbInfoRow(
+                                    icon = {
+                                        Icon(
+                                            Icons.Rounded.Equalizer,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary
                                         )
-                                        Text(
-                                            text = stringResource(R.string.usb_follow_source_subtitle),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    title = stringResource(R.string.usb_follow_source_title),
+                                    subtitle = stringResource(R.string.usb_follow_source_subtitle),
+                                )
+                                UsbInfoRow(
+                                    icon = {
+                                        Icon(
+                                            Icons.Rounded.SurroundSound,
+                                            contentDescription = null,
+                                            tint = if (dopSupported) {
+                                                MaterialTheme.colorScheme.secondary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
                                         )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.SurroundSound,
-                                        contentDescription = null,
-                                        tint = if (dopSupported) {
-                                            MaterialTheme.colorScheme.secondary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.usb_dop_title),
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
-                                        Text(
-                                            text = stringResource(
-                                                if (dopSupported) R.string.usb_dop_supported
-                                                else R.string.usb_dop_unsupported
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
+                                    },
+                                    title = stringResource(R.string.usb_dop_title),
+                                    subtitle = stringResource(
+                                        if (dopSupported) R.string.usb_dop_supported
+                                        else R.string.usb_dop_unsupported
+                                    ),
+                                )
                             }
 
                             SettingsSubsection(title = stringResource(R.string.settings_category_device_capabilities_title)) {
@@ -1500,65 +1494,59 @@ fun SettingsCategoryScreen(
                             }
 
                             SettingsSubsection(title = stringResource(R.string.setcat_api_lyrics_online_title)) {
-                                // ⚡ 歌词来源优先级：点开与「首页卡片顺序」同款的拖拽排序弹窗
-                                val orderShape = AbsoluteSmoothCornerShape(20.dp, 60)
+                                // ⚡ 歌词来源优先级：点开与「首页卡片顺序」同款的拖拽排序弹窗。
+                                //   形状/配色/尾部箭头对齐标准设置行（SettingsItem：10dp + surfaceContainer），
+                                //   原来是 20dp 异形卡 + 全圆角胶囊按钮，与上下其它设置项不一致。
+                                val orderShape = RoundedCornerShape(10.dp)
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(orderShape)
                                         .clickable { showLyricsOrderSheet = true },
                                     shape = orderShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                    color = MaterialTheme.colorScheme.surfaceContainer
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            painterResource(R.drawable.rounded_lyrics_24),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(end = 16.dp)
+                                                .size(24.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painterResource(R.drawable.rounded_lyrics_24),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.secondary,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                             Text(
                                                 text = stringResource(R.string.setcat_api_lyrics_priority_label),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontFamily = LocalAppFontFamily.current
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontFamily = LocalAppFontFamily.current,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
                                                 text = apiState.lyricsSourceOrder.joinToString(" › ") { it.displayName },
-                                                style = MaterialTheme.typography.bodySmall,
+                                                style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        Spacer(Modifier.width(10.dp))
-                                        // ⚡ 视觉可点提示：整卡虽可点击，但没有任何 affordance，
-                                        //   用户会以为"这里不能点"。补一个胶囊按钮 + 箭头。
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.secondaryContainer
+                                        Box(
+                                            modifier = Modifier.size(24.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = stringResource(R.string.setcat_api_lyrics_priority_action),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontFamily = LocalAppFontFamily.current,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                                )
-                                                Icon(
-                                                    Icons.Rounded.ChevronRight,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
+                                            Icon(
+                                                Icons.Rounded.ChevronRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
                                 }
@@ -2397,6 +2385,13 @@ fun SettingsCategoryScreen(
                             }
 
                             SettingsSubsection(title = stringResource(R.string.setcat_queue_transitions)) {
+                                SettingsItem(
+                                    title = stringResource(R.string.transition_settings_title),
+                                    subtitle = stringResource(R.string.transition_entry_subtitle),
+                                    leadingIcon = { Icon(Icons.Rounded.SwapVert, null, tint = MaterialTheme.colorScheme.secondary) },
+                                    trailingIcon = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = { navController.navigateSafely(Screen.TransitionSettings.route) }
+                                )
                                 ThemeSelectorItem(
                                     label = stringResource(R.string.setcat_crossfade_label),
                                     description = stringResource(R.string.setcat_crossfade_desc),
@@ -2649,7 +2644,11 @@ fun SettingsCategoryScreen(
                                         )
                                     },
                                     primaryActionLabel = stringResource(R.string.setcat_select_export),
-                                    onPrimaryAction = { showExportDataDialog = true },
+                                    onPrimaryAction = {
+                                        // 预估全部模块的条目数，后续勾选变化也能立即显示。
+                                        settingsViewModel.refreshBackupEntryEstimates()
+                                        showExportDataDialog = true
+                                    },
                                     enabled = !uiState.isDataTransferInProgress
                                 )
                             }
@@ -3162,7 +3161,7 @@ fun SettingsCategoryScreen(
     )
 
     if (showPaletteRegenerateSheet) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = {
                 if (!isAnyPaletteRegenerateRunning) {
                     showPaletteRegenerateSheet = false
@@ -3483,6 +3482,7 @@ fun SettingsCategoryScreen(
             title = stringResource(R.string.setcat_export_backup_title),
             supportingText = stringResource(R.string.backup_dialog_supporting_export),
             selectedSections = exportSections,
+            entryCounts = uiState.backupEntryEstimates,
             confirmLabel = stringResource(R.string.backup_confirm_export_pxpl),
             inProgress = uiState.isDataTransferInProgress,
             onDismiss = { showExportDataDialog = false },
@@ -3539,6 +3539,45 @@ fun SettingsCategoryScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showExportFormatDialog = false
+                    if (BackupSection.CREDENTIALS in exportSections) {
+                        // 勾选账号与凭据时，落盘前再确认一次。
+                        showExportSensitiveConfirm = true
+                    } else {
+                        val fileName = if (exportFormat == BackupFormat.EXTERNAL_PXPDAT) {
+                            "XiangsuPlayer_${System.currentTimeMillis()}.pxpbak"
+                        } else {
+                            backupFileNameFormat.format(System.currentTimeMillis())
+                        }
+                        exportLauncher.launch(fileName)
+                    }
+                }) {
+                    Text(stringResource(R.string.backup_confirm_export_pxpl))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExportFormatDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (showExportSensitiveConfirm) {
+        PixelAlertDialog(
+            icon = { Icon(painterResource(R.drawable.rounded_key_vertical_24), null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(stringResource(R.string.backup_sensitive_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.backup_sensitive_confirm_body,
+                        stringResource(R.string.backup_sensitive_items)
+                    )
+                )
+            },
+            onDismissRequest = { showExportSensitiveConfirm = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExportSensitiveConfirm = false
                     val fileName = if (exportFormat == BackupFormat.EXTERNAL_PXPDAT) {
                         "XiangsuPlayer_${System.currentTimeMillis()}.pxpbak"
                     } else {
@@ -3550,7 +3589,7 @@ fun SettingsCategoryScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showExportFormatDialog = false }) {
+                TextButton(onClick = { showExportSensitiveConfirm = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -3564,6 +3603,8 @@ fun SettingsCategoryScreen(
             ImportModuleSelectionDialog(
                 plan = restorePlan,
                 inProgress = uiState.isDataTransferInProgress,
+                restoreMode = restorePlan.restoreMode,
+                onRestoreModeChange = { settingsViewModel.setRestoreMode(it) },
                 onDismiss = {
                     showImportFlow = false
                     importFileUri = null
@@ -3575,9 +3616,11 @@ fun SettingsCategoryScreen(
                 },
                 onSelectionChanged = { settingsViewModel.updateRestorePlanSelection(it) },
                 onConfirm = {
-                    settingsViewModel.restoreFromPlan(importFileUri!!)
-                    showImportFlow = false
+                    // 不立即恢复：先二次确认（覆盖模式额外警示）
+                    pendingRestoreUri = importFileUri
                     importFileUri = null
+                    showImportFlow = false
+                    showRestoreConfirm = true
                 }
             )
         } else {
@@ -3599,6 +3642,77 @@ fun SettingsCategoryScreen(
                 onRemoveHistoryEntry = { settingsViewModel.removeBackupHistoryEntry(it) }
             )
         }
+    }
+
+    val pendingRestorePlan = uiState.restorePlan
+    if (showRestoreConfirm && pendingRestorePlan != null) {
+        val isOverwrite = pendingRestorePlan.restoreMode == RestoreMode.OVERWRITE
+        PixelAlertDialog(
+            icon = {
+                Icon(
+                    painter = painterResource(R.drawable.rounded_upload_file_24),
+                    contentDescription = null,
+                    tint = if (isOverwrite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text(stringResource(R.string.backup_restore_confirm_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.backup_restore_confirm_body,
+                            pendingRestorePlan.selectedModules.size,
+                            stringResource(
+                                if (isOverwrite) {
+                                    R.string.backup_restore_mode_overwrite_short
+                                } else {
+                                    R.string.backup_restore_mode_merge_short
+                                }
+                            )
+                        )
+                    )
+                    if (isOverwrite) {
+                        Text(
+                            text = stringResource(R.string.backup_restore_confirm_overwrite_warning),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            onDismissRequest = {
+                showRestoreConfirm = false
+                pendingRestoreUri = null
+                settingsViewModel.clearRestorePlan()
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val uri = pendingRestoreUri
+                    showRestoreConfirm = false
+                    pendingRestoreUri = null
+                    if (uri != null) {
+                        settingsViewModel.restoreFromPlan(uri)
+                    }
+                }) {
+                    Text(stringResource(R.string.backup_restore_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showRestoreConfirm = false
+                    pendingRestoreUri = null
+                    settingsViewModel.clearRestorePlan()
+                }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    uiState.restoreResult?.let { result ->
+        RestoreResultDialog(
+            result = result,
+            onDismiss = { settingsViewModel.dismissRestoreResult() }
+        )
     }
 
     // USB 设备选择对话框
@@ -3632,10 +3746,6 @@ private fun buildBackupSelectionSummary(context: Context, selected: Set<BackupSe
     } else {
         context.getString(R.string.backup_summary_partial, selected.size, total)
     }
-}
-
-private fun backupSectionIconRes(section: BackupSection): Int {
-    return section.iconRes
 }
 
 @Composable
@@ -3703,13 +3813,13 @@ private fun BackupSectionSelectionDialog(
     title: String,
     supportingText: String,
     selectedSections: Set<BackupSection>,
+    entryCounts: Map<BackupSection, Int>,
     confirmLabel: String,
     inProgress: Boolean,
     onDismiss: () -> Unit,
     onSelectionChanged: (Set<BackupSection>) -> Unit,
     onConfirm: () -> Unit
 ) {
-    val listState = rememberLazyListState()
     val selectedCount = selectedSections.size
     val totalCount = BackupSection.entries.size
     val transitionState = remember { MutableTransitionState(false) }
@@ -3932,157 +4042,29 @@ private fun BackupSectionSelectionDialog(
                                 }
                             }
 
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(BackupSection.entries, key = { it.key }) { section ->
-                                    val isSelected = section in selectedSections
-                                    BackupSectionSelectableCard(
-                                        section = section,
-                                        selected = isSelected,
-                                        enabled = !inProgress,
-                                        onToggle = {
-                                            onSelectionChanged(
-                                                if (isSelected) selectedSections - section else selectedSections + section
-                                            )
-                                        }
-                                    )
-                                }
+                            if (BackupSection.CREDENTIALS in selectedSections) {
+                                BackupSensitiveWarningCard()
                             }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-@Composable
-private fun BackupSectionSelectableCard(
-    section: BackupSection,
-    selected: Boolean,
-    enabled: Boolean,
-    detail: ModuleRestoreDetail? = null,
-    onToggle: () -> Unit
-) {
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-        } else {
-            Color.Transparent
-        },
-        label = "backup_section_border"
-    )
-    val borderWidth by animateDpAsState(
-        targetValue = if (selected) 2.5.dp else 1.dp,
-        label = "backup_section_border_width"
-    )
-    val iconContainerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        },
-        label = "backup_section_icon_bg"
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        label = "backup_section_icon_tint"
-    )
 
-    Surface(
-        onClick = onToggle,
-        enabled = enabled,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(width = borderWidth, color = borderColor),
-        tonalElevation = if (selected) 2.dp else 0.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    color = iconContainerColor,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(backupSectionIconRes(section)),
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = section.label,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = LocalAppFontFamily.current
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = section.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (detail != null && detail.entryCount > 0) {
-                        Text(
-                            text = stringResource(R.string.backup_entries_will_replace, detail.entryCount),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                }
-
-                Switch(
-                    checked = selected,
-                    onCheckedChange = { onToggle() },
-                    enabled = enabled,
-                    thumbContent = {
-                        AnimatedContent(
-                            targetState = selected,
-                            transitionSpec = { fadeIn(tween(100)) togetherWith fadeOut(tween(100)) },
-                            label = "switch_thumb_icon"
-                        ) { isSelected ->
-                            Icon(
-                                imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.Close,
-                                contentDescription = null,
-                                modifier = Modifier.size(SwitchDefaults.IconSize)
+                            BackupSectionGroupedSelectionList(
+                                availableSections = BackupSection.entries.toSet(),
+                                selectedSections = selectedSections,
+                                enabled = !inProgress,
+                                entryCounts = entryCounts,
+                                countText = { _, count ->
+                                    stringResource(R.string.backup_entries_estimated, count)
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(
+                                    bottom = MiniPlayerHeight +
+                                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                                        18.dp
+                                ),
+                                onSelectionChanged = onSelectionChanged
                             )
                         }
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary,
-                        checkedIconColor = MaterialTheme.colorScheme.primary,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                )
+                    }
+                }
             }
         }
     }
@@ -4134,15 +4116,6 @@ private fun BackupTransferProgressDialog(progress: BackupTransferProgressUpdate)
         label = "BackupTransferProgress"
     )
     val progressPercent = (animatedProgress * 100f).roundToInt().coerceIn(0, 100)
-    val statusText = when (progress.operation) {
-        BackupOperationType.EXPORT -> stringResource(R.string.backup_exporting)
-        else -> stringResource(R.string.backup_importing)
-    }
-    val stepText = stringResource(
-        R.string.backup_step_format,
-        progress.step.coerceAtLeast(1),
-        progress.totalSteps
-    )
 
     Dialog(
         onDismissRequest = {},
@@ -4159,10 +4132,11 @@ private fun BackupTransferProgressDialog(progress: BackupTransferProgressUpdate)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // 标题：创建备份 / 恢复备份
                 Text(
                     text = if (progress.operation == BackupOperationType.EXPORT) {
                         stringResource(R.string.backup_dialog_creating)
@@ -4174,53 +4148,52 @@ private fun BackupTransferProgressDialog(progress: BackupTransferProgressUpdate)
                     fontWeight = FontWeight.SemiBold
                 )
 
-                Box(
-                    modifier = Modifier
-                        .size(96.dp)
-                        .padding(vertical = 20.dp),
-                    contentAlignment = Alignment.Center
+                // 大号百分比 + 步进 —— 只保留这一处「数字型」进度，不再叠加环形转圈
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LoadingIndicator(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .scale(1.84f),
+                    Text(
+                        text = stringResource(R.string.presentation_batch_f_percent, progressPercent),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = stringResource(R.string.presentation_batch_f_percent, progressPercent),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = MaterialTheme.typography.labelLarge.fontSize * 1.4f
+                        text = stringResource(
+                            R.string.backup_step_ratio,
+                            progress.step.coerceAtLeast(1),
+                            progress.totalSteps
                         ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
 
+                // 进度条：单一进度来源，圆角与对话框一致
                 LinearWavyProgressIndicator(
                     progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(8.dp)
+                        .height(10.dp)
                         .clip(RoundedCornerShape(50)),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
 
+                // 当前动作（正在准备 / 正在收集 歌单 / 正在打包）
                 Text(
                     text = progress.title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    minLines = 1,
+                    maxLines = 2
                 )
 
-                Text(
-                    text = stringResource(R.string.presentation_batch_f_status_bullet_step, statusText, stepText),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-
+                // 说明文字：淡一点，切换时淡入淡出，避免整块跳动
                 AnimatedContent(
                     targetState = progress.detail,
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -4230,18 +4203,13 @@ private fun BackupTransferProgressDialog(progress: BackupTransferProgressUpdate)
                         text = animatedDetail,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        minLines = 2
                     )
                 }
 
-                progress.section?.let { section ->
-                    Text(
-                        text = section.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                // 当前模块名已经包含在 progress.title 里（例如「正在收集 歌单」），
+                // 不再单独加一行/一个胶囊，避免同一个名字出现两次
             }
         }
     }
@@ -4646,6 +4614,8 @@ private fun BackupHistoryCard(
 private fun ImportModuleSelectionDialog(
     plan: RestorePlan,
     inProgress: Boolean,
+    restoreMode: RestoreMode,
+    onRestoreModeChange: (RestoreMode) -> Unit,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onSelectionChanged: (Set<BackupSection>) -> Unit,
@@ -4654,6 +4624,8 @@ private fun ImportModuleSelectionDialog(
     BackupModuleSelectionDialog(
         plan = plan,
         inProgress = inProgress,
+        restoreMode = restoreMode,
+        onRestoreModeChange = onRestoreModeChange,
         onDismiss = onDismiss,
         onBack = onBack,
         onSelectionChanged = onSelectionChanged,
@@ -4824,6 +4796,45 @@ fun SettingsSubsection(
     }
     if (addBottomSpace) {
         Spacer(modifier = Modifier.height(10.dp))
+    }
+}
+
+/** USB DAC 设置里的只读信息行：视觉对齐 [SettingsItem]，但没有点击行为。 */
+@Composable
+private fun UsbInfoRow(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier.padding(end = 16.dp).size(24.dp),
+                contentAlignment = Alignment.Center,
+            ) { icon() }
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

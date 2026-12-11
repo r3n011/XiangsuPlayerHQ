@@ -122,7 +122,7 @@ object AudioMetadataReader {
     private fun readInternal(file: File, readArtwork: Boolean = true): AudioMetadata? {
         val startNanos = System.nanoTime()
         val ext = file.extension.lowercase()
-        val isDff = ext in setOf("dff", "dsd", "dif")
+        val isDff = ext in setOf("dff", "dsd", "dif", "dsf")
         return try {
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                 // Get audio properties for duration
@@ -197,6 +197,14 @@ object AudioMetadataReader {
                     Timber.tag(TAG).d("DFF file with limited tags: ${file.name}, using filename as fallback")
                 }
 
+                // DSF/DFF 的时长由 TagLib 算不可靠（DSF 会把 DSD 位率当 PCM 采样率，
+                // 时长飙到上百小时）。用 DSD 帧数 ÷ 位率重算，拿不到就沿用原值。
+                val dsdDurationMs = if (isDff) {
+                    runCatching {
+                        com.theveloper.pixelplay.utils.DffDecoder.readDsdTimingMs(file.absolutePath)
+                    }.getOrNull()
+                } else null
+
                 AudioMetadata(
                     title = title ?: fallback?.title,
                     artist = artist ?: fallback?.artist,
@@ -205,7 +213,7 @@ object AudioMetadataReader {
                     genre = genre ?: fallback?.genre,
                     composer = composer ?: fallback?.composer,
                     lyrics = lyrics ?: fallback?.lyrics,
-                    durationMs = durationMs ?: fallback?.durationMs,
+                    durationMs = dsdDurationMs ?: durationMs ?: fallback?.durationMs,
                     trackNumber = trackNumber ?: fallback?.trackNumber,
                     discNumber = discNumber ?: fallback?.discNumber,
                     year = year ?: fallback?.year,

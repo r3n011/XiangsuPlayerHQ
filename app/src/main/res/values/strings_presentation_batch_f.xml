@@ -244,6 +244,8 @@
     <string name="presentation_batch_f_progress_track_subtitle">Choose how the playback progress bar is drawn.</string>
     <string name="presentation_batch_f_progress_thumb_heading">Thumb style</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">Choose the handle used to scrub through the song.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">This track style does not show a thumb. Choose another track style to customize the thumb and rotation.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">Available only when the selected track shows a thumb.</string>
     <string name="presentation_batch_f_progress_rotate_title">Rotate while playing</string>
     <string name="presentation_batch_f_progress_rotate_subtitle">Continuously spin the thumb during playback.</string>
 

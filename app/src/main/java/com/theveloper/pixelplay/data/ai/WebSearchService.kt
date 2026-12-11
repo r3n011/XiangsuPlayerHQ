@@ -33,7 +33,13 @@ class WebSearchService @Inject constructor(
         private val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
         private val TAG_RE = Regex("<[^>]*>")
-        private val ENTITY_RE = Regex("&(nbsp|amp|lt|gt|quot|#39|apos);")
+        private val ENTITY_RE =
+            Regex("&(nbsp|amp|lt|gt|quot|apos|ensp|emsp|thinsp|mdash|ndash|hellip|middot|rsquo|lsquo|rdquo|ldquo|bull|copy);")
+        private val NUMERIC_ENTITY_RE = Regex("&#(x?[0-9a-fA-F]+);")
+        private val WHITESPACE_RE = Regex("[\\s\\u00a0\\u2000-\\u200a\\u202f\\u205f\\u3000]+")
+        private const val EN_SPACE = " "
+        private const val EM_SPACE = " "
+        private const val THIN_SPACE = " "
     }
 
     /**
@@ -79,21 +85,53 @@ class WebSearchService @Inject constructor(
 
     private data class Anchor(val title: String, val url: String)
 
-    /** 从结果块里取第一个裸 http 链接及其锚文本。 */
+    /**
+     * 从结果块里取结果标题链接。
+     *
+     * 必应现在的结果块里 `<a>` 的属性顺序不固定（`class` / `aria-label` 在前、
+     * `href` 在后），而且块内第一个 `<a>` 往往是站点图标（内部只有 `<div>`，
+     * 没有可读标题）—— 所以不能假设 `<a href="http` 紧贴标签开头。
+     * 优先取 `<h2>` 里的主结果链接，再回退到任意第一个带 http 链接的 `<a>`。
+     */
     private fun extractAnchor(block: String): Anchor? {
-        val marker = "<a href=\"http"
-        val aStart = block.indexOf(marker)
-        if (aStart < 0) return null
-        val hrefStart = aStart + marker.length
-        val hrefEnd = block.indexOf('"', hrefStart)
-        if (hrefEnd < 0) return null
-        val url = block.substring(hrefStart, hrefEnd)
+        val h2Start = block.indexOf("<h2")
+        if (h2Start >= 0) {
+            val h2End = block.indexOf("</h2>", h2Start)
+            val region = if (h2End > h2Start) block.substring(h2Start, h2End) else block.substring(h2Start)
+            anchorIn(region)?.let { return it }
+        }
+        var from = 0
+        while (true) {
+            val aStart = block.indexOf("<a", from)
+            if (aStart < 0) return null
+            anchorIn(block.substring(aStart))?.let { return it }
+            from = aStart + 2
+        }
+    }
 
-        val gt = block.indexOf('>', aStart)
-        val aClose = block.indexOf("</a>", aStart)
-        if (gt < 0 || aClose <= gt) return null
-        val title = cleanText(block.substring(gt + 1, aClose))
-        if (url.isBlank() || title.isBlank()) return null
+    /** 取区域内第一个可用的 `<a>`；链接不属于该标签或锚文本为空时返回 null。 */
+    private fun anchorIn(region: String): Anchor? {
+        val aStart = region.indexOf("<a")
+        if (aStart < 0) return null
+        val frag = region.substring(aStart)
+
+        val gt = frag.indexOf('>')
+        if (gt < 0) return null
+
+        // href 必须落在这个 <a> 自己的开标签里，否则会串到后面的链接上去
+        val hrefMarker = "href=\""
+        val hrefAt = frag.indexOf(hrefMarker)
+        if (hrefAt < 0 || hrefAt > gt) return null
+        val urlStart = hrefAt + hrefMarker.length
+        val urlEnd = frag.indexOf('"', urlStart)
+        if (urlEnd < 0) return null
+        val url = frag.substring(urlStart, urlEnd)
+        if (!url.startsWith("http")) return null
+
+        val aClose = frag.indexOf("</a>", gt)
+        if (aClose < 0) return null
+        val title = cleanText(frag.substring(gt + 1, aClose))
+        if (title.isBlank()) return null
         return Anchor(title, url)
     }
 
@@ -105,7 +143,7 @@ class WebSearchService @Inject constructor(
         return cleanText(block.substring(pStart, pEnd))
     }
 
-    /** 去除 HTML 标签、还原常用实体、压缩空白。 */
+    /** 去除 HTML 标签、还原常用实体（含 `&#0183;` 这类数字实体）、压缩空白。 */
     private fun cleanText(raw: String): String {
         var s = TAG_RE.replace(raw, " ")
         s = ENTITY_RE.replace(s) {
@@ -115,10 +153,33 @@ class WebSearchService @Inject constructor(
                 "lt" -> "<"
                 "gt" -> ">"
                 "quot" -> "\""
-                "apos", "#39" -> "'"
+                "apos" -> "'"
+                "ensp" -> EN_SPACE
+                "emsp" -> EM_SPACE
+                "thinsp" -> THIN_SPACE
+                "mdash" -> "—"
+                "ndash" -> "–"
+                "hellip" -> "…"
+                "middot" -> "·"
+                "rsquo" -> "’"
+                "lsquo" -> "‘"
+                "rdquo" -> "”"
+                "ldquo" -> "“"
+                "bull" -> "•"
+                "copy" -> "©"
                 else -> it.value
             }
         }
-        return s.replace(Regex("[\\s\u00a0]+"), " ").trim()
+        s = NUMERIC_ENTITY_RE.replace(s) {
+            val digits = it.groupValues[1]
+            val code = if (digits.startsWith("x") || digits.startsWith("X")) {
+                digits.substring(1).toIntOrNull(16)
+            } else {
+                digits.toIntOrNull()
+            }
+            if (code == null || code < 0x20 || code > 0x10FFFF) it.value
+            else runCatching { String(Character.toChars(code)) }.getOrElse { _ -> it.value }
+        }
+        return s.replace(WHITESPACE_RE, " ").trim()
     }
 }

@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -29,8 +30,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -57,13 +59,16 @@ import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.research.ResearchPhase
 import com.theveloper.pixelplay.data.research.ResearchUiState
 import com.theveloper.pixelplay.presentation.viewmodel.ResearchViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
  * 设置 → 听歌数据研究计划 活动页。
  *
- * 页面生命周期引导（规范 05 §1.1）：同一套卡片按 [ResearchPhase] 换文案/颜色/主按钮，
- * 顶部只出现一条当前状态提示；天数/剩余量一律来自服务端状态，客户端只展示。
+ * 页面生命周期引导（规范 05 §1.1 / 服务端契约 v1）：同一套卡片按 [ResearchPhase] 换文案/颜色/主按钮。
+ * v1 起 minEvents 恒为 0（上传无最低条数门槛），因此本页不再出现「还差 N 首」类文案；
+ * 余额、密钥、设备名、各类日期全部来自 /status，客户端只展示与本地化格式化。
  */
 @Composable
 fun ResearchSettingsContent(
@@ -77,6 +82,20 @@ fun ResearchSettingsContent(
 
     var showExitDialog by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
+    var showRecoveryDialog by remember { mutableStateOf(false) }
+    var recoverySuffix by remember { mutableStateOf("") }
+    var recoveryBusy by remember { mutableStateOf(false) }
+    var recoveryMessage by remember { mutableStateOf<String?>(null) }
+    var recoveredLicense by remember { mutableStateOf<String?>(null) }
+    var recoveryEmail by remember { mutableStateOf("") }
+    var showEmailDialog by remember { mutableStateOf(false) }
+    var emailDraft by remember { mutableStateOf("") }
+    var emailBusy by remember { mutableStateOf(false) }
+    var emailMessage by remember { mutableStateOf<String?>(null) }
+    var showCaptchaDialog by remember { mutableStateOf(false) }
+    var showUnfreezeDialog by remember { mutableStateOf(false) }
+    var showDeviceNameDialog by remember { mutableStateOf(false) }
+    var showKeyPlain by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -110,23 +129,57 @@ fun ResearchSettingsContent(
 
         when (uiState.phase) {
             ResearchPhase.NOT_PARTICIPATING -> NotParticipatingCard(
-                onJoin = { onOpenLegal(true) }
+                onJoin = { showCaptchaDialog = true },
+                onRecover = {
+                    recoverySuffix = ""
+                    recoveryMessage = null
+                    recoveredLicense = null
+                    showRecoveryDialog = true
+                }
             )
-            ResearchPhase.COOLDOWN -> CooldownCard(uiState)
+            ResearchPhase.COOLDOWN -> CooldownCard(
+                uiState = uiState,
+                onUnfreeze = { showUnfreezeDialog = true }
+            )
             ResearchPhase.ENDED -> EndedCard()
             else -> ParticipatingContent(
                 uiState = uiState,
                 viewModel = viewModel,
+                showKeyPlain = showKeyPlain,
+                onToggleKeyVisibility = { showKeyPlain = !showKeyPlain },
+                onCopyKey = { key ->
+                    clipboard.setText(AnnotatedString(key))
+                    toastText = context.getString(R.string.research_key_copied)
+                },
+                onEditDeviceName = { showDeviceNameDialog = true },
                 onOpenLegal = { onOpenLegal(false) },
                 onOpenNotices = onOpenNotices,
                 onExport = { exportLauncher.launch("xiangsplayer_listen_records.json") },
-                onCopyKey = {
-                    uiState.licenseKeyMasked?.let {
-                        clipboard.setText(AnnotatedString(it))
-                        toastText = it
-                    }
-                },
                 onConfirmExit = { showExitDialog = true }
+            )
+        }
+
+        // 联系邮箱（可选、不验证）：仅用于找回密钥核对
+        if (uiState.licenseKeyMasked != null && uiState.phase != ResearchPhase.COOLDOWN) {
+            Spacer(Modifier.height(10.dp))
+            ContactEmailRow(
+                email = uiState.email,
+                onEdit = {
+                    emailDraft = uiState.email
+                    emailMessage = null
+                    showEmailDialog = true
+                }
+            )
+        }
+
+        // 额度变更 / 密钥恢复等一次性提示（来自服务端 quota.updatedAt 变化）
+        uiState.notice?.let { message ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { viewModel.dismissNotice() },
             )
         }
 
@@ -138,6 +191,54 @@ fun ResearchSettingsContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (showCaptchaDialog) {
+        ResearchCaptchaDialog(
+            uiState = uiState,
+            onLoad = { viewModel.requestCaptcha() },
+            onConfirm = { answer, deviceName ->
+                viewModel.confirmCaptcha(answer, deviceName)
+                showCaptchaDialog = false
+                onOpenLegal(true)
+            },
+            onDismiss = {
+                showCaptchaDialog = false
+                viewModel.cancelCaptcha()
+            }
+        )
+    }
+
+    if (showUnfreezeDialog) {
+        UnfreezeDialog(
+            uiState = uiState,
+            onConfirm = { code ->
+                viewModel.unfreeze(code) { ok ->
+                    if (ok) {
+                        showUnfreezeDialog = false
+                        toastText = context.getString(R.string.research_unfreeze_success)
+                    }
+                }
+            },
+            onDismiss = { showUnfreezeDialog = false },
+            onClearError = { viewModel.clearUnfreezeError() }
+        )
+    }
+
+    if (showDeviceNameDialog) {
+        DeviceNameDialog(
+            current = uiState.deviceName,
+            saving = uiState.deviceNameSaving,
+            onConfirm = { value ->
+                viewModel.updateDeviceName(value) { ok ->
+                    showDeviceNameDialog = false
+                    toastText = context.getString(
+                        if (ok) R.string.research_device_name_saved else R.string.research_device_name_failed
+                    )
+                }
+            },
+            onDismiss = { showDeviceNameDialog = false }
+        )
     }
 
     if (showExitDialog) {
@@ -174,12 +275,454 @@ fun ResearchSettingsContent(
             }
         )
     }
+
+    if (showRecoveryDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!recoveryBusy) showRecoveryDialog = false },
+            title = { Text(stringResource(R.string.research_recover_title)) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.research_recover_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = recoverySuffix,
+                        onValueChange = {
+                            recoverySuffix = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(4)
+                            recoveryMessage = null
+                        },
+                        enabled = recoveredLicense == null && !recoveryBusy,
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.research_recover_suffix_label)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = recoveryEmail,
+                        onValueChange = {
+                            recoveryEmail = it.trim()
+                            recoveryMessage = null
+                        },
+                        enabled = recoveredLicense == null && !recoveryBusy,
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.research_recover_email_label)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    recoveredLicense?.let { key ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.research_recover_found_fmt, maskResearchKey(key)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    recoveryMessage?.let { message ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !recoveryBusy && (recoveredLicense != null || recoverySuffix.length == 4),
+                    onClick = {
+                        val found = recoveredLicense
+                        if (found != null) {
+                            recoveryBusy = true
+                            viewModel.adoptKey(found) { ok ->
+                                recoveryBusy = false
+                                if (ok) {
+                                    showRecoveryDialog = false
+                                } else {
+                                    recoveryMessage = context.getString(R.string.research_recover_failed)
+                                }
+                            }
+                        } else {
+                            recoveryBusy = true
+                            viewModel.lookupKey(recoverySuffix, recoveryEmail) { result, error ->
+                                recoveryBusy = false
+                                if (result != null && result.licenseKey.isNotBlank()) {
+                                    recoveredLicense = result.licenseKey
+                                    recoveryMessage = result.keyStatus.ifBlank { "—" }
+                                } else {
+                                    recoveryMessage = error
+                                        ?: context.getString(R.string.research_recover_not_found)
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        if (recoveredLicense == null) stringResource(R.string.research_recover_query)
+                        else stringResource(R.string.research_recover_apply)
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !recoveryBusy,
+                    onClick = { showRecoveryDialog = false }
+                ) {
+                    Text(stringResource(R.string.research_cancel))
+                }
+            }
+        )
+    }
+
+    if (showEmailDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!emailBusy) showEmailDialog = false },
+            title = { Text(stringResource(R.string.research_email_title)) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.research_email_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = emailDraft,
+                        onValueChange = {
+                            emailDraft = it.trim()
+                            emailMessage = null
+                        },
+                        enabled = !emailBusy,
+                        singleLine = true,
+                        label = { Text("name@example.com") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    emailMessage?.let { message ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !emailBusy,
+                    onClick = {
+                        emailBusy = true
+                        viewModel.updateEmail(emailDraft) { ok ->
+                            emailBusy = false
+                            if (ok) {
+                                showEmailDialog = false
+                            } else {
+                                emailMessage = context.getString(R.string.research_email_save_failed)
+                            }
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.research_device_name_save))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !emailBusy,
+                    onClick = { showEmailDialog = false }
+                ) {
+                    Text(stringResource(R.string.research_cancel))
+                }
+            }
+        )
+    }
+}
+
+/* ── 加入验证码（活动页 / 协议页共用） ─────────────────────────────────── */
+
+@Composable
+internal fun ResearchCaptchaDialog(
+    uiState: ResearchUiState,
+    onLoad: () -> Unit,
+    onConfirm: (answer: String, deviceName: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var answer by remember { mutableStateOf("") }
+    var selectedOption by remember { mutableStateOf<String?>(null) }
+    var deviceName by remember {
+        mutableStateOf(uiState.deviceName.ifBlank { defaultResearchDeviceName() })
+    }
+    LaunchedEffect(Unit) { onLoad() }
+
+    val captcha = uiState.captcha
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.research_captcha_title)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = deviceName,
+                    onValueChange = { deviceName = it.take(40) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.research_device_name_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                when {
+                    uiState.captchaLoading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.research_captcha_loading),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    captcha == null -> Column {
+                        Text(
+                            text = researchErrorCodeText(uiState.captchaErrorCode)
+                                ?: stringResource(R.string.research_captcha_load_failed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = onLoad) {
+                            Text(stringResource(R.string.research_captcha_retry))
+                        }
+                    }
+                    else -> Column {
+                        Text(
+                            text = stringResource(R.string.research_captcha_question_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = captcha.question,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        captcha.options.forEach { option ->
+                            CaptchaOptionRow(
+                                text = option,
+                                selected = selectedOption == option,
+                                onClick = {
+                                    selectedOption = option
+                                    answer = option
+                                }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = answer,
+                            onValueChange = {
+                                answer = it
+                                selectedOption = null
+                            },
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.research_captcha_answer_label)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (captcha.expiresAt > 0) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.research_captcha_expires_fmt,
+                                    researchDateTime(captcha.expiresAt)
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = captcha != null && answer.isNotBlank() && !uiState.captchaLoading,
+                onClick = { onConfirm(answer, deviceName) }
+            ) {
+                Text(stringResource(R.string.research_captcha_continue))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.research_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun CaptchaOptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    Surface(
+        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/* ── 解冻 / 设备名对话框 ───────────────────────────────────────────────── */
+
+@Composable
+private fun UnfreezeDialog(
+    uiState: ResearchUiState,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onClearError: () -> Unit,
+) {
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!uiState.unfreezeBusy) onDismiss() },
+        title = { Text(stringResource(R.string.research_unfreeze_title)) },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(R.string.research_unfreeze_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = {
+                        code = it.trim()
+                        onClearError()
+                    },
+                    enabled = !uiState.unfreezeBusy,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.research_unfreeze_code_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                researchErrorCodeText(uiState.unfreezeErrorCode)?.let { message ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !uiState.unfreezeBusy && code.isNotBlank(),
+                onClick = { onConfirm(code) }
+            ) {
+                Text(stringResource(R.string.research_unfreeze_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !uiState.unfreezeBusy, onClick = onDismiss) {
+                Text(stringResource(R.string.research_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun DeviceNameDialog(
+    current: String,
+    saving: Boolean,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draft by remember { mutableStateOf(current) }
+    val valid = draft.trim().isNotEmpty() && draft.trim().length <= 40
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(stringResource(R.string.research_device_name_label)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(40) },
+                    enabled = !saving,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.research_device_name_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (!valid) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.research_device_name_invalid),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !saving && valid,
+                onClick = { onConfirm(draft.trim()) }
+            ) {
+                Text(stringResource(R.string.research_device_name_save))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = onDismiss) {
+                Text(stringResource(R.string.research_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun ContactEmailRow(email: String, onEdit: () -> Unit) {
+    SettingsCard {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.research_email_row_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onEdit) {
+                    Text(stringResource(R.string.research_device_name_edit))
+                }
+            }
+            Text(
+                text = email.ifBlank { stringResource(R.string.research_email_not_set) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (email.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.research_email_row_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun maskResearchKey(key: String): String {
+    if (key.length <= 8) return key
+    val prefix = key.substringBefore('-')
+    val tail = key.substringAfterLast('-')
+    return "$prefix-****-****-$tail"
 }
 
 /* ── 未参与 / 冷却 / 已截止 ───────────────────────────────────────────── */
 
 @Composable
-private fun NotParticipatingCard(onJoin: () -> Unit) {
+private fun NotParticipatingCard(onJoin: () -> Unit, onRecover: () -> Unit) {
     SettingsCard {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -201,7 +744,7 @@ private fun NotParticipatingCard(onJoin: () -> Unit) {
             Button(
                 onClick = onJoin,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(22.dp),
             ) {
                 Text(stringResource(R.string.research_join))
             }
@@ -211,24 +754,44 @@ private fun NotParticipatingCard(onJoin: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onRecover) {
+                Text(stringResource(R.string.research_recover_entry))
+            }
         }
     }
 }
 
 @Composable
-private fun CooldownCard(uiState: ResearchUiState) {
-    val daysLeft = ((uiState.cooldownUntil - System.currentTimeMillis() / 1000)
-        .coerceAtLeast(0) + 86399) / 86400
+private fun CooldownCard(uiState: ResearchUiState, onUnfreeze: () -> Unit) {
     SettingsCard {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = stringResource(R.string.research_cooldown_title),
+                text = stringResource(R.string.research_withdrawn_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(6.dp))
+            if (uiState.withdrawnAt > 0) {
+                Text(
+                    text = stringResource(
+                        R.string.research_withdrawn_at_fmt,
+                        researchDateTime(uiState.withdrawnAt)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(2.dp))
+            }
             Text(
-                text = stringResource(R.string.research_cooldown_left_fmt, daysLeft),
+                text = if (uiState.cooldownUntil > 0) {
+                    stringResource(
+                        R.string.research_cooldown_until_fmt,
+                        researchDateTime(uiState.cooldownUntil)
+                    )
+                } else {
+                    stringResource(R.string.research_cooldown_until_none)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -238,6 +801,10 @@ private fun CooldownCard(uiState: ResearchUiState) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onUnfreeze) {
+                Text(stringResource(R.string.research_unfreeze_entry))
+            }
         }
     }
 }
@@ -267,15 +834,18 @@ private fun EndedCard() {
 private fun ParticipatingContent(
     uiState: ResearchUiState,
     viewModel: ResearchViewModel,
+    showKeyPlain: Boolean,
+    onToggleKeyVisibility: () -> Unit,
+    onCopyKey: (String) -> Unit,
+    onEditDeviceName: () -> Unit,
     onOpenLegal: () -> Unit,
     onOpenNotices: () -> Unit,
     onExport: () -> Unit,
-    onCopyKey: () -> Unit,
     onConfirmExit: () -> Unit
 ) {
     val context = LocalContext.current
 
-    // 状态卡
+    // 状态卡：阶段 + 密钥 + 设备名
     SettingsSubsection(title = stringResource(R.string.research_state_label)) {
         SettingsCard {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -291,25 +861,22 @@ private fun ParticipatingContent(
                         CircularProgressIndicator(modifier = Modifier.size(18.dp))
                     }
                 }
-                uiState.licenseKeyMasked?.let { masked ->
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.research_key_label) + "：" + masked,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            Icons.Rounded.ContentCopy,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable { onCopyKey() },
-                        )
-                    }
-                }
+
+                KeyRow(
+                    licenseKey = uiState.licenseKey,
+                    keyStatus = uiState.keyStatus,
+                    visible = showKeyPlain,
+                    onToggleVisibility = onToggleKeyVisibility,
+                    onCopy = { key -> onCopyKey(key) },
+                )
+
+                Spacer(Modifier.height(12.dp))
+                DeviceNameRow(
+                    deviceName = uiState.deviceName,
+                    saving = uiState.deviceNameSaving,
+                    onEdit = onEditDeviceName,
+                )
+
                 uiState.uploadError?.let { error ->
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -322,15 +889,51 @@ private fun ParticipatingContent(
         }
     }
 
-    // 达标卡（规范 §3：名称 → 进度条 → 数值）
-    SettingsSubsection(title = stringResource(R.string.research_progress_title)) {
-        ProgressCard(uiState, onUploadClick = { viewModel.uploadNow() })
+    // 余额：剩余可用 / 总额度 + 进度条 + 重置日期 + 到期时间
+    SettingsSubsection(title = stringResource(R.string.research_section_quota)) {
+        QuotaCard(uiState)
     }
 
-    // 上传设置
+    // 上传：待传条数、上次/下次上传、上传开关
     SettingsSubsection(title = stringResource(R.string.research_section_upload)) {
         SettingsCard {
             Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = if (uiState.collectedEvents > 0) {
+                        stringResource(R.string.research_pending_events_fmt, uiState.collectedEvents)
+                    } else {
+                        stringResource(R.string.research_pending_events_none)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.research_upload_ready_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.research_last_upload) + "：" +
+                        formatLastUpload(context, uiState),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (uiState.nextUploadAfter > 0) {
+                        stringResource(
+                            R.string.research_next_upload_fmt,
+                            researchDateTime(uiState.nextUploadAfter)
+                        )
+                    } else {
+                        stringResource(R.string.research_next_upload_anytime)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
                 SwitchRow(
                     title = stringResource(R.string.research_switch_auto_daily),
                     note = stringResource(R.string.research_switch_auto_daily_note),
@@ -344,27 +947,12 @@ private fun ParticipatingContent(
                     checked = uiState.wifiOnly,
                     onCheckedChange = { viewModel.setWifiOnly(it) }
                 )
-                Spacer(Modifier.height(12.dp))
-                SwitchRow(
-                    title = stringResource(R.string.research_plaintext_switch),
-                    note = stringResource(R.string.research_plaintext_note),
-                    checked = uiState.plaintextEnabled,
-                    onCheckedChange = { viewModel.setPlaintextEnabled(it) }
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.research_last_upload) + "：" +
-                        formatLastUpload(context, uiState),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Spacer(Modifier.height(14.dp))
-                // 立即上传（显式按钮：规范 §2 结构第 4 项）
                 Button(
                     onClick = { viewModel.uploadNow() },
                     enabled = !uiState.uploadInProgress && uiState.collectedEvents > 0,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(22.dp),
                 ) {
                     if (uiState.uploadInProgress) {
                         CircularProgressIndicator(
@@ -421,6 +1009,196 @@ private fun ParticipatingContent(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
+}
+
+/* ── 密钥行：完整密钥（显示/隐藏、复制）+ 状态标签 ────────────────────── */
+
+@Composable
+private fun KeyRow(
+    licenseKey: String?,
+    keyStatus: String,
+    visible: Boolean,
+    onToggleVisibility: () -> Unit,
+    onCopy: (String) -> Unit,
+) {
+    val key = licenseKey.orEmpty()
+    if (key.isBlank()) return
+    Spacer(Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(R.string.research_key_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        KeyStatusTag(keyStatus)
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (visible) key else maskResearchKey(key),
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onToggleVisibility) {
+            Text(
+                text = stringResource(
+                    if (visible) R.string.research_key_hide else R.string.research_key_show
+                ),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        Icon(
+            Icons.Rounded.ContentCopy,
+            contentDescription = stringResource(R.string.research_key_copy),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(18.dp)
+                .clickable { onCopy(key) },
+        )
+    }
+}
+
+@Composable
+private fun KeyStatusTag(status: String) {
+    val label: String
+    val color: Color
+    when (status) {
+        "active" -> {
+            label = stringResource(R.string.research_key_status_active)
+            color = Color(0xFF2E9E5B)
+        }
+        "pending" -> {
+            label = stringResource(R.string.research_key_status_pending)
+            color = Color(0xFFFFB04A)
+        }
+        "disabled", "revoked" -> {
+            label = stringResource(R.string.research_key_status_revoked)
+            color = Color(0xFFE5484D)
+        }
+        "expired" -> {
+            label = stringResource(R.string.research_key_status_expired)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        else -> return
+    }
+    Surface(color = color.copy(alpha = 0.14f), shape = RoundedCornerShape(999.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+/* ── 设备名行（点按修改，失败保留旧值） ───────────────────────────────── */
+
+@Composable
+private fun DeviceNameRow(deviceName: String, saving: Boolean, onEdit: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !saving) { onEdit() },
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.research_device_name_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = deviceName.ifBlank { defaultResearchDeviceName() },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (saving) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        } else {
+            TextButton(onClick = onEdit) {
+                Text(stringResource(R.string.research_device_name_edit))
+            }
+        }
+    }
+}
+
+/* ── 余额卡：剩余 / 总额度 + 进度条 + 重置日期 + 到期时间 ─────────────── */
+
+@Composable
+private fun QuotaCard(uiState: ResearchUiState) {
+    val limit = uiState.quotaLimitTokens
+    val remaining = uiState.quotaRemainingTokens
+    val ratio = if (limit > 0) (remaining.toFloat() / limit).coerceIn(0f, 1f) else 0f
+    val barColor = when {
+        limit <= 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+        ratio < 0.05f -> Color(0xFFE5484D)
+        ratio < 0.2f -> Color(0xFFFFB04A)
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val now = System.currentTimeMillis() / 1000
+    val expired = uiState.expiresAt in 1..now
+
+    SettingsCard {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(
+                    R.string.research_balance_fmt,
+                    formatTokensWan(remaining),
+                    formatTokensWan(limit)
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (limit > 0) barColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(ratio)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(barColor),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = if (uiState.quotaResetAt > 0) {
+                    stringResource(
+                        R.string.research_quota_reset_fmt,
+                        researchDateTime(uiState.quotaResetAt)
+                    )
+                } else {
+                    stringResource(R.string.research_quota_reset_none)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = when {
+                    uiState.expiresAt <= 0 -> stringResource(R.string.research_none_value)
+                    expired -> stringResource(R.string.research_expired_value)
+                    else -> stringResource(
+                        R.string.research_valid_until_fmt,
+                        researchDateTime(uiState.expiresAt)
+                    )
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (expired) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /** 标准设置条目行（与其它设置页一致：40dp 圆角图标底 + 标题/副标题 + 箭头） */
@@ -489,8 +1267,8 @@ private fun ResearchActionRow(
 
 @Composable
 private fun phaseTitle(uiState: ResearchUiState): String = when (uiState.phase) {
-    ResearchPhase.COLLECTING -> stringResource(R.string.research_collecting_title)
-    ResearchPhase.READY_FIRST_UPLOAD -> stringResource(R.string.research_ready_title)
+    ResearchPhase.COLLECTING, ResearchPhase.READY_FIRST_UPLOAD ->
+        stringResource(R.string.research_ready_title)
     ResearchPhase.ACTIVE -> stringResource(
         R.string.research_active_quota_fmt,
         formatTokensWan(uiState.quotaUsedTokens),
@@ -517,212 +1295,6 @@ private fun phaseTitleColor(uiState: ResearchUiState): Color = when (uiState.pha
     ResearchPhase.EXPIRING_SOON, ResearchPhase.UPLOAD_FAILED -> MaterialTheme.colorScheme.error
     ResearchPhase.EXPIRED -> MaterialTheme.colorScheme.onSurfaceVariant
     else -> MaterialTheme.colorScheme.onSurface
-}
-
-/* ── 达标卡（规范 §3：名称（左）→ 进度条（中）→ 数值（右）） ───────────── */
-
-@Composable
-private fun ProgressCard(uiState: ResearchUiState, onUploadClick: () -> Unit) {
-    val invalid = uiState.phase == ResearchPhase.EXPIRED
-    val historyDone = uiState.collectedEvents >= uiState.minEvents
-    val tokensRemaining = uiState.quotaRemainingTokens
-    val tokensDone = uiState.quotaLimitTokens > 0 && tokensRemaining > 0
-    val doneCount = listOf(historyDone, uiState.firstUploadDone, tokensDone).count { it }
-
-    SettingsCard {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.research_progress_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Badge(
-                    text = when {
-                        invalid -> stringResource(R.string.research_progress_badge_invalid)
-                        doneCount == 3 -> stringResource(R.string.research_progress_badge_done)
-                        else -> stringResource(
-                            R.string.research_progress_badge_left_fmt,
-                            3 - doneCount
-                        )
-                    },
-                    color = when {
-                        invalid -> Color(0xFFE5484D)
-                        doneCount == 3 -> MaterialTheme.colorScheme.primary
-                        else -> Color(0xFFFFB04A)
-                    }
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-
-            // 1 历史记录
-            ProgressRow(
-                label = stringResource(R.string.research_row_history),
-                progress = (uiState.collectedEvents.toFloat() / uiState.minEvents.toFloat())
-                    .coerceIn(0f, 1f),
-                value = stringResource(
-                    R.string.research_row_history_value_fmt,
-                    uiState.collectedEvents,
-                    uiState.minEvents
-                ),
-                met = historyDone,
-                enabled = !invalid,
-            )
-            Spacer(Modifier.height(10.dp))
-
-            // 2 首次上传
-            ProgressRow(
-                label = stringResource(R.string.research_row_first_upload),
-                progress = if (uiState.firstUploadDone) 1f else 0f,
-                value = stringResource(
-                    if (uiState.firstUploadDone) {
-                        R.string.research_row_first_done
-                    } else {
-                        R.string.research_row_first_pending
-                    }
-                ),
-                met = uiState.firstUploadDone,
-                enabled = !invalid,
-                onClick = if (!uiState.firstUploadDone) onUploadClick else null,
-            )
-            Spacer(Modifier.height(10.dp))
-
-            // 3 本周期上传
-            val periodMet = uiState.lastUploadAt > 0 && uiState.phase in setOf(
-                ResearchPhase.ACTIVE, ResearchPhase.QUOTA_EXHAUSTED
-            )
-            val daysLeft = ((uiState.expiresAt - System.currentTimeMillis() / 1000)
-                .coerceAtLeast(0) + 86399) / 86400
-            ProgressRow(
-                label = stringResource(R.string.research_row_period_upload),
-                progress = if (uiState.expiresAt <= 0) 0f
-                else (1f - daysLeft / 5f).coerceIn(0f, 1f),
-                value = if (uiState.expiresAt <= 0) {
-                    stringResource(R.string.research_row_first_pending)
-                } else if (uiState.expiresAt > System.currentTimeMillis() / 1000) {
-                    stringResource(R.string.research_row_period_left_fmt, daysLeft)
-                } else {
-                    stringResource(R.string.research_row_first_pending)
-                },
-                met = periodMet,
-                enabled = !invalid,
-                onClick = onUploadClick,
-            )
-            Spacer(Modifier.height(10.dp))
-
-            // 4 本周期 Token
-            val tokenProgress = if (uiState.quotaLimitTokens > 0) {
-                (uiState.quotaUsedTokens.toFloat() / uiState.quotaLimitTokens).coerceIn(0f, 1f)
-            } else 0f
-            ProgressRow(
-                label = stringResource(R.string.research_row_tokens),
-                progress = tokenProgress,
-                value = formatTokensWan(uiState.quotaUsedTokens) + " / " +
-                    formatTokensWan(uiState.quotaLimitTokens),
-                met = tokensDone,
-                enabled = !invalid,
-                invalid = invalid,
-                valueNote = when {
-                    invalid -> stringResource(R.string.research_row_tokens_invalid_note)
-                    uiState.quotaLimitTokens > 0 &&
-                        tokensRemaining < uiState.quotaLimitTokens * 5 / 100 ->
-                        stringResource(R.string.research_row_tokens_soon)
-                    else -> null
-                },
-                barColor = when {
-                    invalid -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                    tokenProgress >= 0.95f -> Color(0xFFE5484D)
-                    tokenProgress >= 0.8f -> Color(0xFFFFB04A)
-                    else -> MaterialTheme.colorScheme.primary
-                },
-                onClick = if (invalid) null else onUploadClick,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProgressRow(
-    label: String,
-    progress: Float,
-    value: String,
-    met: Boolean,
-    enabled: Boolean,
-    invalid: Boolean = false,
-    valueNote: String? = null,
-    barColor: Color = if (progress >= 1f) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        Color(0xFFFFB04A)
-    },
-    onClick: (() -> Unit)? = null,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (invalid) MaterialTheme.colorScheme.onSurfaceVariant
-            else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.width(88.dp),
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(
-                    if (invalid) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)
-                ),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(barColor),
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (met && !invalid) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            valueNote?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Badge(text: String, color: Color) {
-    Surface(
-        color = color.copy(alpha = 0.15f),
-        shape = RoundedCornerShape(999.dp),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = color,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
-    }
 }
 
 /* ── 通用小件 ─────────────────────────────────────────────────────────── */
@@ -839,19 +1411,35 @@ internal fun formatTokensWan(tokens: Long): String {
     return "$formatted 万"
 }
 
-private fun formatRemaining(expiresAtSec: Long): String {
-    val diffSec = expiresAtSec - System.currentTimeMillis() / 1000
-    if (diffSec <= 0) return "0"
-    val days = diffSec / 86400
-    val hours = (diffSec % 86400) / 3600
-    return if (days > 0) "${days}d ${hours}h" else "${hours}h"
+/**
+ * 服务端 Unix 秒 → 本地时区 "yyyy-MM-dd HH:mm"。
+ * 到期 / 下次上传 / 额度重置 / 冷却截止统一走这里，避免各页格式不一致。
+ */
+internal fun researchDateTime(epochSec: Long): String =
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(epochSec * 1000))
+
+internal fun defaultResearchDeviceName(): String =
+    Build.MODEL?.trim()?.takeIf { it.isNotEmpty() } ?: "Android"
+
+/** 服务端错误码 → 本地化文案（未知码返回 null，由调用方兜底原文案） */
+@Composable
+internal fun researchErrorCodeText(code: String?): String? = when (code) {
+    null, "" -> null
+    "CAPTCHA_INVALID" -> stringResource(R.string.research_captcha_invalid)
+    "CAPTCHA_EXPIRED" -> stringResource(R.string.research_captcha_expired)
+    "CAPTCHA_REQUIRED" -> stringResource(R.string.research_captcha_required)
+    "CODE_INVALID" -> stringResource(R.string.research_unfreeze_code_invalid)
+    "CODE_EXPIRED" -> stringResource(R.string.research_unfreeze_code_expired)
+    "NOT_WITHDRAWN" -> stringResource(R.string.research_unfreeze_not_withdrawn)
+    "UNFREEZE_FAILED" -> stringResource(R.string.research_unfreeze_failed)
+    "DEVICE_NAME_INVALID" -> stringResource(R.string.research_device_name_invalid)
+    "NETWORK" -> stringResource(R.string.research_network_error)
+    else -> null
 }
 
 private fun formatLastUpload(context: android.content.Context, uiState: ResearchUiState): String {
     if (uiState.lastUploadAt <= 0) {
         return context.getString(R.string.research_last_upload_never)
     }
-    val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-    return fmt.format(java.util.Date(uiState.lastUploadAt * 1000)) +
-        " · " + uiState.lastUploadCount
+    return researchDateTime(uiState.lastUploadAt) + " · " + uiState.lastUploadCount
 }

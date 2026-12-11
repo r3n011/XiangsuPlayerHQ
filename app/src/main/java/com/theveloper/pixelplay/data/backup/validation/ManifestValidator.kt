@@ -26,6 +26,14 @@ class ManifestValidator @Inject constructor() {
                 severity = Severity.WARNING
             ))
         }
+        // minReaderVersion：只有 v4 字段可信；旧文件没有该字段，默认等于当前版本
+        if (manifest.minReaderVersion > BackupManifest.CURRENT_SCHEMA_VERSION) {
+            errors.add(ValidationError(
+                "MIN_READER_TOO_NEW",
+                "Backup requires reader version ${manifest.minReaderVersion}, newer than this app supports.",
+                severity = Severity.ERROR
+            ))
+        }
 
         // Timestamp check
         val now = System.currentTimeMillis()
@@ -68,6 +76,23 @@ class ManifestValidator @Inject constructor() {
         val expectedHash = expectedChecksum.removePrefix("sha256:")
         val actualHash = sha256(payload.toByteArray(Charsets.UTF_8))
         return expectedHash == actualHash
+    }
+
+    /**
+     * assets 聚合校验：按路径排序，对 `路径 + "\n" + sha256(内容) + "\n"` 再取 SHA-256。
+     */
+    fun verifyAssetChecksum(files: Map<String, ByteArray>, manifest: BackupManifest): Boolean {
+        val expectedChecksum = manifest.modules[BackupSection.ASSETS.key]?.checksum ?: return true
+        if (!expectedChecksum.startsWith("sha256:")) return true
+        val digest = MessageDigest.getInstance("SHA-256")
+        files.toSortedMap().forEach { (path, bytes) ->
+            digest.update(path.toByteArray(Charsets.UTF_8))
+            digest.update('\n'.code.toByte())
+            digest.update(sha256(bytes).toByteArray(Charsets.UTF_8))
+            digest.update('\n'.code.toByte())
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        return actual == expectedChecksum.removePrefix("sha256:")
     }
 
     private fun sha256(data: ByteArray): String {

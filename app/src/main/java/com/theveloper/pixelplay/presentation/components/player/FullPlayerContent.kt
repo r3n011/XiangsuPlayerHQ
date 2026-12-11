@@ -41,6 +41,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -72,7 +73,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ColorScheme
@@ -126,6 +127,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -136,9 +138,12 @@ import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
+import coil.imageLoader
+import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -182,6 +187,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.rounded.Subtitles
@@ -225,6 +231,7 @@ import com.theveloper.pixelplay.presentation.netease.dashboard.ListenTogetherVie
 import com.theveloper.pixelplay.presentation.netease.chat.FriendPickerSheet
 import com.theveloper.pixelplay.presentation.components.lyricsSheetColors
 import com.theveloper.pixelplay.presentation.components.LyricsSheet
+import com.theveloper.pixelplay.presentation.bit.bitFocusable
 import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.components.scoped.rememberSmoothProgress
 import com.theveloper.pixelplay.presentation.components.subcomps.FetchLyricsDialog
@@ -252,6 +259,7 @@ import com.theveloper.pixelplay.utils.ValidatedLyricsImport
 import com.theveloper.pixelplay.utils.formatDuration
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
@@ -420,6 +428,16 @@ fun FullPlayerContent(
     var showBilibiliCommentSheet by remember { mutableStateOf(false) }
     var bilibiliCommentBvid by remember { mutableStateOf("") }
 
+    // Bit 歌词页请求：展开全屏播放器后由这里把歌词面板真正打开。
+    LaunchedEffect(playerViewModel) {
+        playerViewModel.openLyricsSheetRequest.collect { requestId ->
+            if (requestId > 0L) {
+                showLyricsSheet = true
+                playerViewModel.consumeOpenLyricsSheetRequest()
+            }
+        }
+    }
+
     val lyricsSearchUiState by playerViewModel.lyricsSearchUiState.collectAsStateWithLifecycle()
     val isExplainingLyrics by playerViewModel.isExplainingLyrics.collectAsStateWithLifecycle()
     val lyricsExplanation by playerViewModel.lyricsExplanation.collectAsStateWithLifecycle()
@@ -438,6 +456,7 @@ fun FullPlayerContent(
     val customPlayerBackgroundUri by playerViewModel.customPlayerBackgroundUri.collectAsStateWithLifecycle()
     val customPlayerBackgroundMode by playerViewModel.customPlayerBackgroundMode.collectAsStateWithLifecycle()
     val customPlayerBackgroundBlurRadius by playerViewModel.customPlayerBackgroundBlurRadius.collectAsStateWithLifecycle()
+    val disableBlurAllOver by playerViewModel.disableBlurAllOver.collectAsStateWithLifecycle()
     // ⚡ 播放器控键透明度（百分比）与歌词渐变遮罩开关
     val customPlayerControlsOpacity by playerViewModel.customPlayerControlsOpacity.collectAsStateWithLifecycle()
     val lyricsGradientOverlayEnabled by playerViewModel.lyricsGradientOverlayEnabled.collectAsStateWithLifecycle()
@@ -653,12 +672,28 @@ fun FullPlayerContent(
     //    暂停时平滑收回普通封面显示（650ms 缓动，展开/收回共用同一进度）。
     //    下半区为 primaryContainer —— 前景用主题角色色（onPrimaryContainer 标准配对）。
     val isImmersiveCover = playerThemePreference == ThemePreference.IMMERSIVE
-    val immersiveActive = isImmersiveCover && fullPlayerStableState.isPlaying
+    // ⚡ 暂停是否缩回封面：可关闭，关闭后暂停仍保持沉浸封面（只停止律动）
+    val immersivePauseShrinkToCover by playerViewModel.immersivePauseShrinkToCover.collectAsStateWithLifecycle()
+    val immersiveActive = isImmersiveCover &&
+        (fullPlayerStableState.isPlaying || !immersivePauseShrinkToCover)
     val immersiveFraction by animateFloatAsState(
         targetValue = if (immersiveActive) 1f else 0f,
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "immersiveFraction"
     )
+    // ⚡ 沉浸清晰层预热：与 ImmersiveCoverBackdrop 的清晰层完全同一 ImageRequest
+    //    （同 model + 同 size 1024 → 同 Coil 内存缓存键）。切歌时就预解码，
+    //    展开动画首帧直接命中缓存，消除「放大到一半全屏图才出现」的空档。
+    LaunchedEffect(song?.albumArtUriString) {
+        val artUri = song?.albumArtUriString?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        runCatching {
+            context.imageLoader.enqueue(
+                ImageRequest.Builder(context).data(artUri).size(1024).build()
+            )
+        }
+    }
+    // ⚡ 封面在窗口中的位置：沉浸清晰层从该矩形缩放展开，收起时回到这里
+    var albumCoverBoundsInWindow by remember { mutableStateOf<Rect?>(null) }
     val playerOnBaseColor =
         if (monoPlayerContent) monoPlayerColor else LocalMaterialTheme.current.onPrimaryContainer
     val playerAccentColor =
@@ -981,6 +1016,9 @@ fun FullPlayerContent(
             onSongSelected = onAlbumSongSelected,
             onAlbumClick = { albumSong ->
                 playerViewModel.triggerAlbumNavigationFromPlayer(albumSong)
+            },
+            onCoverBoundsChanged = { rect ->
+                if (rect != albumCoverBoundsInWindow) albumCoverBoundsInWindow = rect
             },
             modifier = modifier
         )
@@ -1346,6 +1384,12 @@ fun FullPlayerContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            // ⚡ lite（no-gms）没有投屏能力（CastContext 不可用，CastStateHolder
+                            //    在 lite 上是空转），而下方的 UnifiedPlayerCastLayer 也按
+                            //    GMS 门控不渲染 sheet —— 旧实现只门了 sheet 没门按钮，
+                            //    lite 用户点投放 = 完全没反应（真机复现）。lite 下隐藏按钮，
+                            //    播放列表按钮顺带补上左侧全圆角。
+                            val castEnabled = com.theveloper.pixelplay.BuildConfig.GMS_ENABLED
                             val showCastLabel = isCastConnecting || (isRemotePlaybackActive && selectedRouteName != null)
                             val isBluetoothActive =
                                 isBluetoothEnabled && !bluetoothName.isNullOrEmpty() && !isRemotePlaybackActive && !isCastConnecting
@@ -1367,7 +1411,7 @@ fun FullPlayerContent(
                                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
                             )
                             val castContainerColor = playerOnAccentColor.copy(alpha = 0.7f)
-                            Box(
+                            if (castEnabled) Box(
                                 modifier = Modifier
                                     .height(42.dp)
                                     .align(Alignment.CenterVertically)
@@ -1465,9 +1509,9 @@ fun FullPlayerContent(
                                         .size(height = 42.dp, width = 50.dp)
                                         .clip(
                                             RoundedCornerShape(
-                                                topStart = 6.dp,
+                                                topStart = if (castEnabled) 6.dp else 50.dp,
                                                 topEnd = 50.dp,
-                                                bottomStart = 6.dp,
+                                                bottomStart = if (castEnabled) 6.dp else 50.dp,
                                                 bottomEnd = 50.dp
                                             )
                                         )
@@ -1531,7 +1575,7 @@ fun FullPlayerContent(
                     enabled = customPlayerBackgroundEnabled,
                     uri = customPlayerBackgroundUri,
                     mode = customPlayerBackgroundMode,
-                    blurRadius = customPlayerBackgroundBlurRadius,
+                    blurRadius = if (disableBlurAllOver) 0 else customPlayerBackgroundBlurRadius,
                     scrimAlpha = 0.25f
                 )
                 // 歌词背景那套「封面旋转 + 重模糊」氛围背景，复刻到播放器背景：
@@ -1550,24 +1594,28 @@ fun FullPlayerContent(
                             // ⚡ 律动：只有正在播放时才流动；暂停冻结（避免用「音频电平陈旧」误判导致播放中也不流动）
                             shouldAnimate = { fullPlayerStableState.isPlaying }
                         )
-                        // ⚡ 可读性遮罩：绚丽背景是高饱和彩色流体，需要一层黑渐变保住文字
-                        //    对比度，但此前的强度（0.16→0.56）把流体压得太闷，「绚丽」看不出来。
-                        //    现按「可见性优先」重配：上中部基本让位给背景（封面区域最需要绚丽感），
-                        //    中下段歌词与底部控制区逐步加深，保证文字可读。配合取色端已整体
-                        //    调亮（OkLab L×0.78、上限 0.64），即使遮罩变浅背景也不会刺眼。
+                        // ⚡ 遮罩跟随主题：浅色背景叠白色系渐变，与 M3 的深色正文/图标配套；
+                        //    不能沿用深色模式的黑色遮罩，否则浅彩背景会变灰、文字角色色也显脏。
+                        val vibrantScrim = if (com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme.current) Color.Black else Color.White
+                        val vibrantScrimStops = if (com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme.current) {
+                            arrayOf(
+                                0.0f to vibrantScrim.copy(alpha = 0.05f),
+                                0.40f to vibrantScrim.copy(alpha = 0.18f),
+                                0.72f to vibrantScrim.copy(alpha = 0.38f),
+                                1.0f to vibrantScrim.copy(alpha = 0.50f)
+                            )
+                        } else {
+                            arrayOf(
+                                0.0f to vibrantScrim.copy(alpha = 0.10f),
+                                0.40f to vibrantScrim.copy(alpha = 0.24f),
+                                0.72f to vibrantScrim.copy(alpha = 0.52f),
+                                1.0f to vibrantScrim.copy(alpha = 0.72f)
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colorStops = arrayOf(
-                                            0.0f to Color.Black.copy(alpha = 0.05f),
-                                            0.40f to Color.Black.copy(alpha = 0.18f),
-                                            0.72f to Color.Black.copy(alpha = 0.38f),
-                                            1.0f to Color.Black.copy(alpha = 0.50f)
-                                        )
-                                    )
-                                )
+                                .background(Brush.verticalGradient(colorStops = vibrantScrimStops))
                         )
                     }
                 }
@@ -1588,7 +1636,18 @@ fun FullPlayerContent(
                             albumArtUri = song?.albumArtUriString,
                             scheme = LocalMaterialTheme.current,
                             modifier = Modifier.fillMaxSize(),
-                            contentFraction = immersiveFraction
+                            contentFraction = immersiveFraction,
+                            coverBoundsInWindow = albumCoverBoundsInWindow,
+                            // ⚡ 绚丽背景同时开启时：不能再铺不透明主题色底，
+                            //    否则沉浸式封面一放大，下面那层流体就被整块盖成「取色背景」。
+                            vibrantUnderlay = playerBackgroundStyle == BackgroundStyle.VIBRANT &&
+                                !(customPlayerBackgroundEnabled && !customPlayerBackgroundUri.isNullOrBlank()),
+                            // ⚡ Expressive 不再做异形轮廓 Morph：真机上过渡依旧卡顿，
+                            //    用户明确要求沉浸动画与经典模式**完全一致**（矩形放大）。
+                            //    expressiveCoverShapeId 不传 → 走经典 clipToBounds 路径。
+                            // ⚡ 动态封面：命中 Canvas 时沉浸清晰层播动态视频而不是静态图。
+                            canvasArtwork = canvasArtwork,
+                            canvasIsPlaying = { fullPlayerStableState.isPlaying }
                         )
                     }
                 }
@@ -2254,6 +2313,8 @@ private fun FullPlayerAlbumCoverSection(
     requestedScrollIndex: Int?,
     onSongSelected: (Song, Int) -> Unit,
     onAlbumClick: (Song) -> Unit,
+    // ⚡ 沉浸式封面：上报真实封面槽位置（窗口坐标），供背景清晰层缩放回封面
+    onCoverBoundsChanged: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
     // ⚡ 动态封面（Apple Music Canvas）：命中时由轮播当前页覆盖显示
     canvasArtwork: CanvasArtwork? = null,
@@ -2304,10 +2365,9 @@ private fun FullPlayerAlbumCoverSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
+                    // 只交接清晰度，不再叠加普通封面的二次缩小：Expressive 异形轮廓
+                    // 由沉浸层做连续 morph，避免展开/归位时裁切边界被切走。
                     alpha = 1f - immersiveCoverDim
-                    val s = 1f - 0.06f * immersiveCoverDim
-                    scaleX = s
-                    scaleY = s
                 },
             // ⚡ 封面槽是正方形（边长 = carouselHeight），而这里是整宽容器：
             //    必须显式居中，否则 Box 默认 TopStart 会把整个封面贴到左边
@@ -2363,6 +2423,12 @@ private fun FullPlayerAlbumCoverSection(
                 onAlbumClick = onAlbumClick,
                 carouselStyle = carouselStyle,
                 modifier = coverSlotModifier
+                    .onGloballyPositioned { coordinates ->
+                        // 只在播放器完全展开时记录，避免面板拖拽期间逐帧上报导致整页重组
+                        if (expansionFractionProvider() >= 0.99f) {
+                            onCoverBoundsChanged(coordinates.boundsInWindow())
+                        }
+                    }
                     .graphicsLayer {
                         scaleX = albumArtScale
                         scaleY = albumArtScale
@@ -3062,94 +3128,72 @@ private fun FullPlayerExpressiveContent(
     val effectiveSkipContainer = if (playerGlassControls) playerOnBaseColor.copy(alpha = 0.12f) else skipContainer
     val effectiveCardColor = if (playerGlassControls) playerOnBaseColor.copy(alpha = 0.10f) else cardColor
 
-    // 底部功能胶囊内容（收藏/随机/循环/歌词/下载/评论）：独立胶囊与合并进控制卡两种形态复用
+    // 底部功能按钮组 —— 对齐 Rhythm Expressive 截图：
+    // 等宽圆角方形按钮（外角 22dp / 内角 13.2dp），节间距 2dp。
+    // 顺序：倍速（可选，仍在组内）/ 歌词·评论 / 点赞 / 随机 / 循环 / 更多
     val functionPillRow: @Composable () -> Unit = {
+        val favorite = isFavoriteProvider()
+        val hasSpeedChip = !isRadioPlayback && showSpeedButton
+        val hasLyrics = showLyricsButton
+        val hasTransportExtras = !isRadioPlayback
+        // 评论入口并进「歌词」按钮：长按打开（网易云走 CommentSheet、B 站走 BilibiliCommentSheet）
+        val hasComments = !isRadioPlayback &&
+            (resolveCommentSongId(song).isNotBlank() || !song.resolveBilibiliBvid().isNullOrBlank())
+        // 合并按钮本身看不出「长按」：第一次点歌词时提示一次，之后不再打扰
+        val hintContext = LocalContext.current
+        val latestLyricsClick = rememberUpdatedState(onLyricsClick)
+        val lyricsHintText = stringResource(R.string.expressive_lyrics_long_press_comment)
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                // Rhythm：底部按钮组高 44dp、按钮等宽、节间距 2dp
-                .height(44.dp)
-                .padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .height(44.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val favorite = isFavoriteProvider()
-            // ⚡ 倍速按钮：此前 Expressive 布局缺失该按钮（即使开启「显示播放倍速按钮」也不显示）
-            if (!isRadioPlayback && showSpeedButton) {
+            // 倍速（可选）：仍在按钮组里，只把外观统一成同款圆角方形
+            if (hasSpeedChip) {
                 val isSpeedActive = playbackSpeed != 1f
-                Box(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .widthIn(min = 52.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (isSpeedActive) playerAccentColor
-                            else playerOnBaseColor.copy(alpha = 0.10f)
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = { onSpeedToggle() },
-                                onLongPress = { showSpeedSheet = true }
-                            )
-                        },
-                    contentAlignment = Alignment.Center
+                ExpressivePillButton(
+                    onClick = onSpeedToggle,
+                    onLongClick = { showSpeedSheet = true },
+                    isFirst = true,
+                    isLast = false,
+                    glowEnabled = playerGlassControls,
+                    glowColor = playerOnBaseColor,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     Text(
                         text = formatPlaybackSpeed(playbackSpeed),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (isSpeedActive) playerOnAccentColor else playerOnBaseColor.copy(alpha = 0.85f)
+                        color = if (isSpeedActive) playerAccentColor else playerOnBaseColor.copy(alpha = 0.85f)
                     )
                 }
             }
-            GlassPillIconButton(
-                onClick = onFavoriteToggle,
-                glowEnabled = playerGlassControls,
-                glowColor = playerOnBaseColor,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Icon(
-                    imageVector = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = stringResource(R.string.cd_favorite),
-                    tint = if (favorite) MaterialTheme.colorScheme.error else playerOnBaseColor.copy(alpha = 0.75f),
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            if (!isRadioPlayback) {
-                GlassPillIconButton(
-                    onClick = onShuffleToggle,
+            // 歌词·评论（点按打开歌词；长按打开评论，仅当前来源支持时）
+            if (hasLyrics) {
+                ExpressivePillButton(
+                    onClick = {
+                        if (hasComments) {
+                            val prefs = hintContext.getSharedPreferences(
+                                "player_hints",
+                                Context.MODE_PRIVATE
+                            )
+                            if (!prefs.getBoolean("lyrics_comment_hint_shown", false)) {
+                                prefs.edit().putBoolean("lyrics_comment_hint_shown", true).apply()
+                                Toast.makeText(hintContext, lyricsHintText, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        latestLyricsClick.value()
+                    },
+                    onLongClick = if (hasComments) onCommentClick else null,
+                    onLongClickLabel = if (hasComments) lyricsHintText else null,
+                    isFirst = !hasSpeedChip,
+                    isLast = false,
                     glowEnabled = playerGlassControls,
                     glowColor = playerOnBaseColor,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = stringResource(R.string.queue_cd_toggle_shuffle_action),
-                        tint = if (isShuffleEnabledProvider()) playerAccentColor else playerOnBaseColor.copy(alpha = 0.75f),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                GlassPillIconButton(
-                    onClick = onRepeatToggle,
-                    glowEnabled = playerGlassControls,
-                    glowColor = playerOnBaseColor,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    val repeatMode = repeatModeProvider()
-                    Icon(
-                        imageVector = if (repeatMode == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                        contentDescription = stringResource(R.string.cd_repeat),
-                        tint = if (repeatMode != 0) playerAccentColor else playerOnBaseColor.copy(alpha = 0.75f),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            if (showLyricsButton) {
-                GlassPillIconButton(
-                    onClick = onLyricsClick,
-                    glowEnabled = playerGlassControls,
-                    glowColor = playerOnBaseColor,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.weight(1f).fillMaxHeight().bitFocusable("player.lyrics")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Subtitles,
@@ -3159,15 +3203,64 @@ private fun FullPlayerExpressiveContent(
                     )
                 }
             }
-            // ⚡ 下载入口已移到「省略号」菜单里（不再单独占位）
-            // ⚡ 评论入口已移到「省略号」菜单里（不再单独占位）
-            // ⚡ 右下角省略号：打开歌曲操作菜单
-            if (!isRadioPlayback) {
-                GlassPillIconButton(
-                    onClick = onShowSongInfo,
+            // 点赞 —— 图标对齐截图（大拇指），执行的动作仍是「收藏」
+            ExpressivePillButton(
+                onClick = onFavoriteToggle,
+                isFirst = !hasSpeedChip && !hasLyrics,
+                isLast = !hasTransportExtras,
+                glowEnabled = playerGlassControls,
+                glowColor = playerOnBaseColor,
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ThumbUp,
+                    contentDescription = stringResource(R.string.cd_favorite),
+                    tint = if (favorite) MaterialTheme.colorScheme.error else playerOnBaseColor.copy(alpha = 0.75f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            if (hasTransportExtras) {
+                // 随机
+                ExpressivePillButton(
+                    onClick = onShuffleToggle,
+                    isFirst = false,
+                    isLast = false,
                     glowEnabled = playerGlassControls,
                     glowColor = playerOnBaseColor,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = stringResource(R.string.queue_cd_toggle_shuffle_action),
+                        tint = if (isShuffleEnabledProvider()) playerAccentColor else playerOnBaseColor.copy(alpha = 0.75f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                // 循环
+                ExpressivePillButton(
+                    onClick = onRepeatToggle,
+                    isFirst = false,
+                    isLast = false,
+                    glowEnabled = playerGlassControls,
+                    glowColor = playerOnBaseColor,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                ) {
+                    val repeatMode = repeatModeProvider()
+                    Icon(
+                        imageVector = if (repeatMode == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        contentDescription = stringResource(R.string.cd_repeat),
+                        tint = if (repeatMode != 0) playerAccentColor else playerOnBaseColor.copy(alpha = 0.75f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                // 更多（歌曲操作菜单）
+                ExpressivePillButton(
+                    onClick = onShowSongInfo,
+                    isFirst = false,
+                    isLast = true,
+                    glowEnabled = playerGlassControls,
+                    glowColor = playerOnBaseColor,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 ) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
@@ -3352,6 +3445,23 @@ private fun FullPlayerExpressiveContent(
                                 bottom = if (isRadioPlayback) 20.dp else 8.dp
                             )
                     ) {
+                        // 播放/暂停胶囊的按下动画 —— 1:1 复刻 Rhythm RhythmPlayButton：
+                        // 只有圆角形变（胶囊 → 收掉 18dp），不缩放、不换底色、不动文字；
+                        // 抬手后再锁 120ms，让形变靠同一根 spring 自然回弹。
+                        val playInteraction = remember { MutableInteractionSource() }
+                        val playPressed by playInteraction.collectIsPressedAsState()
+                        var playTapped by remember { mutableStateOf(false) }
+                        val playScope = rememberCoroutineScope()
+                        val playHaptic = LocalHapticFeedback.current
+                        val playVisualActive = playPressed || playTapped
+                        val playCornerCut by animateDpAsState(
+                            targetValue = if (playVisualActive) 18.dp else 0.dp,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "playBtnCorner"
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -3362,9 +3472,21 @@ private fun FullPlayerExpressiveContent(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(controlButtonSize)
-                                    .clip(RoundedCornerShape(controlButtonSize / 2))
+                                    .clip(RoundedCornerShape((controlButtonSize / 2) - playCornerCut))
                                     .background(playContainer)
-                                    .clickable(onClick = onPlayPause),
+                                    .clickable(
+                                        interactionSource = playInteraction,
+                                        indication = LocalIndication.current,
+                                        onClick = {
+                                            playScope.launch {
+                                                playTapped = true
+                                                delay(120)
+                                                playTapped = false
+                                            }
+                                            playHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onPlayPause()
+                                        }
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -3504,6 +3626,103 @@ private fun ExpressiveTransportButton(
             tint = content,
             modifier = Modifier.size(size * 0.45f)
         )
+    }
+}
+
+/**
+ * Expressive 底部按钮组里的单颗按钮（对位 Rhythm `RhythmDetailActionButton`）：
+ * 静止时**外侧**圆角 22dp（= 高度一半）、**内侧** 13.2dp（= 高度 30%）；
+ * 按下时外侧圆角收到 13.2dp（spring MediumBouncy/Medium），抬手后再锁 120ms 回弹。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ExpressivePillButton(
+    onClick: () -> Unit,
+    isFirst: Boolean,
+    isLast: Boolean,
+    glowEnabled: Boolean,
+    glowColor: Color,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    content: @Composable () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var isTapped by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val visualActive = isPressed || isTapped
+
+    val innerCorner = 13.2.dp
+    val outerCorner by animateDpAsState(
+        targetValue = if (visualActive) innerCorner else 22.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "expressivePillCorner"
+    )
+    val shape = RoundedCornerShape(
+        topStart = if (isFirst) outerCorner else innerCorner,
+        bottomStart = if (isFirst) outerCorner else innerCorner,
+        topEnd = if (isLast) outerCorner else innerCorner,
+        bottomEnd = if (isLast) outerCorner else innerCorner
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (isPressed && glowEnabled) 1f else 0f,
+        animationSpec = if (isPressed && glowEnabled) tween(durationMillis = 140) else tween(durationMillis = 420),
+        label = "expressivePillGlow"
+    )
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .drawWithCache {
+                onDrawBehind {
+                    if (glow > 0f) {
+                        val glowCenter = Offset(size.width / 2f, size.height / 2f)
+                        val glowRadius = maxOf(size.width, size.height) * 0.78f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    glowColor.copy(alpha = 0.45f * glow),
+                                    glowColor.copy(alpha = 0.18f * glow),
+                                    Color.Transparent
+                                ),
+                                center = glowCenter,
+                                radius = glowRadius
+                            ),
+                            radius = glowRadius,
+                            center = glowCenter
+                        )
+                    }
+                }
+            }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = if (glowEnabled) null else LocalIndication.current,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick?.let { action ->
+                    {
+                        scope.launch {
+                            isTapped = true
+                            delay(120)
+                            isTapped = false
+                        }
+                        action()
+                    }
+                },
+                onClick = {
+                    scope.launch {
+                        isTapped = true
+                        delay(120)
+                        isTapped = false
+                    }
+                    onClick()
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 
@@ -3798,6 +4017,7 @@ private fun SongMetadataDisplaySection(
                     Box(
                         modifier = Modifier
                             .size(height = 42.dp, width = 50.dp)
+                            .bitFocusable("player.lyrics")
                             .clip(
                                 RoundedCornerShape(
                                     topStart = 50.dp,
@@ -3839,6 +4059,7 @@ private fun SongMetadataDisplaySection(
                     Box(
                         modifier = Modifier
                             .size(height = 42.dp, width = 50.dp)
+                            .bitFocusable("player.queue")
                             .clip(
                                 RoundedCornerShape(
                                     topStart = 6.dp,
@@ -3875,7 +4096,8 @@ private fun SongMetadataDisplaySection(
                     if (showLyricsButton) {
                         FilledIconButton(
                             modifier = Modifier
-                                .size(width = 48.dp, height = 48.dp),
+                                .size(width = 48.dp, height = 48.dp)
+                                .bitFocusable("player.lyrics"),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = chipColor,
                                 contentColor = chipContentColor
@@ -3913,13 +4135,37 @@ private fun SongMetadataDisplaySection(
     }
 }
 
+/**
+ * DSD 文件（DSF/DFF）显示 `DSD64 / DSD128 / DSD256 / DSD512`，而不是把 DSD 位率
+ * 当成 PCM 采样率显示成 `2822.4 kHz`（DSD64 的位率是 2 822 400 Hz ≈ 44100 × 64）。
+ */
+private fun dsdRateLabel(mimeType: String?, sampleRate: Int?): String? {
+    val mime = mimeType?.lowercase(Locale.ROOT) ?: return null
+    if (!mime.contains("dsd") && !mime.contains("dsf") && !mime.contains("dff")) return null
+    val rate = sampleRate?.takeIf { it > 0 } ?: return null
+    val multiple = rate / 44_100
+    return when {
+        multiple >= 512 -> "DSD512"
+        multiple >= 256 -> "DSD256"
+        multiple >= 128 -> "DSD128"
+        multiple >= 64 -> "DSD64"
+        else -> "DSD"
+    }
+}
+
 private fun formatAudioMetaLabel(mimeType: String?, bitrate: Int?, sampleRate: Int?): String? {
     val formatLabel = mimeTypeToFormat(mimeType)
         .takeIf { it != "-" }
         ?.uppercase(Locale.getDefault())
 
     val parts = buildList {
-        sampleRate?.takeIf { it > 0 }?.let { add(String.format(Locale.US, "%.1f kHz", it / 1000.0)) }
+        // DSD（DSF/DFF）不显示 kHz —— 2822.4 kHz 是 DSD 位率，不是 PCM 采样率
+        val dsdLabel = dsdRateLabel(mimeType, sampleRate)
+        if (dsdLabel != null) {
+            add(dsdLabel)
+        } else {
+            sampleRate?.takeIf { it > 0 }?.let { add(String.format(Locale.US, "%.1f kHz", it / 1000.0)) }
+        }
         bitrate?.takeIf { it > 0 }?.let { bitrateValue ->
             val kbpsLabel = "${bitrateValue / 1000} kbps"
             if (formatLabel != null) {
@@ -5226,7 +5472,7 @@ private fun PlaybackSpeedSheet(
     onPitchFollowSpeedToggle: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

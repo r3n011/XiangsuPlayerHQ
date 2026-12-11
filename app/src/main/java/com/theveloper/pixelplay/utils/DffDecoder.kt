@@ -38,7 +38,9 @@ object DffDecoder {
         val dsdSampleRate: Long,
         val totalDsdFrames: Long,
         val dataStartPosition: Long,
-        val dataSize: Long
+        val dataSize: Long,
+        /** DSF 每声道块大小（通常 4096），块末尾含声道填充；0 = 逐字节交错 */
+        val channelBlockBytes: Int = 0
     )
 
     private data class DecodeConfig(
@@ -87,6 +89,7 @@ object DffDecoder {
 
             RandomAccessFile(file, "r").use { raf ->
                 raf.seek(info.dataStartPosition)
+                val dsfReader = DsfChunkReader(raf, info.channels, info.channelBlockBytes, info.dataSize)
 
                 RandomAccessFile(tempFile, "rw").use { outRaf ->
                     outRaf.write(header)
@@ -97,7 +100,7 @@ object DffDecoder {
                     val detectDsdBytes = (detectDsdFrames.toLong() * info.channels / 8)
                         .coerceAtMost(2 * 1024 * 1024).toInt()
                     val detectBuffer = ByteArray(detectDsdBytes)
-                    val actualFirstRead = raf.read(detectBuffer, 0, detectDsdBytes)
+                    val actualFirstRead = dsfReader.read(detectDsdFrames, detectBuffer)
 
                     if (actualFirstRead <= 0) {
                         Timber.tag(TAG).e("Failed to read DSD data")
@@ -121,8 +124,9 @@ object DffDecoder {
                     progressCallback?.invoke(10, AppLocaleManager.getString(R.string.ui_format_detected_starting_decoding))
                     TranscodeProgressManager.update(10, AppLocaleManager.getString(R.string.ui_format_detected_starting_decoding))
 
-                    // Production decoding
+                    // Production decoding：DSF reader 重新从头读取（保留检测配置）。
                     raf.seek(info.dataStartPosition)
+                    val productionDsfReader = DsfChunkReader(raf, info.channels, info.channelBlockBytes, info.dataSize)
 
                     val chunkFrames = 4096
                     val pcmChunkBytes = chunkFrames * info.channels * bytesPerSample
@@ -157,7 +161,9 @@ object DffDecoder {
                                 dsdBytesNeeded - dsdBytesRead,
                                 dsdChunkBytes - dsdBytesRead
                             )
-                            val actualRead = raf.read(dsdBuffer, dsdBytesRead, toRead)
+                            val actualRead = productionDsfReader.read(
+                                dsdFramesNeeded, dsdBuffer, dsdBytesRead
+                            ).coerceAtMost(toRead)
                             if (actualRead <= 0) break
                             dsdBytesRead += actualRead
                         }
@@ -606,8 +612,8 @@ object DffDecoder {
                         parseDsdiff(raf, file)
                     }
                     headerStr.startsWith(DSD_MAGIC) -> {
-                        Timber.tag(TAG).i("Detected DSD container (raw)")
-                        parseRawDsd(raf, file, header)
+                        Timber.tag(TAG).i("Detected DSF container")
+                        parseDsf(raf, file, header)
                     }
                     else -> {
                         Timber.tag(TAG).i("Unknown DFF container, trying raw DSD interpretation")
@@ -683,6 +689,154 @@ object DffDecoder {
         )
     }
 
+    /**
+     * 解析标准 DSF 容器。字段均为 little-endian，不能沿用 DFF 的 big-endian。
+     *
+     * `DSD ` 头 28 字节；`fmt ` 从 28 开始，channels 在 44、sampleRate 在 48、
+     * sampleCount 在 56、blockSizePerChannel 在 68。`data` chunk 的 12 字节头
+     * 之后才是 DSD 位流，每个声道按 blockSizePerChannel 独立交错。
+     */
+    private fun parseDsf(raf: RandomAccessFile, file: File, header: ByteArray): DffInfo? {
+        fun littleLong(bytes: ByteArray, offset: Int): Long {
+            var value = 0L
+            for (i in 7 downTo 0) value = (value shl 8) or (bytes[offset + i].toLong() and 0xFF)
+            return value
+        }
+        fun littleInt(bytes: ByteArray, offset: Int): Int =
+            ByteBuffer.wrap(bytes, offset, 4).order(ByteOrder.LITTLE_ENDIAN).int
+
+        val dsdChunkSize = littleLong(header, 4)
+        if (dsdChunkSize < 28L || dsdChunkSize > file.length()) return null
+        raf.seek(28)
+        val chunkId = ByteArray(4)
+        if (raf.read(chunkId) != 4 || String(chunkId) != "fmt ") return null
+        val fmtSizeBytes = ByteArray(8)
+        raf.readFully(fmtSizeBytes)
+        val fmtSize = littleLong(fmtSizeBytes, 0)
+        // fmt chunk 为 52 字节（含自身 12 字节头），保留兼容更大的扩展头。
+        if (fmtSize < 52L) return null
+        val fmt = ByteArray((fmtSize - 12L).coerceAtMost(4096L).toInt())
+        raf.readFully(fmt)
+        val channels = littleInt(fmt, 12)
+        val dsdSampleRate = littleInt(fmt, 20).toLong() and 0xFFFFFFFFL
+        val bitsPerSample = littleInt(fmt, 24)
+        val sampleCount = littleLong(fmt, 28)
+        val blockBytes = littleInt(fmt, 40)
+        if (channels !in 1..8 || dsdSampleRate <= 0L || sampleCount <= 0L) {
+            Timber.tag(TAG).e("Invalid DSF fmt: channels=$channels, rate=$dsdSampleRate, frames=$sampleCount")
+            return null
+        }
+
+        raf.seek(28L + fmtSize)
+        val dataHeader = ByteArray(12)
+        raf.readFully(dataHeader)
+        if (String(dataHeader, 0, 4) != "data") {
+            Timber.tag(TAG).e("DSF data chunk not found")
+            return null
+        }
+        val dataStart = raf.filePointer
+        val declaredDataSize = littleLong(dataHeader, 4) - 12L
+        val dataSize = declaredDataSize.coerceIn(0L, file.length() - dataStart)
+        val usableBlockBytes = if (bitsPerSample == 1 && blockBytes > 0) blockBytes else 0
+        val totalFrames = minOf(sampleCount, dataSize * 8L / channels)
+        Timber.tag(TAG).i(
+            "DSF: channels=$channels, rate=$dsdSampleRate, frames=$totalFrames, " +
+                "dataStart=$dataStart, blockBytes=$usableBlockBytes"
+        )
+        return DffInfo(
+            channels = channels,
+            dsdSampleRate = dsdSampleRate,
+            totalDsdFrames = totalFrames,
+            dataStartPosition = dataStart,
+            dataSize = dataSize,
+            channelBlockBytes = usableBlockBytes
+        )
+    }
+
+    private class DsfChunkReader(
+        private val raf: RandomAccessFile,
+        private val channels: Int,
+        private val blockBytes: Int,
+        private val dataSize: Long
+    ) {
+        private var rawBytes = ByteArray(0)
+        private var interleaved = ByteArray(0)
+        private var consumedBytes = 0L
+        private var decodedFrames = 0L
+        private var bufferFrames = 0
+        private var frameCursor = 0
+
+        fun read(frames: Int, destination: ByteArray, offset: Int = 0): Int {
+            if (blockBytes <= 0) {
+                val length = minOf(destination.size - offset, (dataSize - consumedBytes).coerceAtLeast(0L).toInt())
+                if (length == 0) return 0
+                var total = 0
+                while (total < length) {
+                    val read = raf.read(destination, offset + total, length - total)
+                    if (read <= 0) break
+                    total += read
+                }
+                consumedBytes += total
+                return total
+            }
+            val neededBytes = frames.toLong() * channels / 8L
+            while (frameCursor >= bufferFrames) {
+                val rawNeeded = (neededBytes / channels * channels).toInt().coerceAtLeast(channels)
+                val requiredRaw = rawNeeded + blockBytes * channels
+                if (rawBytes.size < requiredRaw) rawBytes = ByteArray(requiredRaw)
+                if (interleaved.size < requiredRaw) interleaved = ByteArray(requiredRaw)
+                val length = minOf(rawBytes.size.toLong(), dataSize - consumedBytes).toInt()
+                if (length <= 0) return 0
+                var total = 0
+                while (total < length) {
+                    val read = raf.read(rawBytes, total, length - total)
+                    if (read <= 0) break
+                    total += read
+                }
+                if (total == 0) return 0
+                consumedBytes += total
+                val bytes = deinterleaveDsf(rawBytes, total, channels, blockBytes, interleaved, decodedFrames)
+                bufferFrames = bytes / channels
+                decodedFrames += bufferFrames
+                frameCursor = 0
+            }
+            val availableBytes = (bufferFrames - frameCursor) * channels
+            val copyBytes = minOf(destination.size - offset, availableBytes)
+            System.arraycopy(interleaved, frameCursor * channels, destination, offset, copyBytes)
+            frameCursor += copyBytes / channels
+            return copyBytes
+        }
+    }
+
+    /** DSF 按声道 4096 字节交错：把当前输入块整理成「每帧逐声道字节」。 */
+    private fun deinterleaveDsf(
+        source: ByteArray,
+        sourceBytes: Int,
+        channels: Int,
+        blockBytes: Int,
+        destination: ByteArray,
+        startFrame: Long
+    ): Int {
+        if (blockBytes <= 0) {
+            val length = minOf(sourceBytes, destination.size)
+            System.arraycopy(source, 0, destination, 0, length)
+            return length
+        }
+        val blockSpan = blockBytes.toLong() * channels
+        val frames = minOf(destination.size.toLong() * 8L / channels, sourceBytes.toLong() * 8L / channels).toInt()
+        for (frame in 0 until frames) {
+            val absoluteFrame = startFrame + frame
+            val blockStart = absoluteFrame / (blockBytes * 8L)
+            val frameInBlock = absoluteFrame % (blockBytes * 8L)
+            for (channel in 0 until channels) {
+                val sourceIndex = (blockStart * blockSpan + channel.toLong() * blockBytes + frameInBlock / 8L).toInt()
+                if (sourceIndex >= sourceBytes) return frame * channels
+                destination[frame * channels + channel] = source[sourceIndex]
+            }
+        }
+        return frames * channels
+    }
+
     private fun parseRawDsd(raf: RandomAccessFile, file: File, header: ByteArray): DffInfo? {
         val channels = if (header.size >= 17) {
             val ch = header[16].toInt() and 0xFF
@@ -731,6 +885,24 @@ object DffDecoder {
         )
     }
 
+    /**
+     * 用 DSD 位流本身算真实时长：`时长 = 每声道帧数 ÷ 位率`。
+     *
+     * DSF/DFF 交给 TagLib 常常算错 —— DSF 会把 DSD 位率（DSD64 = 2 822 400 Hz）
+     * 当成 PCM 采样率去除字节数，算出上百小时。这里用 DffInfo 的帧数与位率重算。
+     *
+     * @return 毫秒；不是 DSD 文件或解析失败时返回 null
+     */
+    fun readDsdTimingMs(filePath: String): Long? {
+        return runCatching {
+            val file = File(filePath)
+            if (!file.exists() || file.length() < 32) return@runCatching null
+            val info = readDffInfo(file) ?: return@runCatching null
+            if (info.dsdSampleRate <= 0L || info.totalDsdFrames <= 0L) return@runCatching null
+            (info.totalDsdFrames * 1000.0 / info.dsdSampleRate).toLong()
+        }.getOrNull()
+    }
+
     fun isDffFile(filePath: String): Boolean {
         return runCatching {
             val file = File(filePath)
@@ -745,7 +917,7 @@ object DffDecoder {
                 headerStr.startsWith(DSDIFF_MAGIC) ||
                     headerStr.startsWith(DIFF_MAGIC) ||
                     headerStr.startsWith(DSD_MAGIC) ||
-                    ext in listOf("dff", "dsd", "dif")
+                    ext in listOf("dff", "dsd", "dif", "dsf")
             }
         }.getOrDefault(false)
     }
@@ -950,6 +1122,7 @@ object DffDecoder {
 
             RandomAccessFile(file, "r").use { srcRaf ->
                 srcRaf.seek(info.dataStartPosition)
+                val dsfReader = DsfChunkReader(srcRaf, info.channels, info.channelBlockBytes, info.dataSize)
 
                 // 预读一段做格式自动检测
                 val detectPcmFrames = 128
@@ -957,7 +1130,7 @@ object DffDecoder {
                 val detectDsdBytes = (detectDsdFrames.toLong() * info.channels / 8)
                     .coerceAtMost(2L * 1024 * 1024).toInt()
                 val detectBuffer = ByteArray(detectDsdBytes)
-                val actualFirstRead = srcRaf.read(detectBuffer, 0, detectDsdBytes)
+                val actualFirstRead = dsfReader.read(detectDsdFrames, detectBuffer)
                 if (actualFirstRead <= 0) {
                     throw IOException("Failed to read DSD data for detection: ${file.name}")
                 }
@@ -973,6 +1146,7 @@ object DffDecoder {
                 )
 
                 srcRaf.seek(info.dataStartPosition)
+                val productionDsfReader = DsfChunkReader(srcRaf, info.channels, info.channelBlockBytes, info.dataSize)
 
                 val chunkFrames = 4096
                 val pcmChunkBytes = chunkFrames * info.channels * BYTES_PER_SAMPLE
@@ -1007,7 +1181,7 @@ object DffDecoder {
                                 dsdBytesNeeded - dsdBytesRead,
                                 dsdChunkBytes - dsdBytesRead
                             )
-                            val actualRead = srcRaf.read(dsdBuffer, dsdBytesRead, toRead)
+                            val actualRead = productionDsfReader.read(dsdFramesNeeded, dsdBuffer, dsdBytesRead)
                             if (actualRead <= 0) break
                             dsdBytesRead += actualRead
                         }

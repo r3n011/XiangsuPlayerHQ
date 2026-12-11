@@ -72,6 +72,9 @@ fun ResearchLegalScreen(
     val loadFailed by viewModel.legalLoadFailed.collectAsStateWithLifecycle()
     val legalDiag by viewModel.legalDiag.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showCaptchaDialog by remember { mutableStateOf(false) }
+    val enrollErrorText = researchErrorCodeText(uiState.enrollErrorCode)
+        ?: uiState.uploadError
 
     LaunchedEffect(consentMode) {
         viewModel.loadLegalDocuments()
@@ -100,16 +103,26 @@ fun ResearchLegalScreen(
                     ) {
                         Button(
                             onClick = {
-                                viewModel.consentAndEnroll { ok -> if (ok) onBack() }
+                                if (uiState.captchaReady) {
+                                    viewModel.consentAndEnroll { ok -> if (ok) onBack() }
+                                } else {
+                                    // 验证码已用掉 / 过期：先重新验证，再提交 enroll
+                                    showCaptchaDialog = true
+                                }
                             },
                             enabled = agreement != null && privacy != null && !uiState.uploadInProgress,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(22.dp),
                         ) {
                             if (uiState.uploadInProgress) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp))
                             } else {
-                                Text(stringResource(R.string.research_legal_agree))
+                                Text(
+                                    stringResource(
+                                        if (uiState.captchaReady) R.string.research_legal_agree
+                                        else R.string.research_captcha_required_action
+                                    )
+                                )
                             }
                         }
                         Spacer(Modifier.height(6.dp))
@@ -139,7 +152,10 @@ fun ResearchLegalScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = { viewModel.loadLegalDocuments() }) {
+                    Button(
+                        onClick = { viewModel.loadLegalDocuments() },
+                        shape = RoundedCornerShape(22.dp),
+                    ) {
                         Text(stringResource(R.string.research_legal_retry))
                     }
                 }
@@ -151,7 +167,7 @@ fun ResearchLegalScreen(
                         // 底部多留 120dp：避开悬浮 mini player，末段文字不被遮挡
                         .padding(top = 8.dp, start = 16.dp, end = 16.dp, bottom = 120.dp),
                 ) {
-                    uiState.uploadError?.takeIf { consentMode }?.let { error ->
+                    enrollErrorText?.takeIf { consentMode }?.let { error ->
                         Text(
                             text = error,
                             style = MaterialTheme.typography.bodySmall,
@@ -192,6 +208,22 @@ fun ResearchLegalScreen(
                 }
             }
         }
+    }
+
+    // 验证码（加入前 / 验证码失效后重新验证）：作答后留在本页继续同意协议
+    if (showCaptchaDialog) {
+        ResearchCaptchaDialog(
+            uiState = uiState,
+            onLoad = { viewModel.requestCaptcha() },
+            onConfirm = { answer, deviceName ->
+                viewModel.confirmCaptcha(answer, deviceName)
+                showCaptchaDialog = false
+            },
+            onDismiss = {
+                showCaptchaDialog = false
+                viewModel.cancelCaptcha()
+            }
+        )
     }
 }
 
@@ -307,6 +339,7 @@ fun ResearchNoticesScreen(
                             Button(
                                 onClick = { viewModel.loadNotices(cursor) },
                                 modifier = Modifier.align(Alignment.Center),
+                                shape = RoundedCornerShape(22.dp),
                             ) {
                                 Text(
                                     stringResource(R.string.research_notices_load_more),

@@ -31,7 +31,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -99,7 +99,7 @@ fun PlayerMoreSheet(
         typography = MaterialTheme.typography,
         shapes = MaterialTheme.shapes
     ) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
             containerColor = scheme.surfaceContainerLow,

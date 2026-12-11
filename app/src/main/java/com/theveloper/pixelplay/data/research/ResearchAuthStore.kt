@@ -62,14 +62,22 @@ class ResearchAuthStore @Inject constructor(
 
     private var cachedDeviceCode: String? = null
 
+    /** 设备码（可读可写；首次访问时生成并持久化）。 */
+    var deviceCode: String?
+        get() = prefs.getString(KEY_DEVICE_CODE, null)
+        set(value) {
+            cachedDeviceCode = value
+            prefs.edit().putString(KEY_DEVICE_CODE, value).apply()
+        }
+
     /** 设备码：UUIDv4，首次访问生成并持久化；不用 IMEI/OAID/SSAID（规范 §1） */
     @Synchronized
     fun getOrCreateDeviceCode(): String {
         cachedDeviceCode?.let { return it }
-        val existing = prefs.getString(KEY_DEVICE_CODE, null)
+        val existing = deviceCode
         val code = if (existing.isNullOrBlank()) {
             val generated = java.util.UUID.randomUUID().toString()
-            prefs.edit().putString(KEY_DEVICE_CODE, generated).apply()
+            deviceCode = generated
             generated
         } else {
             existing
@@ -98,6 +106,21 @@ class ResearchAuthStore @Inject constructor(
         get() = prefs.getLong(KEY_SERVER_TIME_OFFSET, 0L)
         set(value) = prefs.edit().putLong(KEY_SERVER_TIME_OFFSET, value).apply()
 
+    /** 联系邮箱（可选、不验证）：仅用于找回密钥时人工核对 */
+    var email: String?
+        get() = prefs.getString(KEY_EMAIL, null)
+        set(value) = prefs.edit().putString(KEY_EMAIL, value).apply()
+
+    /** 设备名（默认 Build.MODEL；参与前可编辑，参与后可在状态卡修改） */
+    var deviceName: String?
+        get() = prefs.getString(KEY_DEVICE_NAME, null)
+        set(value) = prefs.edit().putString(KEY_DEVICE_NAME, value).apply()
+
+    /** 服务端额度最后更新时间：用于识别「后台改过余额」并给用户提示 */
+    var quotaUpdatedAt: Long
+        get() = prefs.getLong(KEY_QUOTA_UPDATED_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_QUOTA_UPDATED_AT, value).apply()
+
     /** 登录会话是否完整（注册成功且三件套齐全） */
     fun hasSession(): Boolean =
         !licenseKey.isNullOrBlank() && !signKeyId.isNullOrBlank() && !signKey.isNullOrBlank()
@@ -116,9 +139,12 @@ class ResearchAuthStore @Inject constructor(
         const val KEY_SIGN_KEY_ID = "sign_key_id"
         const val KEY_SIGN_KEY = "sign_key"
         const val KEY_SERVER_TIME_OFFSET = "server_time_offset_sec"
+        const val KEY_QUOTA_UPDATED_AT = "quota_updated_at"
+        const val KEY_EMAIL = "email"
+        const val KEY_DEVICE_NAME = "device_name"
 
         val MIRRORED_KEYS = listOf(
-            KEY_DEVICE_CODE, KEY_LICENSE_KEY, KEY_SIGN_KEY_ID, KEY_SIGN_KEY
+            KEY_DEVICE_CODE, KEY_LICENSE_KEY, KEY_SIGN_KEY_ID, KEY_SIGN_KEY, KEY_EMAIL, KEY_DEVICE_NAME
         )
     }
 }

@@ -8,6 +8,7 @@ import com.theveloper.pixelplay.presentation.components.FeaturedCarouselSection
 import com.theveloper.pixelplay.data.preferences.HOME_TOP_STYLE_FEATURED
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
+import com.theveloper.pixelplay.presentation.banner.HomeBannerSection
 import com.theveloper.pixelplay.presentation.components.CarModeQuickActionsCard
 
 import android.content.Intent
@@ -75,7 +76,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeExtendedFloatingActionButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -173,6 +174,9 @@ import com.theveloper.pixelplay.presentation.model.collectRecentlyPlayedSongIds
 import com.theveloper.pixelplay.presentation.model.mapRecentlyPlayedSongs
 import com.theveloper.pixelplay.presentation.components.subcomps.PlayingEqIcon
 import com.theveloper.pixelplay.presentation.navigation.Screen
+import com.theveloper.pixelplay.data.bit.BitConsentState
+import com.theveloper.pixelplay.presentation.bit.BitHomeCard
+import com.theveloper.pixelplay.presentation.bit.rememberBitHost
 import com.theveloper.pixelplay.presentation.components.StreamingProviderSheet
 import com.theveloper.pixelplay.presentation.telegram.auth.TelegramLoginActivity
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
@@ -273,6 +277,9 @@ fun HomeScreen(
     // ⚡ 首页顶部留白高度（dp）：设置页「外观 → 主页拼贴」中可调，实时生效
     val homeTopWhitespaceDp by settingsViewModel.homeTopWhitespaceDp.collectAsStateWithLifecycle()
     val isNeteaseLoggedIn by neteaseViewModel.isLoggedIn.collectAsStateWithLifecycle()
+    // 首页 Today 推荐：Banner 为空时不占位，避免顶部多出 24dp 间距
+    val bannerViewModel: com.theveloper.pixelplay.presentation.banner.BannerViewModel = hiltViewModel()
+    val homeBanners by bannerViewModel.banners.collectAsStateWithLifecycle()
     // ⚡ 酷狗登录状态（Hilt 单例 StateFlow）：发现卡片的私人FM入口、云端串流卡片都要用
     val kugouRepository = remember(context) {
         dagger.hilt.android.EntryPointAccessors.fromApplication(
@@ -480,18 +487,34 @@ fun HomeScreen(
     val hotCardTitle = stringResource(R.string.home_card_today_hot)
 
     // 首页内容卡片顺序（默认顺序；用户自定义顺序里缺失的卡片按默认顺序追加尾部）
+    val bitHost = rememberBitHost()
+    val bitConsent by bitHost.consentStore.state.collectAsStateWithLifecycle(
+        initialValue = BitConsentState()
+    )
     val homeCardOrder by settingsViewModel.homeCardOrder.collectAsStateWithLifecycle()
     val defaultHomeCardOrder = listOf(
-        "discover", "daily_recommend", "for_you", "today_trending", "today_hot",
+        "banner", "bit", "discover", "daily_recommend", "for_you", "today_trending", "today_hot",
         "ai_recommendation", "daily_mix", "favorite_artists", "recently_played", "stats",
         "most_listened"
     )
     val homeCardsInOrder = remember(homeCardOrder) {
-        if (homeCardOrder.isEmpty()) {
+        val base = if (homeCardOrder.isEmpty()) {
             defaultHomeCardOrder
         } else {
             defaultHomeCardOrder.sortedBy { id ->
                 homeCardOrder.indexOf(id).let { if (it < 0) Int.MAX_VALUE else it }
+            }
+        }
+        // ⚡ Banner 后加入卡片系统：老用户已存的顺序里没有它 → 默认插到最前，
+        //    之后在「自定义首页」里可以正常排序/隐藏（改动顺序后会记住用户的选择）。
+        val withBanner = if ("banner" in base) base else listOf("banner") + base
+        // ⚡ Bit 入口固定紧跟 Banner（老用户顺序里缺失时按此规则补齐）
+        if ("bit" in withBanner) {
+            withBanner
+        } else {
+            val bannerIndex = withBanner.indexOf("banner")
+            withBanner.toMutableList().apply {
+                add((bannerIndex + 1).coerceIn(0, size), "bit")
             }
         }
     }
@@ -500,6 +523,8 @@ fun HomeScreen(
     val homeCardOrderEntries = remember(homeCardsInOrder) {
         homeCardsInOrder.mapNotNull { cardId ->
             val titleRes = when (cardId) {
+                "banner" -> R.string.home_card_banner
+                "bit" -> R.string.home_card_bit
                 "discover" -> R.string.nav_bar_discover
                 "daily_recommend" -> R.string.home_card_daily_recommend
                 "for_you" -> R.string.home_card_for_you
@@ -608,6 +633,9 @@ fun HomeScreen(
 
     /** 卡片当前是否具备渲染条件（数据/开关），双列分组与单列共用。 */
     fun isHomeCardVisibleNow(cardId: String): Boolean = when (cardId) {
+        // ⚡ Banner（活动轮播）：服务端无数据/失败时整块不渲染，与车机模式同样隐藏
+        "banner" -> !isCarModeEnabled && homeBanners.isNotEmpty()
+        "bit" -> !isCarModeEnabled
         "discover" -> !isCarModeEnabled
         // ⚡ 主页新增的网易云推荐卡片：只在有数据时渲染（未登录/接口失败自动隐藏）
         "daily_recommend" ->
@@ -645,6 +673,27 @@ fun HomeScreen(
         useTabletCardLayout: Boolean = false,
     ) {
         when (cardId) {
+            // ⚡ 活动轮播（服务端 banners 接口）：参与「自定义首页」排序与显隐
+            "banner" -> HomeBannerSection(
+                playerViewModel = playerViewModel,
+                isNeteaseLoggedIn = isNeteaseLoggedIn,
+                onRequireNeteaseLogin = { showNeteaseLoginRequiredDialog = true },
+                onOpenReport = { year ->
+                    navController.navigateSafely(Screen.AnnualReport.createRoute(year))
+                },
+                modifier = cardModifier.padding(horizontal = 16.dp),
+                viewModel = bannerViewModel
+            )
+
+            "bit" -> BitHomeCard(
+                session = bitHost.session,
+                consent = bitConsent,
+                onClick = { navController.navigateSafely(Screen.Bit.route) },
+                modifier = cardModifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            )
+
             "discover" -> HomeDiscoverCard(
                 modifier = cardModifier
                     .fillMaxWidth()
@@ -660,7 +709,7 @@ fun HomeScreen(
                     }
                 },
                 onRadioClick = { navController.navigateSafely(Screen.Radio.route) },
-                onAiClick = { navController.navigateSafely(Screen.AiAssistant.route) },
+                onAiClick = { navController.navigateSafely(Screen.Bit.route) },
                 // ⚡ 心动模式 / 相似歌曲都要网易云登录：未登录直接去账户设置（与一起听一致）
                 onHeartModeClick = {
                     if (isNeteaseLoggedIn) playerViewModel.startHeartMode()
@@ -714,10 +763,9 @@ fun HomeScreen(
                     tracks = tracks,
                     onTrackClick = { index -> playerViewModel.playDailyRecommend(startIndex = index) },
                     onSeeAll = {
-                    navController.navigateSafely(
-                        Screen.HomeFeedTracks.createRoute(Screen.HomeFeedSection.DAILY_RECOMMEND)
-                    )
-                },
+                        // 每日推荐复用播放器里已有的「每日推荐」歌单页，不再另做一套列表界面
+                        navController.navigateSafely(Screen.DailyRecommendScreen.route)
+                    },
                     modifier = cardModifier.padding(horizontal = 16.dp)
                 )
             }
@@ -986,6 +1034,8 @@ fun HomeScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
+                // ⚡ 活动轮播（Banner）已迁入「自定义首页」卡片系统：
+                //    排序 / 显隐 / 无数据自动隐藏都走 homeCardsInOrder，不再固定置顶。
                 if (yourMixSongs.isEmpty()) {
                     item(
                         key = "your_mix_placeholder",
@@ -1247,7 +1297,7 @@ fun HomeScreen(
                                                     }
                                                 },
                                                 onRadioClick = { navController.navigateSafely(Screen.Radio.route) },
-                                                onAiClick = { navController.navigateSafely(Screen.AiAssistant.route) },
+                                                onAiClick = { navController.navigateSafely(Screen.Bit.route) },
                                                 onHeartModeClick = {
                                                     if (isNeteaseLoggedIn) playerViewModel.startHeartMode()
                                                     else {
@@ -1701,7 +1751,7 @@ fun HomeScreen(
         }
     }
     if (showOptionsBottomSheet) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = { showOptionsBottomSheet = false },
             sheetState = sheetState
         ) {
@@ -1720,7 +1770,7 @@ fun HomeScreen(
         }
     }
     if (showBetaInfoBottomSheet) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = { showBetaInfoBottomSheet = false },
             sheetState = betaSheetState,
             //contentWindowInsets = { WindowInsets.statusBars.only(WindowInsets.statusBars) }
@@ -2435,15 +2485,6 @@ fun HomeDiscoverCard(
                 containerColor = localContainer,
                 contentColor = localOnContainer,
                 onClick = onRadioClick
-            )
-        )
-        if (showAi) add(
-            DiscoverEntry(
-                icon = Icons.Rounded.AutoAwesome,
-                labelRes = R.string.discover_ai_title,
-                containerColor = localContainer,
-                contentColor = localOnContainer,
-                onClick = onAiClick
             )
         )
         // ⚡ 听歌识曲：录一段外放声音，匹配出歌曲

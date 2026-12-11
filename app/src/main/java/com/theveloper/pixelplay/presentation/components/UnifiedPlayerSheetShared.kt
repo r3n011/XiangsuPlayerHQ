@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.size.Size
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.presentation.bit.bitFocusable
 import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
 import com.theveloper.pixelplay.ui.theme.LocalAppFontFamily
 
@@ -348,6 +349,7 @@ internal fun MiniPlayerContentInternal(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
+                                .bitFocusable("player.previous")
                                 .clip(CircleShape)
                                 .background(onPrimary)
                                 .clickable(
@@ -374,6 +376,7 @@ internal fun MiniPlayerContentInternal(
                     Box(
                         modifier = Modifier
                             .size(if (isExpressiveStyle) 44.dp else 36.dp)
+                            .bitFocusable("player.playPause")
                             .clip(CircleShape)
                             .background(primary)
                             .clickable(
@@ -400,6 +403,7 @@ internal fun MiniPlayerContentInternal(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
+                                .bitFocusable("player.next")
                                 .clip(CircleShape)
                                 .background(onPrimary)
                                 .clickable(
@@ -608,7 +612,8 @@ private fun ExpressiveMiniPlayerContent(
                                 size = 36.dp,
                                 iconSize = 20.dp,
                                 tint = scheme.onSurface,
-                                description = "Previous"
+                                description = "Previous",
+                                modifier = Modifier.bitFocusable("player.previous")
                             ) {
                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPrevious()
@@ -619,7 +624,8 @@ private fun ExpressiveMiniPlayerContent(
                                 isPlaying = isPlaying,
                                 isLoading = isCastConnecting || isPreparingPlayback,
                                 container = scheme.primary,
-                                content = scheme.onPrimary
+                                content = scheme.onPrimary,
+                                modifier = Modifier.bitFocusable("player.playPause")
                             ) {
                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPlayPause()
@@ -629,7 +635,8 @@ private fun ExpressiveMiniPlayerContent(
                                 size = 36.dp,
                                 iconSize = 20.dp,
                                 tint = scheme.onSurface,
-                                description = "Next"
+                                description = "Next",
+                                modifier = Modifier.bitFocusable("player.next")
                             ) {
                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onNext()
@@ -642,7 +649,8 @@ private fun ExpressiveMiniPlayerContent(
                             isPlaying = isPlaying,
                             isLoading = isCastConnecting || isPreparingPlayback,
                             container = scheme.primary,
-                            content = scheme.onPrimary
+                            content = scheme.onPrimary,
+                            modifier = Modifier.bitFocusable("player.playPause")
                         ) {
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onPlayPause()
@@ -663,6 +671,7 @@ private fun ExpressiveMiniPlayButton(
     isLoading: Boolean,
     container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -678,6 +687,7 @@ private fun ExpressiveMiniPlayButton(
     Box(
         modifier = Modifier
             .size(size)
+            .then(modifier)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -718,11 +728,13 @@ private fun ExpressiveMiniIconButton(
     iconSize: Dp,
     tint: androidx.compose.ui.graphics.Color,
     description: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .size(size)
+            .then(modifier)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center

@@ -4,6 +4,7 @@ import com.theveloper.pixelplay.utils.AppLocaleManager
 import com.theveloper.pixelplay.R
 
 import android.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -104,28 +105,33 @@ class BilibiliSearchApi @Inject constructor(
     private suspend fun buildSessionCookie(userCookie: String): String {
         if (userCookie.isNotBlank()) return userCookie
         sAnonymousBuvid?.let { return it }
-        return try {
-            val request = Request.Builder()
-                .url(SPI_API)
-                // ⚡ spi 是 web 接口：必须用浏览器 UA，用 HD 客户端 UA 会被风控（实测 -352）
-                .header("User-Agent", BASE_UA)
-                .header("Referer", "https://www.bilibili.com/")
-                .get()
-                .build()
-            val response = okHttpClient.newCall(request).execute()
-            val body = response.body?.string() ?: return ""
-            val data = JSONObject(body).optJSONObject("data") ?: return ""
-            val b3 = data.optString("b_3", "").takeIf { it.isNotBlank() } ?: return ""
-            val b4 = data.optString("b_4", "")
-            val cookie = buildString {
-                append("buvid3=$b3")
-                if (b4.isNotBlank()) append("; buvid4=$b4")
+        // ⚡ 这里是阻塞的 OkHttp execute()，必须自己切到 IO：不能假设每个调用方都已经在 IO 上
+        return withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder()
+                    .url(SPI_API)
+                    // ⚡ spi 是 web 接口：必须用浏览器 UA，用 HD 客户端 UA 会被风控（实测 -352）
+                    .header("User-Agent", BASE_UA)
+                    .header("Referer", "https://www.bilibili.com/")
+                    .get()
+                    .build()
+                val response = okHttpClient.newCall(request).execute()
+                val body = response.body?.string() ?: return@withContext ""
+                val data = JSONObject(body).optJSONObject("data") ?: return@withContext ""
+                val b3 = data.optString("b_3", "").takeIf { it.isNotBlank() } ?: return@withContext ""
+                val b4 = data.optString("b_4", "")
+                val cookie = buildString {
+                    append("buvid3=$b3")
+                    if (b4.isNotBlank()) append("; buvid4=$b4")
+                }
+                sAnonymousBuvid = cookie
+                cookie
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Bilibili get anonymous buvid failed")
+                ""
             }
-            sAnonymousBuvid = cookie
-            cookie
-        } catch (e: Exception) {
-            Timber.e(e, "Bilibili get anonymous buvid failed")
-            ""
         }
     }
 
@@ -319,6 +325,31 @@ class BilibiliSearchApi @Inject constructor(
             }
         }
         return fileName
+    }
+
+    /** 进程内只预热一次：避免每首 B 站歌都在字幕关键路径上重复打 spi / nav。 */
+    @Volatile
+    private var sessionWarmedUp = false
+
+    /**
+     * 预热 wbi mixin key 与匿名 buvid 会话。
+     *
+     * [getBilibiliSubtitleLrc] 内部要串行打 spi → nav → wbi → 两次字幕 JSON，
+     * 前两发只是「取凭据」，不该占用字幕的超时预算；这里提前打掉并缓存，
+     * 后续调用直接命中 [sMixinKey] / [sAnonymousBuvid]。
+     */
+    suspend fun warmUpSession() {
+        if (sessionWarmedUp) return
+        try {
+            ensureMixinKey()
+            buildSessionCookie("")
+            sessionWarmedUp = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 预热失败不致命：正式请求会自己再取一次
+            Timber.w(e, "Bilibili session warm-up failed")
+        }
     }
 
     private suspend fun ensureMixinKey(): Boolean {
@@ -639,7 +670,10 @@ class BilibiliSearchApi @Inject constructor(
                 Timber.d("Bilibili subtitle list URL: $signedUrl")
                 val builder = Request.Builder()
                     .url(signedUrl)
-                    .header("User-Agent", BILI_HD_UA)
+                    // ⚡ /x/player/wbi/v2 是 web 接口，必须用浏览器 UA。
+                    //    之前用 BILI_HD_UA（BiliDroid HD 客户端 UA）会被风控，
+                    //    与评论链 :862-865 的实测结论一致，这里漏改了。
+                    .header("User-Agent", BASE_UA)
                     .header("env", "prod")
                     .header("app-key", "android64")
                     .header("x-bili-aurora-zone", "sh001")
@@ -720,6 +754,8 @@ class BilibiliSearchApi @Inject constructor(
                 }
                 if (sb.isEmpty()) return@withContext null
                 sb.toString()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Bilibili get subtitle lrc failed")
                 null
@@ -731,8 +767,11 @@ class BilibiliSearchApi @Inject constructor(
      * 下载B站字幕JSON并解析为 (时间秒, 文本) 列表。
      * 字幕URL可能是 // 开头、http:// 或 https://，自动补全协议。
      */
-    private fun downloadSubtitleJson(subtitleUrl: String, bvid: String): List<Pair<Double, String>>? {
-        return try {
+    private suspend fun downloadSubtitleJson(
+        subtitleUrl: String,
+        bvid: String
+    ): List<Pair<Double, String>>? = withContext(Dispatchers.IO) {
+        try {
             val fullUrl = when {
                 subtitleUrl.startsWith("//") -> "https:$subtitleUrl"
                 subtitleUrl.startsWith("http://", ignoreCase = true) ->
@@ -742,7 +781,8 @@ class BilibiliSearchApi @Inject constructor(
             }
             val request = Request.Builder()
                 .url(fullUrl)
-                .header("User-Agent", BILI_HD_UA)
+                // 字幕 JSON 在 CDN 上，用浏览器 UA + Referer 即可；HD 客户端 UA 反而可能被拒
+                .header("User-Agent", BASE_UA)
                 .header("env", "prod")
                 .header("app-key", "android64")
                 .header("x-bili-aurora-zone", "sh001")
@@ -752,8 +792,8 @@ class BilibiliSearchApi @Inject constructor(
                 .get()
                 .build()
             val response = okHttpClient.newCall(request).execute()
-            val body = response.body?.string() ?: return null
-            val bodyArr = JSONObject(body).optJSONArray("body") ?: return null
+            val body = response.body?.string() ?: return@withContext null
+            val bodyArr = JSONObject(body).optJSONArray("body") ?: return@withContext null
             val lines = mutableListOf<Pair<Double, String>>()
             for (i in 0 until bodyArr.length()) {
                 val item = bodyArr.optJSONObject(i) ?: continue
@@ -763,6 +803,8 @@ class BilibiliSearchApi @Inject constructor(
                 lines.add(from to content)
             }
             lines
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.e(e, "Bilibili download subtitle JSON failed")
             null
@@ -806,13 +848,24 @@ class BilibiliSearchApi @Inject constructor(
                     Timber.w("Bilibili comments with-cookie request failed (${result.error}), fallback to anonymous")
                     result = fetchCommentPage(aid, offset, mode, "", isLoggedIn = false)
                 }
-                // 4. 风控 → 无 Cookie web 配方
-                if (result.isRiskBlocked) {
+                // 4. 仍失败 / 风控 → 旧版分页接口。
+                //    实测：/x/v2/reply/main 裸请求返回 -352，而 /x/v2/reply 裸请求 code 0 正常出评论，
+                //    所以这条才是真正的兜底（匿名也走它，不再重复打同一个 -352 接口）。
+                if (result.error.isNotBlank()) {
+                    Timber.w("Bilibili comments failed (${result.error}), fallback to legacy /x/v2/reply paging")
+                    val legacy = fetchCommentPageLegacy(aid, offset, mode)
+                    if (legacy.error.isBlank()) result = legacy
+                }
+                // 5. 最后 → 无 Cookie web 游标配方
+                if (result.error.isNotBlank() && result.isRiskBlocked) {
                     Timber.w("Bilibili comments risk-blocked, retry with PiliPlus-style no-cookie request: ${result.error}")
                     val web = fetchCommentPageWeb(aid, offset, mode)
                     if (web.error.isBlank()) result = web
                 }
                 result
+            } catch (e: CancellationException) {
+                // 取消（切歌/关面板/超时）必须向上传播，否则降级链会在取消后继续打满 4 发请求
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Bilibili comments exception")
                 BilibiliCommentResult(error = e.message ?: AppLocaleManager.getString(R.string.ui_network_error))
@@ -886,7 +939,10 @@ class BilibiliSearchApi @Inject constructor(
                 return BilibiliCommentResult(error = "(${obj.optInt("code", -1)}) $msg")
             }
             val pn = if (!isCursorMode) offset.toIntOrNull()?.coerceAtLeast(1) ?: 1 else 1
-            parseCommentResponse(obj, isLoggedIn = isLoggedIn, pn = pn)
+            // 分页语义由「实际走的 URL」决定：游标接口即使带登录 cookie 也没有 page.count
+            parseCommentResponse(obj, legacyPaging = !isCursorMode, pn = pn)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.e(e, "Bilibili fetchCommentPage exception")
             BilibiliCommentResult(error = e.message ?: AppLocaleManager.getString(R.string.ui_network_error))
@@ -925,14 +981,69 @@ class BilibiliSearchApi @Inject constructor(
                 val msg = obj.optString("message", AppLocaleManager.getString(R.string.ui_residue_error_unknown)).ifBlank { AppLocaleManager.getString(R.string.ui_residue_error_unknown) }
                 return BilibiliCommentResult(error = "(${obj.optInt("code", -1)}) $msg")
             }
-            parseCommentResponse(obj, isLoggedIn = false)
+            parseCommentResponse(obj, legacyPaging = false)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.e(e, "Bilibili fetchCommentPageWeb exception")
             BilibiliCommentResult(error = e.message ?: AppLocaleManager.getString(R.string.ui_network_error))
         }
     }
 
-    private fun parseCommentResponse(obj: JSONObject, isLoggedIn: Boolean = false, pn: Int = 1): BilibiliCommentResult {
+    /**
+     * 兜底旧版分页接口 `/x/v2/reply?oid&type&sort&pn&ps`。
+     *
+     * 实测该接口**匿名裸请求即可 code 0**，不像 `/x/v2/reply/main` 必须带 buvid 会话才不被 -352 拦。
+     * 分页是页码制：offset 传得动页码就用，传的是游标串（来自上一版游标接口）就从第 1 页重来。
+     */
+    private suspend fun fetchCommentPageLegacy(
+        aid: Long,
+        offset: String,
+        mode: Int
+    ): BilibiliCommentResult {
+        return try {
+            val pn = offset.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val sort = if (mode == 3) 1 else 0 // 3=热度→sort=1；2=最新→sort=0
+            val url = "$REPLY_ACTION_API?oid=$aid&type=1&sort=$sort&pn=$pn&ps=20"
+            Timber.d("Bilibili comments legacy URL: $url")
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", BASE_UA)
+                .header("Origin", "https://www.bilibili.com")
+                .header("Referer", "https://www.bilibili.com/video/av$aid")
+                .piliPlusFingerprint()
+                // 显式空 Cookie：这条配方就是靠「不带登录态」绕开风控
+                .header("Cookie", "")
+                .get()
+                .build()
+            val response = okHttpClient.newCall(request).execute()
+            if (!response.isSuccessful) {
+                return BilibiliCommentResult(error = AppLocaleManager.getString(R.string.ui_comments_api_http, (response.code).toString()))
+            }
+            val body = response.body?.string()
+                ?: return BilibiliCommentResult(error = AppLocaleManager.getString(R.string.ui_comments_api_returned_an_empty_response))
+            val obj = JSONObject(body)
+            if (obj.optInt("code", -1) != 0) {
+                val msg = obj.optString("message", AppLocaleManager.getString(R.string.ui_residue_error_unknown))
+                    .ifBlank { AppLocaleManager.getString(R.string.ui_residue_error_unknown) }
+                Timber.w("Bilibili comments legacy API error: code=${obj.optInt("code", -1)}, msg=$msg")
+                return BilibiliCommentResult(error = "(${obj.optInt("code", -1)}) $msg")
+            }
+            parseCommentResponse(obj, legacyPaging = true, pn = pn)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "Bilibili fetchCommentPageLegacy exception")
+            BilibiliCommentResult(error = e.message ?: AppLocaleManager.getString(R.string.ui_network_error))
+        }
+    }
+
+    /**
+     * @param legacyPaging 是否按旧版 `/x/v2/reply` 的 `data.page.count` 计算分页。
+     *   注意这与「是否登录」无关：旧接口匿名也返回 `page`，游标接口 `/reply/main`
+     *   则永远返回 `cursor.pagination_reply`，所以用「走的是哪条 URL」来判定。
+     */
+    private fun parseCommentResponse(obj: JSONObject, legacyPaging: Boolean = false, pn: Int = 1): BilibiliCommentResult {
         val data = obj.optJSONObject("data") ?: return BilibiliCommentResult(error = AppLocaleManager.getString(R.string.ui_no_comment_data_returned))
         // 视频 UP 主 uid（对齐 PiliPlus data.upper.mid），用于识别 UP 本人评论与置顶权限
         val upMid = data.optJSONObject("upper")?.optLong("mid", 0L) ?: 0L
@@ -968,8 +1079,8 @@ class BilibiliSearchApi @Inject constructor(
                 }
             }
         }
-        if (isLoggedIn) {
-            // 已登录 /x/v2/reply 传统分页：data.page.count 为评论总数，offset 用 pn 字符串传递
+        if (legacyPaging) {
+            // 旧版 /x/v2/reply 传统分页：data.page.count 为评论总数，offset 用 pn 字符串传递
             val page = data.optJSONObject("page")
             val total = page?.optInt("count", 0) ?: 0
             val loaded = pn * 20

@@ -69,12 +69,18 @@ class AiAssistantViewModel @Inject constructor(
         }
     }
 
-    fun send(userText: String) {
+    fun send(userText: String, imageUri: String? = null) {
         val text = userText.trim()
-        if (text.isBlank() || _uiState.value.thinking) return
+        // 只发图片（不带文字）也是合法的
+        if ((text.isBlank() && imageUri == null) || _uiState.value.thinking) return
 
         _uiState.value = _uiState.value.copy(
-            messages = _uiState.value.messages + AiChatMsg(newId(), AiChatRole.USER, text)
+            messages = _uiState.value.messages + AiChatMsg(
+                id = newId(),
+                role = AiChatRole.USER,
+                text = text,
+                imageUri = imageUri
+            )
         )
 
         viewModelScope.launch(Dispatchers.IO) {
@@ -97,7 +103,10 @@ class AiAssistantViewModel @Inject constructor(
 
                 // 每次 send 的独立 transcript，推进 ReAct 循环
                 val transcript = StringBuilder()
-                transcript.append("用户：$text")
+                transcript.append("用户：${text.ifBlank { "（发送了一张图片）" }}")
+                if (imageUri != null) {
+                    transcript.append("\n（用户附带了一张图片；当前模型无法直接查看图片内容，可请用户用文字描述）")
+                }
                 // ⚡ 跨轮累积的模型真实思考文本，逐字写入思考块
                 val thinkingSb = StringBuilder()
                 var allSongs = emptyList<LxSongInfo>()
@@ -410,7 +419,8 @@ ${if (AppLocaleManager.currentLocale().language == "en") "Write user-facing repl
         val isThinking: Boolean = false,
         val thinking: String = "",
         val thinkingDone: Boolean = false,
-        val songs: List<LxSongInfo> = emptyList()
+        val songs: List<LxSongInfo> = emptyList(),
+        val imageUri: String? = null
     )
 
     private fun AiChatMsg.toSaved() = SavedAiMsg(
@@ -420,7 +430,8 @@ ${if (AppLocaleManager.currentLocale().language == "en") "Write user-facing repl
         isThinking = isThinking,
         thinking = thinking,
         thinkingDone = thinkingDone || isThinking,
-        songs = songs
+        songs = songs,
+        imageUri = imageUri
     )
 
     private fun SavedAiMsg.toMsg() = AiChatMsg(
@@ -434,7 +445,8 @@ ${if (AppLocaleManager.currentLocale().language == "en") "Write user-facing repl
         isThinking = isThinking,
         thinking = thinking,
         thinkingDone = thinkingDone,
-        songs = songs
+        songs = songs,
+        imageUri = imageUri
     )
 
     private fun encodeMessages(messages: List<AiChatMsg>): String =

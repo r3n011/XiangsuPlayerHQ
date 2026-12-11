@@ -5,6 +5,7 @@ import android.net.Uri
 import com.google.gson.Gson
 import com.theveloper.pixelplay.data.backup.model.BackupManifest
 import com.theveloper.pixelplay.data.backup.model.BackupModuleInfo
+import com.theveloper.pixelplay.data.backup.model.BackupSection
 import com.theveloper.pixelplay.di.BackupGson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +29,7 @@ class BackupWriter @Inject constructor(
         runCatching {
             // .pxpbak 只承载播放历史；之前未勾选「播放历史」时会静默写出空文件
             // 并提示导出成功，这里改成明确失败，避免用户以为备份成功。
-            val playbackHistoryJson = modulePayloads["playback_history"]
+            val playbackHistoryJson = modulePayloads[BackupSection.PLAYBACK_HISTORY.key]
                 ?: throw IllegalStateException(
                     "External .pxpbak backups only contain play history. " +
                         "Select the \"Playback History\" module before exporting."
@@ -61,7 +62,9 @@ class BackupWriter @Inject constructor(
                 appVersion = manifest.appVersion,
                 deviceInfo = ExternalDeviceInfo(
                     model = manifest.deviceInfo.model,
-                    systemVersion = manifest.deviceInfo.androidVersion.toString()
+                    systemVersion = manifest.deviceInfo.systemVersion.ifBlank {
+                        manifest.deviceInfo.androidVersion.toString()
+                    }
                 ),
                 data = ExternalBackupData(
                     playHistory = externalEntries
@@ -82,14 +85,22 @@ class BackupWriter @Inject constructor(
             else -> "local"
         }
     }
+
+    /**
+     * 写出 v4 `.pxpl`。
+     *
+     * @param assetBinaries assets 模块的二进制，key 为相对路径（如 `fonts/x.ttf`），
+     *        写入 ZIP 的 `assets/<relativePath>`。即使为空也会写一个空的 assets 模块。
+     */
     suspend fun write(
         uri: Uri,
         manifest: BackupManifest,
         modulePayloads: Map<String, String>,
+        assetBinaries: Map<String, ByteArray> = emptyMap(),
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val totalSteps = modulePayloads.size + 1
+            val totalSteps = modulePayloads.size + assetBinaries.size + 1
             var currentStep = 0
 
             // Compute checksums and module info
@@ -99,14 +110,30 @@ class BackupWriter @Inject constructor(
             modulePayloads.forEach { (key, jsonPayload) ->
                 val bytes = jsonPayload.toByteArray(Charsets.UTF_8)
                 payloadBytes[key] = bytes
+                val section = BackupSection.fromKey(key)
                 modulesInfo[key] = BackupModuleInfo(
                     checksum = "sha256:${sha256(bytes)}",
-                    entryCount = countJsonArrayEntries(jsonPayload),
-                    sizeBytes = bytes.size.toLong()
+                    entryCount = countJsonEntries(jsonPayload),
+                    sizeBytes = bytes.size.toLong(),
+                    sensitive = section?.sensitive == true
                 )
             }
 
-            val finalManifest = manifest.copy(modules = modulesInfo)
+            // assets 模块的 checksum 为按路径排序的聚合哈希
+            if (BackupSection.ASSETS.key in modulePayloads) {
+                val existing = modulesInfo[BackupSection.ASSETS.key]
+                modulesInfo[BackupSection.ASSETS.key] = (existing ?: BackupModuleInfo()).copy(
+                    checksum = "sha256:${aggregateAssetChecksum(assetBinaries)}",
+                    entryCount = assetBinaries.size,
+                    sensitive = false
+                )
+            }
+
+            val finalManifest = manifest.copy(
+                modules = modulesInfo,
+                minReaderVersion = BackupManifest.CURRENT_SCHEMA_VERSION,
+                platform = manifest.platform.ifBlank { BackupManifest.PLATFORM_ANDROID }
+            )
             val manifestJson = gson.toJson(finalManifest)
 
             context.contentResolver.openOutputStream(uri)?.use { rawOutput ->
@@ -128,6 +155,14 @@ class BackupWriter @Inject constructor(
                         zip.closeEntry()
                         onProgress(++currentStep, totalSteps)
                     }
+
+                    // Write asset binaries under assets/<relativePath>
+                    assetBinaries.toSortedMap().forEach { (path, bytes) ->
+                        zip.putNextEntry(ZipEntry("assets/$path"))
+                        zip.write(bytes)
+                        zip.closeEntry()
+                        onProgress(++currentStep, totalSteps)
+                    }
                 }
             } ?: throw IllegalStateException("Unable to open output stream for backup")
         }
@@ -138,14 +173,34 @@ class BackupWriter @Inject constructor(
         return digest.digest(data).joinToString("") { "%02x".format(it) }
     }
 
-    private fun countJsonArrayEntries(json: String): Int {
-        // Quick heuristic: count top-level array elements
+    /**
+     * assets 聚合哈希：按路径字典序排序，对 `路径 + "\n" + sha256(内容) + "\n"` 拼接结果再取 SHA-256。
+     */
+    private fun aggregateAssetChecksum(assetBinaries: Map<String, ByteArray>): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        assetBinaries.toSortedMap().forEach { (path, bytes) ->
+            digest.update(path.toByteArray(Charsets.UTF_8))
+            digest.update('\n'.code.toByte())
+            digest.update(sha256(bytes).toByteArray(Charsets.UTF_8))
+            digest.update('\n'.code.toByte())
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** entryCount：数组模块取长度，对象模块记 1（与文档一致）。 */
+    private fun countJsonEntries(json: String): Int {
         return try {
             val trimmed = json.trim()
             if (trimmed.startsWith("[")) {
                 gson.fromJson(trimmed, com.google.gson.JsonArray::class.java)?.size() ?: 0
+            } else if (trimmed.startsWith("{")) {
+                val obj = gson.fromJson(trimmed, com.google.gson.JsonObject::class.java)
+                // 对象模块：优先取主数组长度，否则记 1
+                obj?.entrySet()
+                    ?.firstOrNull { it.value?.isJsonArray == true }
+                    ?.value?.asJsonArray?.size() ?: 1
             } else {
-                1
+                0
             }
         } catch (_: Exception) {
             0

@@ -462,6 +462,11 @@ class PlaybackStatsRepository @Inject constructor(
         readEvents().map { event -> sanitizeEvent(event) }
     }
 
+    /** 备份 UI 的条目数估算：只读取流水条数，不做事件清洗。 */
+    suspend fun countEventsForBackup(): Int = withContext(Dispatchers.IO) {
+        readEvents().size
+    }
+
     suspend fun loadPlaybackHistory(limit: Int = DEFAULT_PLAYBACK_HISTORY_LIMIT): List<PlaybackHistoryEntry> = withContext(Dispatchers.IO) {
         if (limit <= 0) return@withContext emptyList()
         val safeLimit = limit.coerceAtMost(MAX_PLAYBACK_HISTORY_LIMIT)

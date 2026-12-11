@@ -17,13 +17,18 @@ import com.theveloper.pixelplay.data.backup.module.BackupModuleHandler
 import com.theveloper.pixelplay.data.backup.restore.RestoreExecutor
 import com.theveloper.pixelplay.data.backup.restore.RestorePlanner
 import com.theveloper.pixelplay.data.backup.validation.ValidationPipeline
+import com.theveloper.pixelplay.utils.AppLocaleManager
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -50,9 +55,21 @@ class BackupManagerTest {
 
     private val backupUri: Uri = mockk(relaxed = true)
 
+    @BeforeEach
+    fun stubLocaleStrings() {
+        // section.label / 进度文案依赖 Android 资源，JVM 单测里用固定占位字符串替身。
+        mockkObject(AppLocaleManager)
+        every { AppLocaleManager.getString(any(), *anyVararg()) } answers { "res-${firstArg<Int>()}" }
+    }
+
+    @AfterEach
+    fun restoreLocaleStrings() {
+        unmockkObject(AppLocaleManager)
+    }
+
     @Test
     fun `inspectBackup surfaces file and module warnings in the restore plan`() = runTest {
-        val plan = restorePlan(selectedModules = setOf(BackupSection.ENGAGEMENT_STATS))
+        val plan = restorePlan(selectedModules = setOf(BackupSection.LISTENING_STATS))
 
         every { validationPipeline.validateFile(backupUri) } returns BackupValidationResult.Invalid(
             listOf(
@@ -66,11 +83,11 @@ class BackupManagerTest {
         coEvery { restorePlanner.buildRestorePlan(backupUri) } returns Result.success(plan)
         every { validationPipeline.validateManifest(plan.manifest) } returns BackupValidationResult.Valid
         coEvery {
-            backupReader.readModulePayload(backupUri, BackupSection.ENGAGEMENT_STATS.key)
+            backupReader.readModulePayload(backupUri, BackupSection.LISTENING_STATS.key)
         } returns Result.success("""[{"playCount": 1}]""")
         every {
             validationPipeline.validateModulePayload(
-                BackupSection.ENGAGEMENT_STATS,
+                BackupSection.LISTENING_STATS,
                 """[{"playCount": 1}]""",
                 plan.manifest
             )
@@ -78,8 +95,8 @@ class BackupManagerTest {
             listOf(
                 ValidationError(
                     code = "MISSING_SONG_ID",
-                    message = "EngagementStats[0]: missing songId",
-                    module = BackupSection.ENGAGEMENT_STATS.key,
+                    message = "ListeningStats[0]: missing songId",
+                    module = BackupSection.LISTENING_STATS.key,
                     severity = com.theveloper.pixelplay.data.backup.model.Severity.WARNING
                 )
             )
@@ -90,7 +107,7 @@ class BackupManagerTest {
         assertEquals(
             listOf(
                 "File extension is not .pxpl.",
-                "Engagement Stats: EngagementStats[0]: missing songId"
+                "${BackupSection.LISTENING_STATS.label}: ListeningStats[0]: missing songId"
             ),
             result.warnings
         )
@@ -143,15 +160,18 @@ class BackupManagerTest {
             section.key to BackupModuleInfo(
                 checksum = "sha256:test",
                 entryCount = 1,
-                sizeBytes = moduleSizeBytes
+                sizeBytes = moduleSizeBytes,
+                sensitive = section.sensitive
             )
         }
         return RestorePlan(
             manifest = BackupManifest(
                 schemaVersion = BackupManifest.CURRENT_SCHEMA_VERSION,
+                minReaderVersion = BackupManifest.CURRENT_SCHEMA_VERSION,
                 appVersion = "test",
-                appVersionCode = 1,
+                platform = BackupManifest.PLATFORM_ANDROID,
                 createdAt = 1_700_000_000_000,
+                createdAtIso = "2023-11-14T22:13:20Z",
                 deviceInfo = DeviceInfo(),
                 modules = modules
             ),

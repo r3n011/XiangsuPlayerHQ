@@ -47,13 +47,15 @@ data class RestorePlan(
     val availableModules: Set<BackupSection>,
     val selectedModules: Set<BackupSection>,
     val moduleDetails: Map<BackupSection, ModuleRestoreDetail>,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    val restoreMode: RestoreMode = RestoreMode.MERGE
 )
 
 data class ModuleRestoreDetail(
     val entryCount: Int,
     val sizeBytes: Long,
-    val willOverwrite: Boolean = true
+    val willOverwrite: Boolean = true,
+    val sensitive: Boolean = false
 )
 
 sealed class BackupValidationResult {
@@ -78,11 +80,19 @@ data class ValidationError(
 enum class Severity { ERROR, WARNING }
 
 sealed class RestoreResult {
-    data object Success : RestoreResult()
+    data class Success(
+        val reports: List<ModuleRestoreReport> = emptyList()
+    ) : RestoreResult()
+
     data class PartialFailure(
         val succeeded: Set<BackupSection>,
         val failed: Map<BackupSection, String>,
-        val rolledBack: Boolean
+        val rolledBack: Boolean,
+        val reports: List<ModuleRestoreReport> = emptyList()
     ) : RestoreResult()
-    data class TotalFailure(val error: String) : RestoreResult()
+
+    data class TotalFailure(
+        val error: String,
+        val reports: List<ModuleRestoreReport> = emptyList()
+    ) : RestoreResult()
 }

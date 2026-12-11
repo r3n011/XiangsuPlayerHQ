@@ -42,6 +42,8 @@ fun BlurryBackdrop(
     /** 模糊前解码的最长边（px）：模糊会抹掉细节，256 足够且省内存 */
     decodeSizePx: Int = 256,
     contentScale: ContentScale = ContentScale.Crop,
+    /** 可选颜色过滤（如亮色模式的沉浸背景提亮）；null = 不处理 */
+    colorFilter: android.graphics.ColorFilter? = null,
 ) {
     val context = LocalContext.current
     var bitmap by remember(model) { mutableStateOf<Bitmap?>(null) }
@@ -77,6 +79,8 @@ fun BlurryBackdrop(
                 ContentScale.FillBounds -> ImageView.ScaleType.FIT_XY
                 else -> ImageView.ScaleType.CENTER_CROP
             }
+            // ⚡ 可选颜色过滤（如亮色模式沉浸背景提亮）；随参数变化即时生效
+            view.colorFilter = colorFilter
             // ⚡ 模糊引擎改成纯 Kotlin 的盒式模糊（StackBlur）：Blurry 内部走 RenderScript，
             //    RS 在 Android 12+ 已废弃、部分 ROM 驱动不可用会直接失败 —— 低版本歌词背景
             //    因此完全没有模糊。纯 CPU 实现全版本可用，且这里已经先解码成小图，开销很小。

@@ -657,7 +657,11 @@ class LyricsRepositoryImpl @Inject constructor(
         val api = apiProviderPreferences.current()
         if (bilibiliBvid != null && api.bilibiliLyricsEnabled) {
             val subtitleLrc = try {
-                kotlinx.coroutines.withTimeout(5_000L) {
+                // 20s：内部要串行打 spi → nav → wbi/v2 → 两次字幕 JSON（nav 失败还会 1s/2s/3s 退避重试），
+                // 原来给 5s 必然不够，表现为 B 站歌曲永远「暂无歌词」。
+                // warmUpSession 进程内只真跑一次，第二次起直接命中缓存。
+                kotlinx.coroutines.withTimeout(20_000L) {
+                    bilibiliSearchApi.warmUpSession()
                     bilibiliSearchApi.getBilibiliSubtitleLrc(
                         bvid = bilibiliBvid,
                         cid = resolveBilibiliCid(song)

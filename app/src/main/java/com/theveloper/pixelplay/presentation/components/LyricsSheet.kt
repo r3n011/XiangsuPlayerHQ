@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.util.lerp
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -863,7 +863,7 @@ fun LyricsSheet(
                 enabled = customPlayerBackgroundEnabled,
                 uri = customPlayerBackgroundUri,
                 mode = customPlayerBackgroundMode,
-                blurRadius = customPlayerBackgroundBlurRadius,
+                blurRadius = if (disableBlurAllOver) 0 else customPlayerBackgroundBlurRadius,
                 scrimAlpha = 0f
             )
 
@@ -937,6 +937,8 @@ fun LyricsSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    // ⚡ 与播放器一致：不透明度只作用于背景之外的歌词、歌曲信息和控制区
+                    .graphicsLayer { alpha = customPlayerControlsOpacity / 100f }
                     .padding(top = paddingValues.calculateTopPadding())
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1392,7 +1394,7 @@ fun LyricsSheet(
             val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
             val linkColor = MaterialTheme.colorScheme.primary.toArgb()
 
-            ModalBottomSheet(
+            AppBottomSheet(
                 onDismissRequest = { showExplanationSheet = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {

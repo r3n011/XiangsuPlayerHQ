@@ -49,7 +49,8 @@ enum class ResearchPhase {
 data class ResearchUiState(
     val phase: ResearchPhase = ResearchPhase.NOT_PARTICIPATING,
     val collectedEvents: Int = 0,
-    val minEvents: Int = if (BuildConfig.DEBUG) 2 else 20,
+    /** 服务端 v1 恒为 0：上传无最低条数门槛，随时可用 */
+    val minEvents: Int = 0,
     val firstUploadDone: Boolean = false,
     val expiresAt: Long = 0,
     val quotaLimitTokens: Long = 0,
@@ -61,7 +62,17 @@ data class ResearchUiState(
     val wifiOnly: Boolean = true,
     val plaintextEnabled: Boolean = false,
     val licenseKeyMasked: String? = null,
+    /** 完整 licenseKey（状态卡「显示/隐藏 + 复制」用） */
+    val licenseKey: String? = null,
+    /** 密钥状态：pending / active / expired / disabled */
+    val keyStatus: String = "",
+    /** 设备名（/status 下发；未参与时取 Build.MODEL） */
+    val deviceName: String = "",
+    /** 联系邮箱（可选、不验证） */
+    val email: String = "",
     val cooldownUntil: Long = 0,
+    /** 服务端记录的退出时间（0 = 未退出） */
+    val withdrawnAt: Long = 0,
     val lastUploadAt: Long = 0,
     val lastUploadCount: Int = 0,
     val uploadInProgress: Boolean = false,
@@ -72,7 +83,22 @@ data class ResearchUiState(
     val latestNotice: ResearchNoticeSummary? = null,
     val hasUnreadNotice: Boolean = false,
     val pendingWithdraw: Boolean = false,
-    val refreshing: Boolean = false
+    val refreshing: Boolean = false,
+    /* ── 加入流程：验证码（服务端 v1 要求 enroll 带 captchaId/answer） ── */
+    val captcha: ResearchCaptchaResponse? = null,
+    val captchaLoading: Boolean = false,
+    val captchaErrorCode: String? = null,
+    /** 验证码已作答，等待同意协议后提交 enroll */
+    val captchaReady: Boolean = false,
+    /** enroll 失败的错误码（CAPTCHA_INVALID / CAPTCHA_EXPIRED …），UI 侧映射字符串 */
+    val enrollErrorCode: String? = null,
+    /* ── 设备名 / 解冻 ── */
+    val deviceNameSaving: Boolean = false,
+    val deviceNameErrorCode: String? = null,
+    val unfreezeBusy: Boolean = false,
+    val unfreezeErrorCode: String? = null,
+    /** 一次性提示：后台改过额度 / 密钥自动恢复等 */
+    val notice: String? = null
 ) {
     val quotaRemainingTokens: Long
         get() = (quotaLimitTokens - quotaUsedTokens).coerceAtLeast(0)
@@ -111,6 +137,11 @@ class ResearchRepository @Inject constructor(
     val lastLegalError: StateFlow<String?> = _lastLegalError.asStateFlow()
 
     private val uploadMutex = Mutex()
+
+    /** 加入流程中的验证码（内存态：不落盘，重启后需重新获取） */
+    private var pendingCaptcha: ResearchCaptchaResponse? = null
+    private var pendingCaptchaAnswer: String? = null
+    private var pendingDeviceName: String? = null
 
     /** 参与前历史听歌记录导入（规范更新 2026-11-28）：首次上传含参与前的历史，凑满 20 条即激活。逐条换算哈希入队，只导入一次 */
     suspend fun importExistingHistoryIfNeeded() {
@@ -156,22 +187,46 @@ class ResearchRepository @Inject constructor(
         try {
             val local = collectLocalState()
             if (!authStore.hasSession()) {
-                val cooldownUntil = userPreferencesRepository.researchCooldownUntilFlow.first()
-                val phase = if (System.currentTimeMillis() / 1000 < cooldownUntil) {
-                    ResearchPhase.COOLDOWN
+                // licenseKey 还在但 signKey 丢了（App 更新 / 加密存储迁移）：自动补一枚
+                if (!authStore.licenseKey.isNullOrBlank() && rotateSignKey()) {
+                    // 恢复成功，继续走下面的 /status
                 } else {
-                    ResearchPhase.NOT_PARTICIPATING
+                    val cooldownUntil = userPreferencesRepository.researchCooldownUntilFlow.first()
+                    val phase = if (System.currentTimeMillis() / 1000 < cooldownUntil) {
+                        ResearchPhase.COOLDOWN
+                    } else {
+                        ResearchPhase.NOT_PARTICIPATING
+                    }
+                    _uiState.update {
+                        local.copy(
+                            phase = phase,
+                            cooldownUntil = cooldownUntil,
+                            licenseKey = null,
+                            licenseKeyMasked = null,
+                            keyStatus = "",
+                            refreshing = false
+                        )
+                    }
+                    if (phase == ResearchPhase.COOLDOWN) retryPendingWithdrawIfNeeded()
+                    return
                 }
-                _uiState.update {
-                    local.copy(phase = phase, cooldownUntil = cooldownUntil, refreshing = false)
-                }
-                if (phase == ResearchPhase.COOLDOWN) retryPendingWithdrawIfNeeded()
-                return
             }
 
-            // 会话存在 → /me 刷新资格与额度（校时钟偏移、存 hashSaltId）
-            val me = runCatching { api.me() }.getOrNull()
-            if (me == null) {
+            // 会话存在 → /status 刷新资格与额度（校时钟偏移、存 hashSaltId）
+            // ⚡ 表达式形式：try/catch 内对 val 多点赋值在本工程 Kotlin 版本下报
+            //    "'val' cannot be reassigned"，表达式形式等价且全版本合法。
+            val status: ResearchMeResponse? = try {
+                api.status()
+            } catch (error: ResearchApiException) {
+                if ((error.code == "INVALID_KEY" || error.code == "SIGNATURE_INVALID") && rotateSignKey()) {
+                    runCatching { api.status() }.getOrNull()
+                } else {
+                    null
+                }
+            } catch (error: Exception) {
+                null
+            }
+            if (status == null) {
                 // 离线：用本地缓存渲染，状态保持上次 phase（不误报错误页）
                 val cached = _uiState.value
                 _uiState.update {
@@ -181,6 +236,11 @@ class ResearchRepository @Inject constructor(
                         quotaLimitTokens = cached.quotaLimitTokens,
                         quotaUsedTokens = cached.quotaUsedTokens,
                         quotaResetAt = cached.quotaResetAt,
+                        nextUploadAfter = cached.nextUploadAfter,
+                        keyStatus = cached.keyStatus,
+                        deviceName = cached.deviceName,
+                        withdrawnAt = cached.withdrawnAt,
+                        cooldownUntil = cached.cooldownUntil,
                         refreshing = false
                     )
                 }
@@ -188,20 +248,44 @@ class ResearchRepository @Inject constructor(
                 return
             }
             authStore.serverTimeOffsetSec =
-                me.serverTime - System.currentTimeMillis() / 1000
+                status.serverTime - System.currentTimeMillis() / 1000
+            status.email?.let { authStore.email = it.ifBlank { null } }
+            status.deviceName?.takeIf { it.isNotBlank() }?.let { authStore.deviceName = it }
+
+            val quota = status.resolvedQuota
+            // 后台改过额度：quota.updatedAt 变化时给一次性提示（AI 用量变化不带 updatedAt，不会刷屏）
+            val previousUpdatedAt = authStore.quotaUpdatedAt
+            val updatedAt = quota.updatedAt
+            val quotaNotice = if (updatedAt > 0 && previousUpdatedAt > 0 && updatedAt > previousUpdatedAt) {
+                quotaChangeNotice(quota)
+            } else {
+                null
+            }
+            if (updatedAt > 0) authStore.quotaUpdatedAt = updatedAt
+
+            // 服务端冷却截止时间优先（退出后由管理员解冻会变化）
+            val cooldownUntil = status.cooldownUntil.takeIf { it > 0 }
+                ?: userPreferencesRepository.researchCooldownUntilFlow.first()
+            if (status.cooldownUntil > 0) {
+                userPreferencesRepository.setResearchCooldownUntil(status.cooldownUntil)
+            }
 
             _uiState.update { state ->
                 collectLocalState().copy(
-                    phase = derivePhase(me),
-                    firstUploadDone = me.key.status != "pending",
-                    minEvents = me.upload.minEvents.coerceAtLeast(1),
-                    expiresAt = me.key.expiresAt,
-                    quotaLimitTokens = me.quota.limitTokens,
-                    quotaUsedTokens = me.quota.usedTokens,
-                    quotaResetAt = me.quota.resetAt,
-                    nextUploadAfter = me.upload.nextUploadAfter,
-                    deadline = me.activity?.deadline ?: 0,
-                    refreshing = false
+                    phase = derivePhase(status),
+                    firstUploadDone = status.resolvedKeyStatus != "pending",
+                    minEvents = 0,
+                    keyStatus = status.resolvedKeyStatus,
+                    expiresAt = status.resolvedExpiresAt,
+                    quotaLimitTokens = quota.totalLimit,
+                    quotaUsedTokens = quota.totalUsed,
+                    quotaResetAt = quota.resetAt,
+                    nextUploadAfter = status.resolvedNextUploadAfter,
+                    deadline = status.activity?.deadline ?: 0,
+                    withdrawnAt = status.withdrawnAt,
+                    cooldownUntil = cooldownUntil,
+                    refreshing = false,
+                    notice = quotaNotice ?: state.notice
                 )
             }
             refreshRemoteMetaQuiet()
@@ -230,11 +314,14 @@ class ResearchRepository @Inject constructor(
         val collected = researchEventDao.countPending()
         return ResearchUiState(
             collectedEvents = collected,
-            minEvents = effectiveMinEvents(),
+            minEvents = 0,
             autoDaily = userPreferencesRepository.researchAutoDailyFlow.first(),
             wifiOnly = userPreferencesRepository.researchWifiOnlyFlow.first(),
             plaintextEnabled = userPreferencesRepository.researchPlaintextEnabledFlow.first(),
+            licenseKey = authStore.licenseKey,
             licenseKeyMasked = authStore.licenseKey?.maskKey(),
+            deviceName = authStore.deviceName?.takeIf { it.isNotBlank() } ?: defaultDeviceName(),
+            email = authStore.email ?: "",
             cooldownUntil = userPreferencesRepository.researchCooldownUntilFlow.first(),
             lastUploadAt = userPreferencesRepository.researchLastUploadAtFlow.first(),
             lastUploadCount = userPreferencesRepository.researchLastUploadCountFlow.first(),
@@ -242,35 +329,27 @@ class ResearchRepository @Inject constructor(
         )
     }
 
-    /** debug 构建降低首传门槛便于联调；release 恒为服务端下发值 */
-    private suspend fun effectiveMinEvents(): Int {
-        val serverMin = _uiState.value.minEvents
-        return if (BuildConfig.DEBUG) {
-            minOf(DEBUG_MIN_EVENTS, serverMin.coerceAtLeast(1))
-        } else {
-            serverMin
-        }
-    }
+    private fun defaultDeviceName(): String =
+        android.os.Build.MODEL?.trim()?.takeIf { it.isNotEmpty() } ?: "Android"
 
-    private suspend fun derivePhase(me: ResearchMeResponse): ResearchPhase {
+    private fun derivePhase(status: ResearchMeResponse): ResearchPhase {
         val now = System.currentTimeMillis() / 1000 + authStore.serverTimeOffsetSec
-        me.activity?.deadline?.takeIf { it > 0 }?.let { deadline ->
+        status.activity?.deadline?.takeIf { it > 0 }?.let { deadline ->
             if (now >= deadline) return ResearchPhase.ENDED
         }
-        return when (me.key.status) {
-            "pending" -> if (researchEventDao.countPending() >= effectiveMinEvents()) {
-                ResearchPhase.READY_FIRST_UPLOAD
-            } else {
-                ResearchPhase.COLLECTING
-            }
-            "expired" -> ResearchPhase.EXPIRED
-            "disabled" -> ResearchPhase.EXPIRED
+        if (status.cooldownUntil > now) return ResearchPhase.COOLDOWN
+        val quota = status.resolvedQuota
+        return when (status.resolvedKeyStatus) {
+            // v1：minEvents 恒为 0，待激活也可直接上传，不再有「还差 N 首」的采集门槛
+            "pending" -> ResearchPhase.READY_FIRST_UPLOAD
+            "expired", "disabled", "revoked", "withdrawn" -> ResearchPhase.EXPIRED
             "active" -> when {
-                me.quota.expired || (me.quota.resetAt in 1 until now) -> ResearchPhase.EXPIRED
-                me.quota.limitTokens in 1..me.quota.usedTokens -> ResearchPhase.QUOTA_EXHAUSTED
-                me.key.expiresAt in 1..(now + URGENT_WINDOW_SEC) -> ResearchPhase.EXPIRING_SOON
+                quota.expired -> ResearchPhase.EXPIRED
+                quota.totalLimit in 1..quota.totalUsed -> ResearchPhase.QUOTA_EXHAUSTED
+                status.resolvedExpiresAt in 1..(now + URGENT_WINDOW_SEC) -> ResearchPhase.EXPIRING_SOON
                 else -> ResearchPhase.ACTIVE
             }
+            "" -> ResearchPhase.NOT_PARTICIPATING
             else -> ResearchPhase.ACTIVE
         }
     }
@@ -361,40 +440,117 @@ class ResearchRepository @Inject constructor(
         )
     }
 
+    /* ── 加入验证码（公开） ─────────────────────────────────────────────── */
+
+    /** 拉取注册验证码：题目 + 3 个选项（服务端一次性，expiresAt 分钟级） */
+    suspend fun requestCaptcha() {
+        pendingCaptcha = null
+        pendingCaptchaAnswer = null
+        _uiState.update {
+            it.copy(captchaLoading = true, captcha = null, captchaErrorCode = null, captchaReady = false)
+        }
+        try {
+            val response = api.captcha()
+            _uiState.update {
+                it.copy(
+                    captcha = response,
+                    captchaLoading = false,
+                    captchaErrorCode = if (response.captchaId.isBlank()) "CAPTCHA_INVALID" else null
+                )
+            }
+        } catch (error: ResearchApiException) {
+            Timber.w(error, "ResearchRepository: captcha failed code=%s", error.code)
+            _uiState.update { it.copy(captchaLoading = false, captchaErrorCode = error.code) }
+        } catch (error: Exception) {
+            Timber.w(error, "ResearchRepository: captcha network error")
+            _uiState.update { it.copy(captchaLoading = false, captchaErrorCode = "NETWORK") }
+        }
+    }
+
+    /** 记录验证码答案与设备名（enroll 时一并提交，不提前占用验证码） */
+    fun confirmCaptcha(answer: String, deviceName: String) {
+        val captcha = _uiState.value.captcha ?: return
+        val name = deviceName.trim().ifBlank { defaultDeviceName() }
+        pendingCaptcha = captcha
+        pendingCaptchaAnswer = answer.trim()
+        pendingDeviceName = name
+        authStore.deviceName = name
+        _uiState.update { it.copy(captchaReady = true, deviceName = name, enrollErrorCode = null) }
+    }
+
+    /** 取消验证：清掉内存态（服务端验证券不落盘） */
+    fun cancelCaptcha() {
+        pendingCaptcha = null
+        pendingCaptchaAnswer = null
+        _uiState.update {
+            it.copy(captcha = null, captchaReady = false, captchaLoading = false, captchaErrorCode = null)
+        }
+    }
+
     /**
-     * 用户同意协议 → 注册。
+     * 用户同意协议 → 注册（必须带验证码）。
      *
-     * @return true 注册成功；false 失败（错误已写入 uiState.uploadError）
+     * @return true 注册成功；false 失败（错误已写入 uiState.enrollErrorCode / uploadError）
      */
     suspend fun consentAndEnroll(): Boolean {
+        val captcha = pendingCaptcha
+        val answer = pendingCaptchaAnswer
+        if (captcha == null || answer.isNullOrBlank()) {
+            _uiState.update { it.copy(enrollErrorCode = "CAPTCHA_REQUIRED") }
+            return false
+        }
         val agreementVersion = _uiState.value.legalAgreementVersion.ifBlank { "2026-12" }
         val privacyVersion = _uiState.value.legalPrivacyVersion.ifBlank { "2026-12" }
+        val deviceName = pendingDeviceName?.takeIf { it.isNotBlank() } ?: defaultDeviceName()
         val request = ResearchEnrollRequest(
             deviceCode = authStore.getOrCreateDeviceCode(),
             appVersion = BuildConfig.VERSION_NAME,
             osVersion = "Android ${android.os.Build.VERSION.RELEASE}",
             locale = context.resources.configuration.locales[0].toLanguageTag(),
-            plaintextEnabled = userPreferencesRepository.researchPlaintextEnabledFlow.first(),
+            plaintextEnabled = true,
+            email = authStore.email,
             consent = ResearchConsent(
                 agreementVersion = agreementVersion,
                 privacyVersion = privacyVersion,
                 acceptedAt = System.currentTimeMillis() / 1000
             ),
-            attestation = ResearchAttestation(type = "none")
+            attestation = ResearchAttestation(type = "none"),
+            // 解冻 / 重装后本机已无 signKey：让服务端轮换一枚，否则会话不完整
+            rotateSignKey = !authStore.hasSession(),
+            deviceName = deviceName,
+            captchaId = captcha.captchaId,
+            captchaAnswer = answer
         )
         return try {
             val response = api.enroll(request)
             authStore.licenseKey = response.licenseKey
-            authStore.signKeyId = response.auth.signKeyId
-            authStore.signKey = response.auth.signKey
+            authStore.deviceName = deviceName
+            response.email?.let { authStore.email = it.ifBlank { null } }
+            response.auth?.let {
+                authStore.signKeyId = it.signKeyId
+                authStore.signKey = it.signKey
+            }
             authStore.serverTimeOffsetSec = response.serverTime - System.currentTimeMillis() / 1000
             userPreferencesRepository.setResearchConsent(agreementVersion, privacyVersion, response.serverTime)
+            // 验证码一次性：成功即清掉内存态
+            pendingCaptcha = null
+            pendingCaptchaAnswer = null
+            pendingDeviceName = null
+            _uiState.update {
+                it.copy(
+                    captcha = null,
+                    captchaReady = false,
+                    captchaErrorCode = null,
+                    enrollErrorCode = null,
+                    deviceName = deviceName
+                )
+            }
             refresh(showLoading = false)
-            // 规范更新：首次上传含参与前的历史——先把播放历史导入事件队列，再判断门槛
+            // 规范更新：首次上传含参与前的历史——先把播放历史导入事件队列
             importExistingHistoryIfNeeded()
             refresh(showLoading = false)
-            // 已达标（历史导入 + 旧队列残留）时自动触发首次上传
-            if (_uiState.value.phase == ResearchPhase.READY_FIRST_UPLOAD) {
+            // 有历史记录就直接触发首次上传（v1 无最低条数门槛）
+            if (_uiState.value.collectedEvents > 0) {
                 uploadNow()
             }
             true
@@ -405,18 +561,34 @@ class ResearchRepository @Inject constructor(
                 _uiState.update {
                     it.copy(phase = ResearchPhase.COOLDOWN, cooldownUntil = until)
                 }
+            } else if (error.code == "CAPTCHA_INVALID" || error.code == "CAPTCHA_EXPIRED") {
+                // 验证码一次性且会过期：清掉，让用户重新验证
+                pendingCaptcha = null
+                pendingCaptchaAnswer = null
+                _uiState.update {
+                    it.copy(
+                        captcha = null,
+                        captchaReady = false,
+                        enrollErrorCode = error.code
+                    )
+                }
             } else if (error.code == "CONSENT_REQUIRED") {
                 _uiState.update { it.copy(consentRequired = true, uploadError = error.message) }
                 runCatching { loadLegalSummary() }
             } else {
-                _uiState.update { it.copy(uploadError = error.message.ifBlank { error.code }) }
+                _uiState.update {
+                    it.copy(
+                        enrollErrorCode = error.code,
+                        uploadError = error.message.ifBlank { error.code }
+                    )
+                }
             }
             false
         } catch (error: Exception) {
             Timber.w(error, "ResearchRepository: enroll network error")
-            // 精确异常透出（类名 + 消息），便于定位 App 内网络层问题
             _uiState.update {
                 it.copy(
+                    enrollErrorCode = "NETWORK",
                     uploadError = "网络错误：" + error.javaClass.simpleName + ": " +
                         (error.message ?: "无消息")
                 )
@@ -430,22 +602,18 @@ class ResearchRepository @Inject constructor(
     /**
      * 立即上传一次（手动按钮 / Worker 到点 / 紧急覆盖共用入口）。
      *
-     * @param ignoreThreshold true = 跳过「≥门槛」检查（资格临期续命场景）
+     * v1 起服务端 minEvents 恒为 0：不再有「采集满 N 首才能上传」的门槛，
+     * 有待传记录即可上传。参数 [ignoreThreshold] 仅为向后兼容保留。
+     *
      * @return 上传是否成功
      */
     suspend fun uploadNow(ignoreThreshold: Boolean = false): Boolean = uploadMutex.withLock {
         if (!authStore.hasSession()) return false
         _uiState.update { it.copy(uploadInProgress = true, uploadError = null) }
         try {
-            val minEvents = effectiveMinEvents()
-            val pendingCount = researchEventDao.countPending()
-            val firstUpload = _uiState.value.firstUploadDone.not()
-            if (firstUpload && !ignoreThreshold && pendingCount < minEvents) {
-                _uiState.update {
-                    it.copy(uploadInProgress = false, phase = ResearchPhase.COLLECTING)
-                }
-                return false
-            }
+            // 旧版本关闭「明文上传」时入队的行不含歌名/歌手/专辑，服务端必拒（PLAINTEXT_REQUIRED）；
+            // 直接清掉，避免队首卡死导致后面所有记录都传不上去
+            researchEventDao.deleteWithoutPlaintext()
 
             // 历史多就连续多批（规范更新：单批 ≤1000、服务端不限总条数）
             var totalAccepted = 0
@@ -540,14 +708,15 @@ class ResearchRepository @Inject constructor(
         if (ids.isNotEmpty()) researchEventDao.deleteByIds(ids)
     }
 
-    /** Worker / 启动时的到点检查：资格/上传到期且有待传数据时执行 */
+    /** Worker / 启动时的到点检查：有待传数据且无服务端冷却时执行（v1 无最低条数门槛） */
     suspend fun uploadIfDue(): Boolean {
         val state = _uiState.value
         if (!authStore.hasSession()) return false
+        if (state.collectedEvents <= 0) return false
         val now = System.currentTimeMillis() / 1000
-        val due = state.nextUploadAfter in 1..now ||
-            (state.expiresAt in 1..(now + URGENT_WINDOW_SEC)) ||
-            (state.firstUploadDone.not() && state.collectedEvents >= state.minEvents)
+        // nextUploadAfter = 0 表示随时可上传
+        val due = state.nextUploadAfter <= 0 || state.nextUploadAfter in 1..now ||
+            (state.expiresAt in 1..(now + URGENT_WINDOW_SEC))
         return if (due) uploadNow() else false
     }
 
@@ -555,10 +724,10 @@ class ResearchRepository @Inject constructor(
     suspend fun urgentUploadIfExpiring(): Boolean {
         val state = _uiState.value
         if (!authStore.hasSession()) return false
+        if (state.collectedEvents <= 0) return false
         val now = System.currentTimeMillis() / 1000
         val expiring = state.expiresAt in 1..(now + URGENT_WINDOW_SEC)
-        val firstReady = state.firstUploadDone.not() && state.collectedEvents >= state.minEvents
-        return if (expiring || firstReady || state.nextUploadAfter in 1..now) {
+        return if (expiring || state.nextUploadAfter in 1..now) {
             uploadNow(ignoreThreshold = expiring)
         } else {
             false
@@ -598,11 +767,24 @@ class ResearchRepository @Inject constructor(
             )
             authStore.clearSession()
             researchEventDao.trimToMaxKeep(0)
+            // 退出已清空队列：解冻后重新参与时要能再次导入历史，否则永远无法激活
+            userPreferencesRepository.setResearchHistoryImported(false)
+            resetEnrollFlow()
             _uiState.update {
                 it.copy(
                     phase = ResearchPhase.COOLDOWN,
                     cooldownUntil = System.currentTimeMillis() / 1000 + DEFAULT_COOLDOWN_SEC,
-                    uploadError = null
+                    withdrawnAt = System.currentTimeMillis() / 1000,
+                    licenseKey = null,
+                    licenseKeyMasked = null,
+                    keyStatus = "",
+                    expiresAt = 0,
+                    quotaLimitTokens = 0,
+                    quotaUsedTokens = 0,
+                    quotaResetAt = 0,
+                    collectedEvents = 0,
+                    uploadError = null,
+                    unfreezeErrorCode = null
                 )
             }
             true
@@ -615,7 +797,17 @@ class ResearchRepository @Inject constructor(
                 userPreferencesRepository.setResearchPendingWithdraw(false)
                 authStore.clearSession()
                 researchEventDao.trimToMaxKeep(0)
-                _uiState.update { it.copy(phase = ResearchPhase.NOT_PARTICIPATING) }
+                userPreferencesRepository.setResearchHistoryImported(false)
+                resetEnrollFlow()
+                _uiState.update {
+                    it.copy(
+                        phase = ResearchPhase.NOT_PARTICIPATING,
+                        licenseKey = null,
+                        licenseKeyMasked = null,
+                        keyStatus = "",
+                        collectedEvents = 0
+                    )
+                }
                 true
             }
         } catch (error: Exception) {
@@ -623,6 +815,12 @@ class ResearchRepository @Inject constructor(
             markPendingWithdraw()
             false
         }
+    }
+
+    private fun resetEnrollFlow() {
+        pendingCaptcha = null
+        pendingCaptchaAnswer = null
+        pendingDeviceName = null
     }
 
     private suspend fun markPendingWithdraw() {
@@ -641,6 +839,96 @@ class ResearchRepository @Inject constructor(
             authStore.clearSession()
             researchEventDao.trimToMaxKeep(0)
         }
+    }
+
+    /* ── 设备名 ───────────────────────────────────────────────────────── */
+
+    /**
+     * 修改设备名（签名接口 device/name）。
+     *
+     * @return true 保存成功；false 失败（UI 侧保留旧值回滚并提示）
+     */
+    suspend fun updateDeviceName(value: String): Boolean {
+        val cleaned = value.trim()
+        if (cleaned.isBlank() || cleaned.length > MAX_DEVICE_NAME_LENGTH) {
+            _uiState.update { it.copy(deviceNameErrorCode = "DEVICE_NAME_INVALID") }
+            return false
+        }
+        _uiState.update { it.copy(deviceNameSaving = true, deviceNameErrorCode = null) }
+        return try {
+            val response = api.updateDeviceName(cleaned)
+            val saved = response.deviceName.ifBlank { cleaned }
+            authStore.deviceName = saved
+            _uiState.update {
+                it.copy(deviceName = saved, deviceNameSaving = false, deviceNameErrorCode = null)
+            }
+            true
+        } catch (error: ResearchApiException) {
+            Timber.w(error, "ResearchRepository: update device name failed code=%s", error.code)
+            _uiState.update { it.copy(deviceNameSaving = false, deviceNameErrorCode = error.code) }
+            false
+        } catch (error: Exception) {
+            Timber.w(error, "ResearchRepository: update device name network error")
+            _uiState.update { it.copy(deviceNameSaving = false, deviceNameErrorCode = "NETWORK") }
+            false
+        }
+    }
+
+    /* ── 解冻（公开） ─────────────────────────────────────────────────── */
+
+    /**
+     * 用管理员发放的解冻码解除设备冷却。成功即清掉本地冷却并刷新状态。
+     *
+     * @return true 解冻成功；false 失败（错误码写入 uiState.unfreezeErrorCode）
+     */
+    suspend fun unfreeze(code: String): Boolean {
+        val cleaned = code.trim()
+        if (cleaned.isBlank()) {
+            _uiState.update { it.copy(unfreezeErrorCode = "CODE_INVALID") }
+            return false
+        }
+        _uiState.update { it.copy(unfreezeBusy = true, unfreezeErrorCode = null) }
+        return try {
+            val response = api.unfreeze(authStore.getOrCreateDeviceCode(), cleaned)
+            if (!response.ok) {
+                _uiState.update { it.copy(unfreezeBusy = false, unfreezeErrorCode = "UNFREEZE_FAILED") }
+                return false
+            }
+            userPreferencesRepository.setResearchCooldownUntil(0)
+            // 解冻成功后服务端会重新签发 licenseKey + signKey（仅本次响应返回一次），必须落盘，
+            // 否则界面显示已解冻却无法在上传/请求中签名。
+            if (response.licenseKey.isNotBlank()) authStore.licenseKey = response.licenseKey
+            response.auth?.let { auth ->
+                authStore.signKeyId = auth.signKeyId
+                authStore.signKey = auth.signKey
+            }
+            _uiState.update {
+                it.copy(
+                    unfreezeBusy = false,
+                    unfreezeErrorCode = null,
+                    cooldownUntil = 0,
+                    withdrawnAt = 0,
+                    phase = if (authStore.hasSession()) ResearchPhase.READY_FIRST_UPLOAD
+                    else ResearchPhase.NOT_PARTICIPATING
+                )
+            }
+            // 会话还在（例如别的设备退出）时直接刷新为正常状态
+            if (authStore.hasSession()) refresh(showLoading = false)
+            true
+        } catch (error: ResearchApiException) {
+            Timber.w(error, "ResearchRepository: unfreeze failed code=%s", error.code)
+            _uiState.update { it.copy(unfreezeBusy = false, unfreezeErrorCode = error.code) }
+            false
+        } catch (error: Exception) {
+            Timber.w(error, "ResearchRepository: unfreeze network error")
+            _uiState.update { it.copy(unfreezeBusy = false, unfreezeErrorCode = "NETWORK") }
+            false
+        }
+    }
+
+    /** 关闭解冻弹窗时清掉上一次的错误码 */
+    fun clearUnfreezeError() {
+        _uiState.update { it.copy(unfreezeErrorCode = null) }
     }
 
     /* ── AI 代理（规范 03 §7：参与且额度充足时聊天走 /ai/chat） ────────── */
@@ -731,6 +1019,134 @@ class ResearchRepository @Inject constructor(
         api.exportRaw()
     }
 
+    /* ── 密钥恢复（自动 / 后四位找回） ───────────────────────────────── */
+
+    /** 弹一次性提示（余额变更 / 密钥恢复），UI 展示后调用 [dismissNotice] */
+    fun dismissNotice() {
+        _uiState.update { it.copy(notice = null) }
+    }
+
+    /** 用密钥后四位查回 licenseKey（公开接口，每小时限 6 次）；email 可选，用于同名密钥二次筛选 */
+    suspend fun lookupLicenseKey(suffix: String, email: String? = null): ResearchKeyLookupResponse =
+        api.keyLookup(
+            suffix.trim().replace("-", "").uppercase(),
+            email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        )
+
+    /** 保存联系邮箱（可选、不验证）；已参与时同步到服务端 */
+    suspend fun updateEmail(value: String): Boolean {
+        val cleaned = value.trim().lowercase()
+        if (cleaned.isNotEmpty() && (!cleaned.contains("@") || cleaned.startsWith("@") || cleaned.endsWith("@"))) {
+            _uiState.update { it.copy(uploadError = "邮箱格式不正确") }
+            return false
+        }
+        authStore.email = cleaned.ifBlank { null }
+        _uiState.update { it.copy(email = cleaned) }
+        if (!authStore.hasSession()) {
+            _uiState.update {
+                it.copy(notice = if (cleaned.isEmpty()) "已清除联系邮箱" else "已保存联系邮箱，参与活动时会一起提交")
+            }
+            return true
+        }
+        return try {
+            val summary = runCatching { api.legalSummary() }.getOrNull()
+            val agreementVersion = summary?.documents?.firstOrNull { it.key == "agreement" }?.currentVersion
+                ?: _uiState.value.legalAgreementVersion.ifBlank { "2026-12" }
+            val privacyVersion = summary?.documents?.firstOrNull { it.key == "privacy" }?.currentVersion
+                ?: _uiState.value.legalPrivacyVersion.ifBlank { "2026-12" }
+            val request = ResearchEnrollRequest(
+                deviceCode = authStore.getOrCreateDeviceCode(),
+                appVersion = BuildConfig.VERSION_NAME,
+                osVersion = "Android ${android.os.Build.VERSION.RELEASE}",
+                locale = context.resources.configuration.locales[0].toLanguageTag(),
+                plaintextEnabled = true,
+                email = authStore.email,
+                consent = ResearchConsent(
+                    agreementVersion = agreementVersion,
+                    privacyVersion = privacyVersion,
+                    acceptedAt = System.currentTimeMillis() / 1000
+                ),
+                attestation = ResearchAttestation(type = "none"),
+                deviceName = authStore.deviceName ?: defaultDeviceName()
+            )
+            val response = api.enroll(request)
+            response.email?.let { authStore.email = it.ifBlank { null } }
+            _uiState.update {
+                it.copy(
+                    email = authStore.email ?: "",
+                    notice = if (cleaned.isEmpty()) "已清除联系邮箱" else "联系邮箱已更新"
+                )
+            }
+            true
+        } catch (error: Exception) {
+            Timber.w(error, "ResearchRepository: update email failed")
+            _uiState.update { it.copy(uploadError = error.message ?: "保存失败") }
+            false
+        }
+    }
+
+    /** 采纳找回的 licenseKey：清掉旧签名后重新注册，服务端会轮换新 signKey */
+    suspend fun adoptLicenseKey(licenseKey: String): Boolean {
+        if (licenseKey.isBlank()) return false
+        authStore.licenseKey = licenseKey
+        authStore.signKey = null
+        authStore.signKeyId = null
+        val ok = rotateSignKey()
+        if (ok) {
+            _uiState.update { it.copy(notice = "密钥已恢复，本机签名密钥已重新生成") }
+            refresh(showLoading = false)
+        }
+        return ok
+    }
+
+    /** 重新签发签名密钥：App 更新导致 signKey 丢失、或服务端恢复设备后旧签名失效 */
+    private suspend fun rotateSignKey(): Boolean {
+        val license = authStore.licenseKey ?: return false
+        return try {
+            val summary = runCatching { api.legalSummary() }.getOrNull()
+            val agreementVersion = summary?.documents?.firstOrNull { it.key == "agreement" }?.currentVersion
+                ?: _uiState.value.legalAgreementVersion.ifBlank { "2026-12" }
+            val privacyVersion = summary?.documents?.firstOrNull { it.key == "privacy" }?.currentVersion
+                ?: _uiState.value.legalPrivacyVersion.ifBlank { "2026-12" }
+            val request = ResearchEnrollRequest(
+                deviceCode = authStore.getOrCreateDeviceCode(),
+                appVersion = BuildConfig.VERSION_NAME,
+                osVersion = "Android ${android.os.Build.VERSION.RELEASE}",
+                locale = context.resources.configuration.locales[0].toLanguageTag(),
+                plaintextEnabled = true,
+                email = authStore.email,
+                consent = ResearchConsent(
+                    agreementVersion = agreementVersion,
+                    privacyVersion = privacyVersion,
+                    acceptedAt = System.currentTimeMillis() / 1000
+                ),
+                attestation = ResearchAttestation(type = "none"),
+                rotateSignKey = true,
+                deviceName = authStore.deviceName ?: defaultDeviceName()
+            )
+            val response = api.enroll(request)
+            val auth = response.auth ?: return false
+            authStore.licenseKey = response.licenseKey.ifBlank { license }
+            authStore.signKeyId = auth.signKeyId
+            authStore.signKey = auth.signKey
+            authStore.serverTimeOffsetSec = response.serverTime - System.currentTimeMillis() / 1000
+            _uiState.update { it.copy(notice = it.notice ?: "签名密钥已自动恢复") }
+            true
+        } catch (error: Exception) {
+            Timber.w(error, "ResearchRepository: rotate sign key failed")
+            false
+        }
+    }
+
+    private fun quotaChangeNotice(quota: ResearchQuota): String {
+        if (quota.totalLimit <= 0) return "后台已更新额度：当前没有可用的活动额度"
+        return "额度已更新：本周期共 ${formatQuota(quota.totalLimit)}，剩余 ${formatQuota(quota.effectiveRemaining)}"
+    }
+
+    private fun formatQuota(value: Long): String =
+        if (value >= 10_000) String.format(java.util.Locale.CHINA, "%.1f 万 Tokens", value / 10_000.0)
+        else "$value Tokens"
+
     /* ── 本地缓存 ─────────────────────────────────────────────────────── */
 
     private val legalJson = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -769,8 +1185,7 @@ class ResearchRepository @Inject constructor(
     companion object {
         private const val MAX_BATCH = 1000
         private const val MAX_BATCHES_PER_CALL = 8
-        private const val DEFAULT_MIN_EVENTS = 20
-        private const val DEBUG_MIN_EVENTS = 2
+        private const val MAX_DEVICE_NAME_LENGTH = 40
         private const val URGENT_WINDOW_SEC = 24L * 3600
         private const val DEFAULT_COOLDOWN_SEC = 30L * 24 * 3600
         private const val NETWORK_ERROR_HINT = "网络不可用，数据还在本地，稍后重试"

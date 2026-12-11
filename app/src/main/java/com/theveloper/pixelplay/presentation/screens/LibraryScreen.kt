@@ -245,12 +245,13 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -543,6 +544,26 @@ fun LibraryScreen(
                 tabCount = tabTitles.size,
                 compactMode = isCompactNavigation
             )
+        }
+    }
+    // Bit / 外部请求切到指定页签（收藏等）；即使音乐库已在屏也能真实切换。
+    var lastHandledLibraryTabRequest by remember { mutableStateOf(0L) }
+    LaunchedEffect(playerViewModel, pagerState, tabTitles, isCompactNavigation) {
+        playerViewModel.openLibraryTabRequest.collect { request ->
+            if (request.id <= 0L || request.id == lastHandledLibraryTabRequest) return@collect
+            if (request.tabKey.isBlank()) return@collect
+            val targetIndex = tabTitles.indexOfFirst {
+                it.toLibraryTabIdOrNull()?.storageKey == request.tabKey
+            }
+            if (targetIndex < 0) return@collect
+            lastHandledLibraryTabRequest = request.id
+            val targetPage = targetPageForTabIndex(
+                currentPage = pagerState.currentPage,
+                targetTabIndex = targetIndex,
+                tabCount = tabTitles.size.coerceAtLeast(1),
+                compactMode = isCompactNavigation
+            )
+            pagerState.animateScrollToPage(targetPage)
         }
     }
     val isSortSheetVisible by playerViewModel.isSortingSheetVisible.collectAsStateWithLifecycle()
@@ -3008,7 +3029,7 @@ private fun LibraryTabSwitcherSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,

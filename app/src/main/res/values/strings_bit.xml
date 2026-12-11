@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_card_bit">Bit</string>
+
+    <string name="bit_title">Bit</string>
+    <string name="bit_home_pending_auth">Needs authorization</string>
+    <string name="bit_home_step_badge">%1$d/%2$d</string>
+
+    <string name="bit_chat_subtitle_idle">Pixel Player agent</string>
+    <string name="bit_chat_subtitle_busy">Operating your player</string>
+    <string name="bit_menu_clear">Clear conversation</string>
+    <string name="bit_menu_settings">Bit settings</string>
+
+    <string name="bit_empty_title">I am Bit</string>
+    <string name="bit_empty_subtitle">Say one sentence and I will operate Pixel Player for you.\nEvery feature and plugin can be commanded.</string>
+    <string name="bit_capability_playback_title">Playback</string>
+    <string name="bit_capability_playback_detail">Play, skip, volume, sleep timer</string>
+    <string name="bit_capability_library_title">Library and playlists</string>
+    <string name="bit_capability_library_detail">Search, create playlists, add songs, favorites</string>
+    <string name="bit_capability_plugin_title">Plugin abilities</string>
+    <string name="bit_capability_plugin_detail">Run actions from every enabled plugin</string>
+    <string name="bit_capability_nav_title">Navigation</string>
+    <string name="bit_capability_nav_detail">Open any page and settings entry</string>
+
+    <string name="bit_provider_guide_title">No AI service configured</string>
+    <string name="bit_provider_guide_detail">Bit reuses the provider or API key configured in Pixel Player AI. Add one to start.</string>
+    <string name="bit_provider_guide_action">Configure AI</string>
+
+    <string name="bit_composer_hint">Tell Bit what to do…</string>
+    <string name="bit_suggestion_coding">Find me songs for coding</string>
+    <string name="bit_suggestion_playlist">Turn my recent favorites into a playlist</string>
+    <string name="bit_suggestion_shuffle">Shuffle everything at 60% volume</string>
+    <string name="bit_suggestion_equalizer">Open the equalizer</string>
+    <string name="bit_send">Send</string>
+    <string name="bit_stop">Stop</string>
+    <string name="bit_status_stopped">Stopped</string>
+
+    <string name="bit_card_confirm_title">Needs your confirmation</string>
+    <string name="bit_card_details">Details</string>
+    <string name="bit_card_collapse">Collapse</string>
+    <string name="bit_card_args">Arguments</string>
+    <string name="bit_card_result">Result</string>
+    <string name="bit_card_songs_count">%1$d songs</string>
+    <string name="bit_card_error_default">Something went wrong</string>
+    <string name="bit_card_plan_default">Plan</string>
+    <string name="bit_card_summary_default">Summary</string>
+
+    <string name="bit_stage_operating">BIT IS OPERATING</string>
+    <string name="bit_stage_preparing">Preparing…</string>
+    <string name="bit_stage_step">Step %1$d/%2$d</string>
+    <string name="bit_stage_running">Running</string>
+    <string name="bit_stage_summarizing">Summarizing results…</string>
+    <string name="bit_stage_no_title">Bit is operating</string>
+
+    <string name="bit_consent_title">Meet Bit</string>
+    <string name="bit_consent_subtitle">The agent inside Pixel Player. Say one sentence,\nand it will carry out a series of actions for you.</string>
+    <string name="bit_consent_agent_title">Allow Bit to use app features</string>
+    <string name="bit_consent_agent_detail">Playback control, library search, playlists, navigation, and every enabled plugin action. Every step is visible and can be stopped anytime.</string>
+    <string name="bit_consent_ai_title">Allow the Pixel Player AI configuration</string>
+    <string name="bit_consent_ai_detail">Reuse the provider you selected in Pixel Player AI (DeepSeek / MiMo / NAS / activity quota) to understand and plan tasks. Bit does not create new keys.</string>
+    <string name="bit_consent_agree">I have read and agree to the Bit User Agreement, Privacy Policy, and Disclaimer</string>
+    <string name="bit_consent_view_docs">Read the full documents</string>
+    <string name="bit_consent_enable">Agree and enable Bit</string>
+    <string name="bit_consent_need_read">Read the agreements and check the box first</string>
+    <string name="bit_consent_revoke_hint">You can revoke authorization anytime in Settings - Bit.</string>
+
+    <string name="bit_docs_title">Bit agreements</string>
+    <string name="bit_docs_close">Close</string>
+    <string name="bit_docs_read_all">I have read all</string>
+    <string name="bit_docs_user_agreement">User Agreement</string>
+    <string name="bit_docs_privacy">Privacy Policy</string>
+    <string name="bit_docs_disclaimer">Disclaimer</string>
+
+    <string name="bit_settings_title">Bit agent</string>
+    <string name="bit_settings_status_enabled">Enabled</string>
+    <string name="bit_settings_status_pending">Needs authorization</string>
+    <string name="bit_settings_subtitle_authorized">Can call %1$d actions, including every enabled plugin</string>
+    <string name="bit_settings_subtitle_pending">Complete both authorizations to command the whole player</string>
+    <string name="bit_settings_start_chat">Start chatting</string>
+    <string name="bit_settings_finish_auth">Authorize and start</string>
+    <string name="bit_settings_section_auth">Authorization</string>
+    <string name="bit_settings_section_auth_desc">Two grants decide what Bit can do</string>
+    <string name="bit_settings_agent_row_title">Use app features</string>
+    <string name="bit_settings_agent_row_detail">Playback, skipping, navigation, settings</string>
+    <string name="bit_settings_ai_row_title">Use Pixel Player AI</string>
+    <string name="bit_settings_ai_row_detail">Follows the provider and quota selected in Pixel Player AI</string>
+    <string name="bit_settings_granted">Granted</string>
+    <string name="bit_settings_not_granted">Not granted</string>
+    <string name="bit_settings_granted_at">Granted at</string>
+    <string name="bit_settings_section_model">Model</string>
+    <string name="bit_settings_section_model_desc">Follows the Pixel Player AI provider</string>
+    <string name="bit_settings_provider">AI provider</string>
+    <string name="bit_settings_credential">AI credential</string>
+    <string name="bit_settings_activity">Activity quota</string>
+    <string name="bit_settings_available">Available</string>
+    <string name="bit_settings_unconfigured">Not configured</string>
+    <string name="bit_settings_key_missing">The current provider is not configured yet. Finish the setup in Pixel Player AI.</string>
+    <string name="bit_settings_open_ai">Open Pixel Player AI settings</string>
+    <string name="bit_settings_section_capability">Capabilities</string>
+    <string name="bit_settings_capability_desc">%1$d actions · %2$d categories</string>
+    <string name="bit_settings_capability_item">%1$d actions</string>
+    <string name="bit_settings_show_all">Show all %1$d categories</string>
+    <string name="bit_settings_collapse">Collapse</string>
+    <string name="bit_settings_section_session">Session</string>
+    <string name="bit_settings_clear">Clear conversation</string>
+    <string name="bit_settings_clear_empty">No conversation yet</string>
+    <string name="bit_settings_clear_count">%1$d messages</string>
+    <string name="bit_settings_revoke">Revoke all authorizations</string>
+    <string name="bit_settings_revoke_detail">Running tasks will be interrupted</string>
+    <string name="bit_settings_revoke_confirm_title">Revoke all authorizations?</string>
+    <string name="bit_settings_revoke_confirm_message">After revoking, Bit cannot use app features or Pixel Player AI. Running tasks will be interrupted.</string>
+    <string name="bit_settings_revoke_confirm_action">Revoke</string>
+    <string name="bit_settings_cancel">Cancel</string>
+    <string name="bit_settings_back">Back</string>
+    <string name="bit_action_play_song_failed">%1$s is not in your local library</string>
+</resources>

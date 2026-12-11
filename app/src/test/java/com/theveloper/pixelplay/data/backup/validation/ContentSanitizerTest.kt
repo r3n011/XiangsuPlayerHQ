@@ -64,11 +64,11 @@ class ContentSanitizerTest {
     @Test
     fun `isValidModuleKey accepts known keys`() {
         assertTrue(sanitizer.isValidModuleKey("playlists"))
-        assertTrue(sanitizer.isValidModuleKey("global_settings"))
+        assertTrue(sanitizer.isValidModuleKey("settings"))
         assertTrue(sanitizer.isValidModuleKey("favorites"))
-        assertTrue(sanitizer.isValidModuleKey("quick_fill"))
-        assertTrue(sanitizer.isValidModuleKey("artist_images"))
-        assertTrue(sanitizer.isValidModuleKey("equalizer"))
+        assertTrue(sanitizer.isValidModuleKey("listening_stats"))
+        assertTrue(sanitizer.isValidModuleKey("library"))
+        assertTrue(sanitizer.isValidModuleKey("credentials"))
     }
 
     @Test

@@ -244,6 +244,8 @@
     <string name="presentation_batch_f_progress_track_subtitle">选择播放进度条的绘制方式。</string>
     <string name="presentation_batch_f_progress_thumb_heading">滑块样式</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">选择拖动歌曲进度时的手柄形状。</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">当前轨道样式不显示滑块，滑块形状与旋转设置不可用。</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">仅当前轨道显示滑块时才能开启旋转。</string>
     <string name="presentation_batch_f_progress_rotate_title">播放时旋转</string>
     <string name="presentation_batch_f_progress_rotate_subtitle">播放过程中让滑块持续旋转。</string>
 

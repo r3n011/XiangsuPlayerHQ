@@ -122,7 +122,11 @@ class WavConversionDataSource private constructor(
         }
 
         private val WAV_EXTENSIONS = setOf("wav", "wave", "rf64")
-        private val DFF_EXTENSIONS = setOf("dff", "dsd", "dif")
+        // ⚡ 必须包含 "dsf"：DSF 是 DSD 的另一种容器（魔数 "DSD "）。之前只有 dff/dsd/dif，
+        //    导致 .dsf 文件被 isHiFiFormat 判为「不是 HiFi 格式」→ 完全不进转码链，
+        //    原样丢给 DefaultExtractorsFactory，而 Media3 不认识 DSD 容器 →
+        //    "None of the available extractors could read the stream"。
+        private val DFF_EXTENSIONS = setOf("dff", "dsd", "dif", "dsf")
 
         private fun isHiFiFormat(ext: String): Boolean = ext in WAV_EXTENSIONS || ext in DFF_EXTENSIONS
 

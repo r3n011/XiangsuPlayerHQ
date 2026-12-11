@@ -100,9 +100,9 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -196,7 +196,9 @@ fun BilibiliCommentSheet(
         try {
             val result = withContext(Dispatchers.IO) {
                 try {
-                    withTimeout(10000L) {
+                    // 20s：getComments 内部是串行多发（spi 取 buvid + 主请求，各 8s read timeout），
+                    // 10s 会把正常请求也判超时，表现为面板一直转圈
+                    withTimeout(20_000L) {
                         searchApi.getComments(aid = aidForLoad, offset = "", mode = mode, cookie = cookieHeader, isLoggedIn = isLoggedIn.value)
                     }
                 } catch (e: TimeoutCancellationException) {
@@ -222,6 +224,9 @@ fun BilibiliCommentSheet(
                     }
                 }
             }
+        } catch (t: CancellationException) {
+            // 面板关闭 / 排序切换导致的取消不能写成「加载失败」，否则会闪一条假错误
+            throw t
         } catch (t: Throwable) {
             Timber.e(t, "Bilibili 首次加载评论失败")
             errorState.value = t.message ?: AppLocaleManager.getString(R.string.ui_failed_to_load)
@@ -270,6 +275,9 @@ fun BilibiliCommentSheet(
     }
 
     // —— 滚动到底部自动加载 ——
+    // ⚡ 不要加 distinctUntilChanged：加载完一页后如果仍停在底部，nearBottom 一直是 true，
+    //    distinct 会把「items 追加导致 layoutInfo 变化」的新值吞掉 → 后续页永远不再触发，
+    //    表现为「到底了就卡住」。去掉后每次列表变化都会重新判定，由下面的 isLoading/hasMore 守卫防重入。
     LaunchedEffect(listState, sortMode.intValue) {
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
@@ -277,7 +285,6 @@ fun BilibiliCommentSheet(
             val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             lastVisibleIndex >= 0 && totalItems > 0 && lastVisibleIndex >= totalItems - 5
         }
-            .distinctUntilChanged()
             .collect { nearBottom ->
                 if (!nearBottom) return@collect
                 if (isLoadingState.value) return@collect
@@ -287,7 +294,7 @@ fun BilibiliCommentSheet(
                 try {
                     val result = withContext(Dispatchers.IO) {
                         try {
-                            withTimeout(10000L) {
+                            withTimeout(20_000L) {
                                 searchApi.getComments(aid = resolvedAidState.longValue, offset = nextOffsetState.value, mode = sortMode.intValue, cookie = cookieHeader, isLoggedIn = isLoggedIn.value)
                             }
                         } catch (e: TimeoutCancellationException) {
@@ -305,6 +312,8 @@ fun BilibiliCommentSheet(
                         nextOffsetState.value = result.nextOffset
                         hasMoreState.value = result.hasMore
                     }
+                } catch (t: CancellationException) {
+                    throw t
                 } catch (t: Throwable) {
                     Timber.e(t, "Bilibili 加载更多评论失败")
                 } finally {

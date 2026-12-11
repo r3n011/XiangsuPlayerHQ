@@ -279,6 +279,8 @@
     <string name="presentation_batch_f_progress_thumb_puffy">Объемный</string>
     <string name="presentation_batch_f_progress_thumb_square">Квадрат</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">Выберите ползунок для перемотки песни.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">Этот стиль дорожки не показывает ползунок. Выберите другой стиль, чтобы настроить ползунок и вращение.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">Доступно только если выбранная дорожка показывает ползунок.</string>
     <string name="presentation_batch_f_progress_title">Полоса прогресса</string>
     <string name="presentation_batch_f_progress_track_heading">Стиль дорожки</string>
     <string name="presentation_batch_f_progress_track_subtitle">Выберите, как рисуется полоса прогресса воспроизведения.</string>

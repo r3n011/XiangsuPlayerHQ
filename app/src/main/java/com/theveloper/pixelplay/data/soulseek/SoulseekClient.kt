@@ -160,7 +160,9 @@ class SoulseekClient @Inject constructor(
                 val input = socket.getInputStream()
                 while (scope.isActive && !socket.isClosed) {
                     val frame = SoulseekProtocol.readMessageFrame(input) ?: break
-                    handleServerFrame(frame, username)
+                    // 单条消息解析失败不能拖垮整个服务器连接（搜索依赖长连接）
+                    runCatching { handleServerFrame(frame, username) }
+                        .onFailure { Timber.tag(TAG).w(it, "Failed to handle server frame") }
                 }
                 throw IOException("Soulseek server closed the connection")
             } catch (t: Throwable) {
@@ -254,21 +256,26 @@ class SoulseekClient @Inject constructor(
             }
 
             SoulseekProtocol.MSG_CONNECT_TO_PEER -> {
-                val token = runCatching { reader.readInt() }.getOrNull() ?: return
+                // 官方协议（server -> client）：username, type, IP, port, token, privileged,
+                // obfuscation type, obfuscated port。旧实现按 token,username,type 解析会整体错位。
                 val username = runCatching { reader.readString() }.getOrNull() ?: return
                 val type = runCatching { reader.readString() }.getOrNull() ?: return
+                val ip = runCatching { SoulseekProtocol.intToIpAddress(reader.readInt()) }.getOrNull() ?: return
+                val port = runCatching { reader.readInt() }.getOrNull() ?: return
+                val token = runCatching { reader.readInt() }.getOrNull() ?: return
+
                 if (type == "F") {
                     val upload = shareManager.takePendingUpload(token)
                     if (upload != null) {
-                        scope.launch { connectToPeerForUpload(username, token, upload) }
+                        scope.launch { connectToPeerAddressForUpload(ip, port, username, token, upload) }
                     } else {
                         val session = transferByToken[token]?.sessionId?.let { sessions[it] }
                         if (session != null) {
-                            scope.launch { connectToPeerForTransfer(username, token, session) }
+                            scope.launch { connectToPeerAddressForTransfer(ip, port, token, session) }
                         }
                     }
                 } else if (type == "P") {
-                    scope.launch { connectToPeerForSearch(username, token) }
+                    scope.launch { connectToPeerAddressForSearch(ip, port, token) }
                 }
             }
 
@@ -345,6 +352,29 @@ class SoulseekClient @Inject constructor(
     fun cancelStream(sessionId: String) {
         sessions.remove(sessionId)?.cancel()
         _streamStates.update { it - sessionId }
+    }
+
+    /**
+     * ⚡ 等待流式会话收到首字节数据（对齐 YoPlayer「先拿到数据再播」的口径）。
+     *
+     * 播放器直接吃 URL 时会在 peer 排队/建立连接期间空转，读超时后报错重试。
+     * 先在这里等数据就位（或失败/完成）再交给 ExoPlayer，表现为「加载片刻直接出声」。
+     * 超时**不取消**会话 —— 传输仍在后台继续，重试时 openStream 会命中已有会话。
+     *
+     * @return true = 已有数据可播；false = 超时或对端失败
+     */
+    suspend fun awaitFirstBytes(url: String, timeoutMs: Long = 25_000L): Boolean {
+        val sessionId = url.substringAfterLast('/').substringBefore('?')
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val state = _streamStates.value[sessionId] ?: return false
+            if (state.downloadedBytes > 0L) return true
+            if (state.status == SoulseekStreamStatus.FAILED || state.status == SoulseekStreamStatus.COMPLETED) {
+                return state.downloadedBytes > 0L
+            }
+            delay(200)
+        }
+        return false
     }
 
     private suspend fun runTransfer(session: StreamSession) {
@@ -560,38 +590,49 @@ class SoulseekClient @Inject constructor(
         val waiter = sessionId?.let { transferSocketWaiters[it] }
         if (waiter != null) {
             waiter.complete(socket)
+            return
+        }
+        // ⚡ 竞态兜底（对齐 YoPlayer）：peer 的 F 连接可能先于 P 连接上的
+        //    TransferRequest 处理完成到达 —— 此时按 token 查不到会话，旧实现直接
+        //    关连接 → 会话傻等 120s 超时（「放不出来」的元凶之一）。
+        //    现在只要还有会话在等传输就把连接交给它；真正的归属校验放在
+        //    receiveFile 读 4 字节 token 时做，不会误传给别的会话。
+        val waitingSessionId = transferSocketWaiters.entries
+            .firstOrNull { it.value.isActive }?.key
+        if (waitingSessionId != null) {
+            transferSocketWaiters[waitingSessionId]?.complete(socket)
         } else {
             runCatching { socket.close() }
         }
     }
 
-    private suspend fun connectToPeerForUpload(
+    private suspend fun connectToPeerAddressForUpload(
+        ip: String,
+        port: Int,
         username: String,
         token: Int,
         file: SoulseekShareManager.SharedFile,
     ) {
-        val address = lookupPeerAddress(username) ?: return
         try {
             val socket = Socket()
             socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(address.first, address.second), 8_000)
+            socket.connect(InetSocketAddress(ip, port), 8_000)
             socket.getOutputStream().apply {
                 write(SoulseekProtocol.buildPierceFirewallPacket(token))
                 flush()
             }
             shareManager.sendFile(socket, file, token)
         } catch (t: Throwable) {
-            Timber.tag(TAG).w(t, "Failed to connect for upload")
+            Timber.tag(TAG).w(t, "Failed to connect for upload to $username")
             runCatching { shareManager.buildUploadDenied(file.fullPath, "Connection failed") }
         }
     }
 
-    private suspend fun connectToPeerForSearch(username: String, token: Int) {
-        val address = lookupPeerAddress(username) ?: return
+    private suspend fun connectToPeerAddressForSearch(ip: String, port: Int, token: Int) {
         try {
             val socket = Socket()
             socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(address.first, address.second), 8_000)
+            socket.connect(InetSocketAddress(ip, port), 8_000)
             socket.soTimeout = 60_000
             socket.getOutputStream().apply {
                 write(SoulseekProtocol.buildPierceFirewallPacket(token))
@@ -603,16 +644,16 @@ class SoulseekClient @Inject constructor(
         }
     }
 
-    private suspend fun connectToPeerForTransfer(
-        username: String,
+    private suspend fun connectToPeerAddressForTransfer(
+        ip: String,
+        port: Int,
         token: Int,
         session: StreamSession,
     ) {
-        val address = lookupPeerAddress(username) ?: return
         try {
             val socket = Socket()
             socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(address.first, address.second), 8_000)
+            socket.connect(InetSocketAddress(ip, port), 8_000)
             socket.soTimeout = 30_000
             socket.getOutputStream().apply {
                 write(SoulseekProtocol.buildPierceFirewallPacket(token))
@@ -634,7 +675,14 @@ class SoulseekClient @Inject constructor(
                 return
             }
             val transferToken = ByteBuffer.wrap(tokenBytes).order(ByteOrder.LITTLE_ENDIAN).int
-            transferByToken.remove(transferToken)
+            // ⚡ 归属校验（配合 routeTransferSocket 的竞态兜底）：token 已知但指向
+            //    其它会话 → 这个连接不是本会话的，立即失败，避免把 A 会话的数据写进 B。
+            val claimed = transferByToken.remove(transferToken)
+            if (claimed != null && claimed.sessionId != session.id) {
+                session.fail("Transfer socket routed to wrong session")
+                runCatching { socket.close() }
+                return
+            }
 
             val startOffset = session.downloadedBytes
             val offset = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(startOffset).array()

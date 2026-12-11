@@ -74,7 +74,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -687,7 +687,7 @@ fun AboutScreen(
         // 全量更新日志：单独从底部弹出窗口，显示所有历史版本（标题点击展开详细内容）
         if (showChangelogSheet) {
             val sheetState = rememberModalBottomSheetState()
-            ModalBottomSheet(
+            AppBottomSheet(
                 onDismissRequest = { showChangelogSheet = false },
                 sheetState = sheetState,
             ) {

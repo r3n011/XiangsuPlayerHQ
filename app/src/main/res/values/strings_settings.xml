@@ -732,6 +732,85 @@
     <string
         name="backup_entries_will_replace"
     >%1$d entries · Will replace current data</string>
+    <string name="backup_entries_merge">%1$d entries · Will merge into current data</string>
+    <string name="backup_entries_estimated">≈ %1$d entries</string>
+
+    <!-- Backup groups (v4) -->
+    <string name="backup_group_library_playback">Library &amp; Playback</string>
+    <string name="backup_group_preferences">Preferences</string>
+    <string name="backup_group_ai_smart">AI &amp; Intelligence</string>
+    <string name="backup_group_account_ecosystem">Account &amp; Ecosystem</string>
+    <string name="backup_group_resources">Resources</string>
+    <string name="backup_group_select_all">Select all</string>
+    <string name="backup_group_clear">Clear</string>
+
+    <!-- Sensitive data -->
+    <string name="backup_sensitive_warning_title">Includes sensitive data</string>
+    <string
+        name="backup_sensitive_warning_body"
+    >AI keys, NetEase/QQ/Bilibili cookies, research license and NAS/WebDAV passwords are written to the package in plain text.</string>
+    <string name="backup_sensitive_confirm_title">Export sensitive data?</string>
+    <string
+        name="backup_sensitive_confirm_body"
+    >This backup will include %1$s. Anyone with this file can read them. Continue?</string>
+    <string
+        name="backup_sensitive_items"
+    >AI keys, cookies, research license, server passwords</string>
+
+    <!-- Restore mode / confirmation -->
+    <string name="backup_restore_mode_title">Restore mode</string>
+    <string name="backup_restore_mode_merge">Merge (recommended)</string>
+    <string
+        name="backup_restore_mode_merge_desc"
+    >Add missing data and de-duplicate by primary key. Existing data is kept.</string>
+    <string name="backup_restore_mode_overwrite">Overwrite</string>
+    <string
+        name="backup_restore_mode_overwrite_desc"
+    >Clear the selected modules before writing. This cannot be undone.</string>
+    <string name="backup_restore_confirm_title">Restore selected modules?</string>
+    <string
+        name="backup_restore_confirm_body"
+    >%1$d modules will be restored using %2$s mode.</string>
+    <string
+        name="backup_restore_confirm_overwrite_warning"
+    >Overwrite mode clears the selected modules first. Make sure you have a backup of the current data.</string>
+    <string name="backup_restore_confirm_action">Start restore</string>
+    <string name="backup_restore_mode_merge_short">merge</string>
+    <string name="backup_restore_mode_overwrite_short">overwrite</string>
+
+    <!-- Restore result -->
+    <string name="backup_result_title">Restore result</string>
+    <string name="backup_result_success">Restore completed</string>
+    <string name="backup_result_partial">Partially restored</string>
+    <string name="backup_result_failed">Restore failed</string>
+    <string
+        name="backup_result_summary"
+    >Restored %1$d · Skipped %2$d · Failed %3$d · Unmatched %4$d</string>
+    <string name="backup_result_view_details">View details</string>
+    <string name="backup_result_hide_details">Hide details</string>
+    <string name="backup_result_no_reports">No module details were returned.</string>
+    <string
+        name="backup_result_rolled_back"
+    >Changes from this restore were rolled back.</string>
+    <string
+        name="backup_result_not_rolled_back"
+    >Some modules may have been left partially written.</string>
+    <string
+        name="backup_result_module_counts"
+    >Restored %1$d · Skipped %2$d · Failed %3$d · Unmatched %4$d</string>
+    <string name="backup_result_close">Done</string>
+
+    <!-- Restore progress (snapshot phase) -->
+    <string name="backup_progress_snapshot_title">Creating safety snapshots</string>
+    <string
+        name="backup_progress_snapshot_desc"
+    >Saving the current data so a failed restore can roll back.</string>
+    <string
+        name="backup_warning_unknown_module"
+    >Unknown module "%1$s" will be skipped.</string>
+    <string
+        name="backup_warning_legacy_format"
+    >Legacy backup (v%1$d) will be mapped to v4 modules on a best-effort basis.</string>
 
     <string
         name="dialog_palette_regenerated"
@@ -1144,6 +1223,7 @@
     <string name="setcat_lyrics_bg_style_desc">Lyrics background style: vibrant gradient, cover-palette color, or plain theme color.</string>
     <string name="setcat_player_bg_style_title">Player background</string>
     <string name="setcat_player_bg_style_desc">Player background style: vibrant gradient, cover-palette color, or plain theme color.</string>
+    <string name="setcat_background_overridden_by_custom">A custom background image is active. This option is kept but unavailable until the custom image is turned off.</string>
     <string name="setcat_bg_style_vibrant">Vibrant</string>
     <string name="setcat_bg_style_palette">Palette</string>
     <string name="setcat_bg_style_solid">Solid</string>
@@ -1167,6 +1247,8 @@
     <string name="setcat_immersive_scale_hint">Immersive preview: text enlarged x1.25</string>
     <string name="setcat_immersive_keep_size_hint">Immersive preview: text kept as is</string>
     <string name="setcat_player_theme_immersive">Immersive cover (blur extend)</string>
+    <string name="setcat_immersive_pause_shrink_title">Shrink to cover when paused</string>
+    <string name="setcat_immersive_pause_shrink_subtitle">When off, the immersive cover stays expanded while paused and only the background motion stops.</string>
     <string name="setcat_apple_canvas_title">Dynamic cover (Apple Music)</string>
     <string name="setcat_apple_canvas_subtitle">Fetch an animated cover for the current song online and crossfade to it when found. Local artwork stays the fallback; adds some network traffic.</string>
     <string name="setcat_player_glass_controls_title">Frosted-glass control buttons</string>

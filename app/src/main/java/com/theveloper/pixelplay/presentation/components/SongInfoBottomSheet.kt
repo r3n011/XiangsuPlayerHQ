@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.*
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -422,7 +423,7 @@ fun SongInfoBottomSheet(
         heightAnimationEnabled = true
     }
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = {
             android.util.Log.d("XiangsuPlayerDebug", "ModalBottomSheet: onDismissRequest called, showEditSheet=$showEditSheet")
             if (!showEditSheet) {

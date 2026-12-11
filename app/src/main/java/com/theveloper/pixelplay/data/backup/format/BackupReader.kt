@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import com.google.gson.Gson
 import com.theveloper.pixelplay.data.backup.model.BackupManifest
+import com.theveloper.pixelplay.data.backup.model.BackupModuleInfo
+import com.theveloper.pixelplay.data.backup.model.BackupSection
 import com.theveloper.pixelplay.di.BackupGson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -21,12 +23,14 @@ class BackupReader @Inject constructor(
     @BackupGson private val gson: Gson,
     private val formatDetector: BackupFormatDetector,
     private val legacyAdapter: LegacyPayloadAdapter,
-    private val externalBackupAdapter: ExternalBackupAdapter
+    private val externalBackupAdapter: ExternalBackupAdapter,
+    private val legacyPayloadMapper: LegacyPayloadMapper = LegacyPayloadMapper()
 ) {
     companion object {
         const val MAX_MANIFEST_BYTES = 512 * 1024
-        const val MAX_MODULE_PAYLOAD_BYTES = 16 * 1024 * 1024
-        const val MAX_LEGACY_BACKUP_BYTES = 32 * 1024 * 1024
+        const val MAX_MODULE_PAYLOAD_BYTES = 64 * 1024 * 1024
+        const val MAX_LEGACY_BACKUP_BYTES = 64 * 1024 * 1024
+        const val ASSETS_PREFIX = "assets/"
     }
 
     /**
@@ -38,19 +42,26 @@ class BackupReader @Inject constructor(
 
             when (format) {
                 BackupFormatDetector.Format.PXPL_V3_ZIP -> {
-                    readManifestFromZip(uri)
+                    val manifest = readManifestFromZip(uri)
+                    if (manifest.schemaVersion < BackupManifest.CURRENT_SCHEMA_VERSION) {
+                        // 旧 v3：把旧模块 key 映射成 v4，manifest 的 modules 也重建
+                        val mapped = legacyPayloadMapper.mapToV4(gson, readAllEntriesFromZip(uri, MAX_MODULE_PAYLOAD_BYTES))
+                        manifest.copy(modules = buildModuleInfo(mapped))
+                    } else {
+                        manifest
+                    }
                 }
                 BackupFormatDetector.Format.PXPL_V2_GZIP,
                 BackupFormatDetector.Format.LEGACY_GZIP,
                 BackupFormatDetector.Format.LEGACY_RAW -> {
                     val json = decompressLegacy(uri, format)
-                    val (manifest, _) = legacyAdapter.adapt(json, gson)
-                    manifest
+                    val (manifest, modules) = legacyAdapter.adapt(json, gson)
+                    manifest.copy(modules = buildModuleInfo(legacyPayloadMapper.mapToV4(gson, modules)))
                 }
                 BackupFormatDetector.Format.EXTERNAL_PXPDAT -> {
                     val json = readRawJson(uri)
-                    val (manifest, _) = externalBackupAdapter.adapt(json, gson)
-                    manifest
+                    val (manifest, modules) = externalBackupAdapter.adapt(json, gson)
+                    manifest.copy(modules = buildModuleInfo(legacyPayloadMapper.mapToV4(gson, modules)))
                 }
                 BackupFormatDetector.Format.UNKNOWN -> {
                     throw IllegalArgumentException("Unrecognized backup file format")
@@ -60,40 +71,18 @@ class BackupReader @Inject constructor(
     }
 
     /**
-     * Reads a specific module's JSON payload from the backup.
+     * Reads a specific module's JSON payload from the backup (already mapped to v4 keys).
      */
     suspend fun readModulePayload(uri: Uri, moduleKey: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val format = detectFormatInternal(uri)
-
-            when (format) {
-                BackupFormatDetector.Format.PXPL_V3_ZIP -> {
-                    readEntryFromZip(uri, "$moduleKey.json", MAX_MODULE_PAYLOAD_BYTES)
-                        ?: throw IllegalArgumentException("Module '$moduleKey' not found in backup")
-                }
-                BackupFormatDetector.Format.PXPL_V2_GZIP,
-                BackupFormatDetector.Format.LEGACY_GZIP,
-                BackupFormatDetector.Format.LEGACY_RAW -> {
-                    val json = decompressLegacy(uri, format)
-                    val (_, modules) = legacyAdapter.adapt(json, gson)
-                    modules[moduleKey]
-                        ?: throw IllegalArgumentException("Module '$moduleKey' not found in legacy backup")
-                }
-                BackupFormatDetector.Format.EXTERNAL_PXPDAT -> {
-                    val json = readRawJson(uri)
-                    val (_, modules) = externalBackupAdapter.adapt(json, gson)
-                    modules[moduleKey]
-                        ?: throw IllegalArgumentException("Module '$moduleKey' not found in external backup")
-                }
-                BackupFormatDetector.Format.UNKNOWN -> {
-                    throw IllegalArgumentException("Unrecognized backup file format")
-                }
-            }
+            val modules = readAllModulePayloads(uri).getOrThrow()
+            modules[moduleKey]
+                ?: throw IllegalArgumentException("Module '$moduleKey' not found in backup")
         }
     }
 
     /**
-     * Reads all module payloads from the backup.
+     * Reads all module payloads from the backup (already mapped to v4 keys).
      */
     suspend fun readAllModulePayloads(uri: Uri): Result<Map<String, String>> = withContext(Dispatchers.IO) {
         runCatching {
@@ -101,24 +90,56 @@ class BackupReader @Inject constructor(
 
             when (format) {
                 BackupFormatDetector.Format.PXPL_V3_ZIP -> {
-                    readAllEntriesFromZip(uri, MAX_MODULE_PAYLOAD_BYTES)
+                    val manifest = readManifestFromZip(uri)
+                    val raw = readAllEntriesFromZip(uri, MAX_MODULE_PAYLOAD_BYTES)
+                    if (manifest.schemaVersion < BackupManifest.CURRENT_SCHEMA_VERSION) {
+                        legacyPayloadMapper.mapToV4(gson, raw)
+                    } else {
+                        raw
+                    }
                 }
                 BackupFormatDetector.Format.PXPL_V2_GZIP,
                 BackupFormatDetector.Format.LEGACY_GZIP,
                 BackupFormatDetector.Format.LEGACY_RAW -> {
                     val json = decompressLegacy(uri, format)
                     val (_, modules) = legacyAdapter.adapt(json, gson)
-                    modules
+                    legacyPayloadMapper.mapToV4(gson, modules)
                 }
                 BackupFormatDetector.Format.EXTERNAL_PXPDAT -> {
                     val json = readRawJson(uri)
                     val (_, modules) = externalBackupAdapter.adapt(json, gson)
-                    modules
+                    legacyPayloadMapper.mapToV4(gson, modules)
                 }
                 BackupFormatDetector.Format.UNKNOWN -> {
                     throw IllegalArgumentException("Unrecognized backup file format")
                 }
             }
+        }
+    }
+
+    /**
+     * 读取 assets/<relativePath> 二进制（v4）。旧格式没有 assets，返回空。
+     */
+    suspend fun readAssetBinaries(uri: Uri): Result<Map<String, ByteArray>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val format = detectFormatInternal(uri)
+            if (format != BackupFormatDetector.Format.PXPL_V3_ZIP) return@runCatching emptyMap()
+
+            val assets = mutableMapOf<String, ByteArray>()
+            context.contentResolver.openInputStream(uri)?.use { raw ->
+                skipFully(raw, BackupFormatDetector.PXPL_MAGIC_SIZE)
+                ZipInputStream(raw).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        if (entry.name.startsWith(ASSETS_PREFIX) && !entry.isDirectory) {
+                            assets[entry.name.removePrefix(ASSETS_PREFIX)] = zip.readBytes()
+                        }
+                        zip.closeEntry()
+                        entry = zip.nextEntry
+                    }
+                }
+            } ?: throw IllegalStateException("Unable to open backup file")
+            assets
         }
     }
 
@@ -156,13 +177,13 @@ class BackupReader @Inject constructor(
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (entry.name == entryName) {
-                        return zip.bufferedReader(Charsets.UTF_8).use { reader ->
-                            readTextLimited(
-                                reader = reader,
-                                maxChars = maxChars,
-                                sourceLabel = "Backup entry '$entryName'"
-                            )
-                        }
+                        // 不要用 use 关闭 reader：它会连带关闭 ZipInputStream，
+                        // 外层 closeEntry() 将抛 "Stream closed"。
+                        return readTextLimited(
+                            reader = zip.bufferedReader(Charsets.UTF_8),
+                            maxChars = maxChars,
+                            sourceLabel = "Backup entry '$entryName'"
+                        )
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -180,15 +201,17 @@ class BackupReader @Inject constructor(
                 var entry = zip.nextEntry
                 while (entry != null) {
                     val name = entry.name
-                    if (name != BackupManifest.MANIFEST_FILENAME && name.endsWith(".json")) {
+                    if (name != BackupManifest.MANIFEST_FILENAME &&
+                        name.endsWith(".json") &&
+                        !name.startsWith(ASSETS_PREFIX)
+                    ) {
                         val key = name.removeSuffix(".json")
-                        entries[key] = zip.bufferedReader(Charsets.UTF_8).use { reader ->
-                            readTextLimited(
-                                reader = reader,
-                                maxChars = maxChars,
-                                sourceLabel = "Backup entry '$name'"
-                            )
-                        }
+                        // 同上：reader 一旦关闭会把 ZipInputStream 一起关掉。
+                        entries[key] = readTextLimited(
+                            reader = zip.bufferedReader(Charsets.UTF_8),
+                            maxChars = maxChars,
+                            sourceLabel = "Backup entry '$name'"
+                        )
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -196,6 +219,18 @@ class BackupReader @Inject constructor(
             }
         } ?: throw IllegalStateException("Unable to open backup file")
         return entries
+    }
+
+    private fun buildModuleInfo(modules: Map<String, String>): Map<String, BackupModuleInfo> {
+        return modules.mapValues { (key, json) ->
+            val bytes = json.toByteArray(Charsets.UTF_8)
+            BackupModuleInfo(
+                checksum = "sha256:${sha256(bytes)}",
+                entryCount = countEntries(json),
+                sizeBytes = bytes.size.toLong(),
+                sensitive = BackupSection.fromKey(key)?.sensitive == true
+            )
+        }
     }
 
     private fun decompressLegacy(uri: Uri, format: BackupFormatDetector.Format): String {
@@ -279,5 +314,25 @@ class BackupReader @Inject constructor(
                 )
             }
         } ?: throw IllegalStateException("Unable to open backup file")
+    }
+
+    private fun countEntries(json: String): Int {
+        return try {
+            val parsed = com.google.gson.JsonParser.parseString(json)
+            when {
+                parsed.isJsonArray -> parsed.asJsonArray.size()
+                parsed.isJsonObject -> parsed.asJsonObject.entrySet()
+                    .firstOrNull { it.value?.isJsonArray == true }
+                    ?.value?.asJsonArray?.size() ?: 1
+                else -> 0
+            }
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    private fun sha256(data: ByteArray): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        return digest.digest(data).joinToString("") { "%02x".format(it) }
     }
 }

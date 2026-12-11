@@ -60,6 +60,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -67,6 +68,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -81,8 +83,10 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
@@ -102,7 +106,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -447,7 +451,7 @@ private fun LanguageSwitcherBottomSheet(
     val options = remember { AppLanguage.getLanguageOptions(context) }
     val entries = remember(options) { options.entries.toList() }
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -671,6 +675,14 @@ private fun rememberCookieShape(sides: Int): Shape {
 // 步骤向导
 // ─────────────────────────────────────────────────────────────
 
+/**
+ * 步骤序列 —— 对齐 Rhythm 的骨架（`Rhythm-main/.../onboarding/OnboardingModels.kt`）：
+ * 核心设置（权限 / 媒体扫描）→ **「继续完整引导？」分叉** → 进阶设置 → 完成分叉后直接跳完成页。
+ *
+ * 只保留 PixelPlay 真实存在的功能：Rhythm 独有的流媒体、桌面小组件、更新器、
+ * 服务集成等步骤直接跳过，不硬造；PixelPlay 独有的（均衡器 / AI / 歌词视觉）按
+ * Rhythm 同类内容（audio、integrations、lyrics）改写文案后保留。
+ */
 private enum class OnboardingStep(
     val icon: ImageVector,
     @StringRes val titleRes: Int,
@@ -697,24 +709,15 @@ private enum class OnboardingStep(
             R.string.onboarding_tip_media_3
         )
     ),
-    EQUALIZER(
-        Icons.Rounded.Equalizer,
-        R.string.onboarding_step_equalizer_title,
-        R.string.onboarding_step_equalizer_desc,
+    // Rhythm 的 FULL_TOUR_PROMPT：核心设置完成后可以提前收尾，剩下的进阶项之后从设置里进
+    FULL_TOUR_PROMPT(
+        Icons.Rounded.Map,
+        R.string.onboarding_step_full_tour_title,
+        R.string.onboarding_step_full_tour_desc,
         listOf(
-            R.string.onboarding_tip_equalizer_1,
-            R.string.onboarding_tip_equalizer_2,
-            R.string.onboarding_tip_equalizer_3
-        )
-    ),
-    AUDIO_PLAYBACK(
-        Icons.Rounded.Speed,
-        R.string.onboarding_step_audio_title,
-        R.string.onboarding_step_audio_desc,
-        listOf(
-            R.string.onboarding_tip_audio_1,
-            R.string.onboarding_tip_audio_2,
-            R.string.onboarding_tip_audio_3
+            R.string.onboarding_tip_full_tour_1,
+            R.string.onboarding_tip_full_tour_2,
+            R.string.onboarding_tip_full_tour_3
         )
     ),
     HEARING_GUARD(
@@ -727,14 +730,24 @@ private enum class OnboardingStep(
             R.string.onboarding_tip_hearing_3
         )
     ),
-    AI_ASSISTANT(
-        Icons.Rounded.SmartToy,
-        R.string.onboarding_step_ai_title,
-        R.string.onboarding_step_ai_desc,
+    AUDIO_PLAYBACK(
+        Icons.Rounded.Speed,
+        R.string.onboarding_step_audio_title,
+        R.string.onboarding_step_audio_desc,
         listOf(
-            R.string.onboarding_tip_ai_1,
-            R.string.onboarding_tip_ai_2,
-            R.string.onboarding_tip_ai_3
+            R.string.onboarding_tip_audio_1,
+            R.string.onboarding_tip_audio_2,
+            R.string.onboarding_tip_audio_3
+        )
+    ),
+    EQUALIZER(
+        Icons.Rounded.Equalizer,
+        R.string.onboarding_step_equalizer_title,
+        R.string.onboarding_step_equalizer_desc,
+        listOf(
+            R.string.onboarding_tip_equalizer_1,
+            R.string.onboarding_tip_equalizer_2,
+            R.string.onboarding_tip_equalizer_3
         )
     ),
     LYRICS_VISUALS(
@@ -747,6 +760,27 @@ private enum class OnboardingStep(
             R.string.onboarding_tip_lyrics_3
         )
     ),
+    THEME(
+        Icons.Rounded.Palette,
+        R.string.onboarding_step_theme_title,
+        R.string.onboarding_step_theme_desc,
+        listOf(
+            R.string.onboarding_tip_theme_1,
+            R.string.onboarding_tip_theme_2,
+            R.string.onboarding_tip_theme_3
+        )
+    ),
+    // Rhythm 的 PLAYER_THEME_CHOICE：经典 / Expressive 播放器样式二选一
+    PLAYER_STYLE(
+        Icons.Rounded.PlayCircle,
+        R.string.onboarding_step_player_style_title,
+        R.string.onboarding_step_player_style_desc,
+        listOf(
+            R.string.onboarding_tip_player_style_1,
+            R.string.onboarding_tip_player_style_2,
+            R.string.onboarding_tip_player_style_3
+        )
+    ),
     GESTURES(
         Icons.Rounded.Gesture,
         R.string.onboarding_step_gestures_title,
@@ -757,14 +791,36 @@ private enum class OnboardingStep(
             R.string.onboarding_tip_gestures_3
         )
     ),
-    THEME(
-        Icons.Rounded.Palette,
-        R.string.onboarding_step_theme_title,
-        R.string.onboarding_step_theme_desc,
+    AI_ASSISTANT(
+        Icons.Rounded.SmartToy,
+        R.string.onboarding_step_ai_title,
+        R.string.onboarding_step_ai_desc,
         listOf(
-            R.string.onboarding_tip_theme_1,
-            R.string.onboarding_tip_theme_2,
-            R.string.onboarding_tip_theme_3
+            R.string.onboarding_tip_ai_1,
+            R.string.onboarding_tip_ai_2,
+            R.string.onboarding_tip_ai_3
+        )
+    ),
+    // Rhythm 的 BACKUP_RESTORE
+    BACKUP(
+        Icons.Rounded.Backup,
+        R.string.onboarding_step_backup_title,
+        R.string.onboarding_step_backup_desc,
+        listOf(
+            R.string.onboarding_tip_backup_1,
+            R.string.onboarding_tip_backup_2,
+            R.string.onboarding_tip_backup_3
+        )
+    ),
+    // Rhythm 的 RHYTHM_STATS（复用此前一直没被引用的 stats 字符串）
+    STATS(
+        Icons.Rounded.BarChart,
+        R.string.onboarding_step_stats_title,
+        R.string.onboarding_step_stats_desc,
+        listOf(
+            R.string.onboarding_tip_stats_1,
+            R.string.onboarding_tip_stats_2,
+            R.string.onboarding_tip_stats_3
         )
     ),
     FINISHED(
@@ -852,7 +908,8 @@ private fun StepsContent(
                 contentAlignment = Alignment.Center
             ) {
                 if (page == steps.lastIndex) {
-                    // 完成页：中间大圆按钮，点击后圆扩散淡出过渡到主页
+                    // 完成页：CheckCircle + 「接下来」清单（对齐 Rhythm EnhancedSetupFinishedContent），
+                    // 点按钮仍走 PixelPlay 自己的圆形扩散过渡
                     FinishedContent(onClick = onRevealFinish)
                 } else {
                     StepCard(
@@ -860,11 +917,28 @@ private fun StepsContent(
                         themePreferencesRepository = themePreferencesRepository,
                         userPreferencesRepository = userPreferencesRepository,
                         playerViewModel = playerViewModel,
-                        equalizerViewModel = equalizerViewModel
+                        equalizerViewModel = equalizerViewModel,
+                        // 「完成设置，先到这」→ 直接跳到最后一页（Rhythm FULL_TOUR_PROMPT 的分叉）
+                        onFinishNow = {
+                            scope.launch { pagerState.animateScrollToPage(steps.lastIndex) }
+                        },
+                        onContinueTour = {
+                            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                        }
                     )
                 }
             }
         }
+
+        // 进度圆点行（Rhythm OnboardingProgressIndicator 1:1）：
+        // 已完成 10dp 带勾、当前 14dp 带脉冲环、未到 8dp 灰点
+        OnboardingProgressIndicator(
+            total = steps.size,
+            current = pagerState.currentPage,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp)
+        )
 
         // 底部导航栏：返回 / 应用图标 + Step x/y / 下一步（平板和手机统一）
         // ⚡ 完成页隐藏底部导航栏，只保留中心圆按钮作为唯一操作入口
@@ -981,7 +1055,9 @@ private fun StepCard(
     themePreferencesRepository: ThemePreferencesRepository,
     userPreferencesRepository: UserPreferencesRepository,
     playerViewModel: PlayerViewModel,
-    equalizerViewModel: EqualizerViewModel
+    equalizerViewModel: EqualizerViewModel,
+    onFinishNow: () -> Unit = {},
+    onContinueTour: () -> Unit = {}
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -1054,6 +1130,10 @@ private fun StepCard(
             when (step) {
                 OnboardingStep.PERMISSIONS -> PermissionStepContent()
                 OnboardingStep.MEDIA_SCAN -> MediaScanStepContent(playerViewModel)
+                OnboardingStep.FULL_TOUR_PROMPT -> FullTourPromptStepContent(
+                    onContinueTour = onContinueTour,
+                    onFinishNow = onFinishNow
+                )
                 OnboardingStep.EQUALIZER -> EqualizerStepContent(equalizerViewModel)
                 OnboardingStep.AUDIO_PLAYBACK -> AudioStepContent(userPreferencesRepository)
                 OnboardingStep.HEARING_GUARD -> HearingGuardStepContent()
@@ -1656,38 +1736,162 @@ private fun GestureHintRow(icon: ImageVector, text: String) {
     }
 }
 
-/** 完成页：中间大圆按钮（应用图标），点击后圆扩散淡出过渡到主页 */
+/**
+ * 进度圆点行 —— Rhythm `OnboardingProgressIndicator` 1:1：
+ * 已完成 10dp 带勾、当前 14dp + 无限脉冲环（1→1.4 缩放、反向 1s）、未到 8dp 灰点。
+ */
+@Composable
+private fun OnboardingProgressIndicator(
+    total: Int,
+    current: Int,
+    modifier: Modifier = Modifier
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val outline = MaterialTheme.colorScheme.outline
+    val infinite = rememberInfiniteTransition(label = "onboardingDotPulse")
+    val pulse by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "onboardingDotPulseValue"
+    )
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(total) { index ->
+            val isCurrent = index == current
+            val isDone = index < current
+            val dotSize by animateDpAsState(
+                targetValue = when {
+                    isCurrent -> 14.dp
+                    isDone -> 10.dp
+                    else -> 8.dp
+                },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "onboardingDotSize"
+            )
+            Box(
+                modifier = Modifier.padding(horizontal = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isCurrent) {
+                    // 脉冲环：随 pulse 放大并淡出
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .graphicsLayer {
+                                scaleX = pulse
+                                scaleY = pulse
+                                alpha = ((1.4f - pulse) / 0.4f).coerceIn(0f, 1f) * 0.6f
+                            }
+                            .border(2.dp, primary.copy(alpha = 0.2f), CircleShape)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(dotSize)
+                        .clip(CircleShape)
+                        .background(if (isDone || isCurrent) primary else outline.copy(alpha = 0.3f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isDone) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = onPrimary,
+                            modifier = Modifier.size(6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 「继续完整引导？」分叉页（Rhythm FULL_TOUR_PROMPT 1:1）：两个动作，继续 or 现在收尾。 */
+@Composable
+private fun FullTourPromptStepContent(
+    onContinueTour: () -> Unit,
+    onFinishNow: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Button(
+            onClick = onContinueTour,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_full_tour_continue),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        FilledTonalButton(
+            onClick = onFinishNow,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_full_tour_finish),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+/**
+ * 完成页 —— 对齐 Rhythm `EnhancedSetupFinishedContent`：
+ * 72dp CheckCircle（scaleIn + fadeIn）→ 标题 → 描述 → primaryContainer「接下来」清单卡 → 主按钮。
+ * 主按钮仍走 PixelPlay 自己的圆形扩散过渡（[onRevealFinish]）。
+ */
 @Composable
 private fun FinishedContent(onClick: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Surface(
-            onClick = onClick,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary,
-            shadowElevation = 10.dp,
-            modifier = Modifier.size(120.dp)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = true,
+            enter = androidx.compose.animation.scaleIn() + fadeIn()
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(R.drawable.pixelplay_base_monochrome),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(58.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(72.dp)
+            )
         }
-        Spacer(Modifier.height(24.dp))
+
+        Spacer(Modifier.height(20.dp))
+
         Text(
             text = stringResource(R.string.onboarding_step_finished_title),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(10.dp))
+
+        Spacer(Modifier.height(12.dp))
+
         Text(
             text = stringResource(R.string.onboarding_step_finished_desc),
             style = MaterialTheme.typography.bodyMedium,
@@ -1695,12 +1899,46 @@ private fun FinishedContent(onClick: () -> Unit) {
             textAlign = TextAlign.Center,
             lineHeight = 22.sp
         )
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = stringResource(R.string.onboarding_quick_finished_tap),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-        )
+
+        Spacer(Modifier.height(24.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = stringResource(R.string.onboarding_whats_next),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(Modifier.height(10.dp))
+                LibraryTipItem(text = stringResource(R.string.onboarding_tip_finished_1))
+                LibraryTipItem(text = stringResource(R.string.onboarding_tip_finished_2))
+                LibraryTipItem(text = stringResource(R.string.onboarding_tip_finished_3))
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Button(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_get_started),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 

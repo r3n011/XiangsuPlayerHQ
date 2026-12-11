@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transition_mix_ready_generic">Next track ready</string>
+    <string name="transition_mix_ready_title">Next: %1$s</string>
+    <string name="transition_mix_ready_badge">READY</string>
+    <string name="transition_mix_style_smart">SMART</string>
+</resources>

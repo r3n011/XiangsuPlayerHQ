@@ -119,12 +119,16 @@ class AudioVisualizer @Inject constructor() {
     // ── 频谱帧更新 ──
     private fun pushSample(v: Float) {
         accumulateWaveform(v)
-        window[windowPos] = v
-        windowPos++
+        // ⚡ 边界检查必须在写入之前：旧实现先 `window[windowPos] = v` 再判断
+        //    `windowPos >= FFT_SIZE`，窗口填满那一刻会写 window[512]（长度 512）
+        //    → IndexOutOfBounds「length=512; index=512」，在音频处理链里抛出的
+        //    异常被 ExoPlayer 冒泡成一次播放错误 toast（表现为偶发「报错卡一下又好了」）。
         if (windowPos >= FFT_SIZE) {
             runFft()
             windowPos = 0
         }
+        window[windowPos] = v
+        windowPos++
     }
 
     private fun runFft() {

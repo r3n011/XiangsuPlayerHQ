@@ -311,6 +311,7 @@ class PlayerViewModelTest {
             builtInSourceSearchApi = mockk(relaxed = true),
             neteaseRecommendApi = mockk(relaxed = true),
             homeFeedRepository = mockk(relaxed = true),
+            neteaseSongInfoRepository = mockk(relaxed = true),
             bluetoothLyricsManager = mockk(relaxed = true),
             dotImageRepositoryProvider = mockk<Lazy<com.theveloper.pixelplay.data.repository.DotImageRepository>>(relaxed = true),
             neteaseDownloadService = mockk(relaxed = true),
@@ -320,7 +321,8 @@ class PlayerViewModelTest {
             glyphMatrixController = mockk(relaxed = true),
             audioVisualizer = mockk(relaxed = true),
             playbackSourceStatusHolder = com.theveloper.pixelplay.data.playback.PlaybackSourceStatusHolder(),
-            onlineSourceResolver = mockk(relaxed = true)
+            onlineSourceResolver = mockk(relaxed = true),
+            transitionMixEngine = mockk(relaxed = true)
         )
     }
 

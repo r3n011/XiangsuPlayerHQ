@@ -277,6 +277,8 @@
     <string name="presentation_batch_f_progress_thumb_puffy">Puffet</string>
     <string name="presentation_batch_f_progress_thumb_square">Kvadrat</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">Velg håndtaket som brukes til å spole i sangen.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">Denne sporstilen viser ingen bryter. Velg en annen stil for å tilpasse bryteren og rotasjonen.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">Kun tilgjengelig når valgt spor viser en bryter.</string>
     <string name="presentation_batch_f_progress_title">Fremdriftslinje</string>
     <string name="presentation_batch_f_progress_track_heading">Stil på sporet</string>
     <string name="presentation_batch_f_progress_track_subtitle">Velg hvordan fremdriftslinjen for avspilling tegnes.</string>

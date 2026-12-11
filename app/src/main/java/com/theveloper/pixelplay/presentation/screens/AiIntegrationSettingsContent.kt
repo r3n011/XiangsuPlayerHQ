@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -18,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
@@ -27,6 +31,8 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,11 +51,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.R
@@ -59,6 +69,12 @@ import com.theveloper.pixelplay.presentation.viewmodel.McpBridgeViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.SettingsViewModel
 import com.theveloper.pixelplay.utils.AppLocaleManager
 import com.theveloper.pixelplay.utils.localizedStringResource
+
+/** MiMo 注册页（邀请码随链接 ref 自动填入）。 */
+private const val MIMO_REGISTER_URL = "https://platform.xiaomimimo.com?ref=NJHKYD"
+
+/** 注册页主机名：打开外链前逐字校验，拒绝 localhost / 环回 / 私有与保留地址。 */
+private const val MIMO_REGISTER_HOST = "platform.xiaomimimo.com"
 
 /**
  * AI 集成设置页。
@@ -505,31 +521,79 @@ fun AiIntegrationSettingsContent(
         }
 
         SettingsSubsection(title = localizedStringResource(R.string.ui_mimo_open_platform_new_user_benefits), addBottomSpace = false) {
+            val benefitText = localizedStringResource(R.string.ui_try_xiaomi_models_including_mimo_v2_5_register_with_the)
+            val inviteCode = localizedStringResource(R.string.ui_mimo_invite_code)
+            val registerCta = localizedStringResource(R.string.ui_mimo_register_cta)
+            val copiedText = localizedStringResource(R.string.deviceconfigurationbottomsheet_copied_to_clipboard)
+            val copyLabel = localizedStringResource(R.string.ui_tap_to_copy)
+            val clipboard = LocalClipboardManager.current
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    // 邀请码：大号主色展示 + 一键复制，链接里的 ref 用的是同一个码
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tag,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = inviteCode,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 3.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(inviteCode))
+                                Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = copyLabel,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = localizedStringResource(R.string.ui_try_xiaomi_models_including_mimo_v2_5_register_with_the),
+                        text = benefitText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(
+                    Spacer(Modifier.height(12.dp))
+                    Button(
                         onClick = {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    android.net.Uri.parse(
-                                        "https://platform.xiaomimimo.com?ref=LAGBWT",
-                                    ),
-                                )
-                            )
+                            val uri = Uri.parse(MIMO_REGISTER_URL)
+                            if (uri.scheme?.lowercase() == "https" && uri.host?.lowercase() == MIMO_REGISTER_HOST) {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                            }
                         },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
                     ) {
-                        Text("去了解")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = registerCta, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

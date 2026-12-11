@@ -628,6 +628,85 @@
     <string
         name="backup_entries_will_replace"
     >%1$d 条记录 · 将替换当前数据</string>
+    <string name="backup_entries_merge">%1$d 条记录 · 将合并到当前数据</string>
+    <string name="backup_entries_estimated">约 %1$d 条记录</string>
+
+    <!-- Backup groups (v4) -->
+    <string name="backup_group_library_playback">曲库与播放</string>
+    <string name="backup_group_preferences">偏好</string>
+    <string name="backup_group_ai_smart">AI 与智能</string>
+    <string name="backup_group_account_ecosystem">账号与生态</string>
+    <string name="backup_group_resources">资源</string>
+    <string name="backup_group_select_all">全选</string>
+    <string name="backup_group_clear">取消</string>
+
+    <!-- Sensitive data -->
+    <string name="backup_sensitive_warning_title">包含敏感数据</string>
+    <string
+        name="backup_sensitive_warning_body"
+    >AI Key、网易云/QQ/B站 Cookie、研究 license 与 NAS/WebDAV 密码会以明文写入备份包。</string>
+    <string name="backup_sensitive_confirm_title">导出敏感数据？</string>
+    <string
+        name="backup_sensitive_confirm_body"
+    >本次备份将包含%1$s。任何拿到该文件的人都能读取。是否继续？</string>
+    <string
+        name="backup_sensitive_items"
+    >AI Key、Cookie、研究 license、服务器密码</string>
+
+    <!-- Restore mode / confirmation -->
+    <string name="backup_restore_mode_title">恢复模式</string>
+    <string name="backup_restore_mode_merge">合并（推荐）</string>
+    <string
+        name="backup_restore_mode_merge_desc"
+    >补齐缺失数据，按主键去重，保留现有数据。</string>
+    <string name="backup_restore_mode_overwrite">覆盖</string>
+    <string
+        name="backup_restore_mode_overwrite_desc"
+    >先清空所选模块再写入，操作无法撤销。</string>
+    <string name="backup_restore_confirm_title">恢复所选模块？</string>
+    <string
+        name="backup_restore_confirm_body"
+    >将使用%2$s模式恢复 %1$d 个模块。</string>
+    <string
+        name="backup_restore_confirm_overwrite_warning"
+    >覆盖模式会先清空所选模块，请确认当前数据已有备份。</string>
+    <string name="backup_restore_confirm_action">开始恢复</string>
+    <string name="backup_restore_mode_merge_short">合并</string>
+    <string name="backup_restore_mode_overwrite_short">覆盖</string>
+
+    <!-- Restore result -->
+    <string name="backup_result_title">恢复结果</string>
+    <string name="backup_result_success">恢复完成</string>
+    <string name="backup_result_partial">部分恢复</string>
+    <string name="backup_result_failed">恢复失败</string>
+    <string
+        name="backup_result_summary"
+    >已恢复 %1$d · 已跳过 %2$d · 失败 %3$d · 未匹配 %4$d</string>
+    <string name="backup_result_view_details">查看详情</string>
+    <string name="backup_result_hide_details">收起详情</string>
+    <string name="backup_result_no_reports">没有模块明细。</string>
+    <string
+        name="backup_result_rolled_back"
+    >本次恢复的改动已回滚。</string>
+    <string
+        name="backup_result_not_rolled_back"
+    >部分模块可能已写入，请检查数据。</string>
+    <string
+        name="backup_result_module_counts"
+    >恢复 %1$d · 跳过 %2$d · 失败 %3$d · 未匹配 %4$d</string>
+    <string name="backup_result_close">完成</string>
+
+    <!-- Restore progress (snapshot phase) -->
+    <string name="backup_progress_snapshot_title">正在创建安全快照</string>
+    <string
+        name="backup_progress_snapshot_desc"
+    >保存当前数据，失败时可回滚。</string>
+    <string
+        name="backup_warning_unknown_module"
+    >未知模块「%1$s」将被跳过。</string>
+    <string
+        name="backup_warning_legacy_format"
+    >旧版备份（v%1$d）将尽力映射到 v4 模块。</string>
 
     <string name="dialog_palette_regenerated">已为 %1$s 重新生成配色</string>
     <string
@@ -1047,6 +1126,7 @@
     <string name="setcat_lyrics_bg_style_desc">歌词页背景样式：绚丽流体渐变 / 封面取色纯色 / 纯色（跟随主题）。</string>
     <string name="setcat_player_bg_style_title">播放器背景</string>
     <string name="setcat_player_bg_style_desc">播放器背景样式：绚丽流体渐变 / 封面取色纯色 / 纯色（跟随主题）。</string>
+    <string name="setcat_background_overridden_by_custom">当前已启用自定义背景图片，此设置会保留但暂不生效；关闭自定义背景后可调整。</string>
     <string name="setcat_bg_style_vibrant">绚丽背景</string>
     <string name="setcat_bg_style_palette">取色背景</string>
     <string name="setcat_bg_style_solid">纯色背景</string>
@@ -1070,6 +1150,8 @@
     <string name="setcat_immersive_scale_hint">沉浸预览：字号放大 1.25 倍</string>
     <string name="setcat_immersive_keep_size_hint">沉浸预览：字号保持不变</string>
     <string name="setcat_player_theme_immersive">沉浸式封面</string>
+    <string name="setcat_immersive_pause_shrink_title">暂停时缩回封面</string>
+    <string name="setcat_immersive_pause_shrink_subtitle">关闭后暂停仍保持沉浸封面，只停止背景律动。</string>
     <string name="setcat_apple_canvas_title">动态封面（Apple Music）</string>
     <string name="setcat_apple_canvas_subtitle">在线获取当前歌曲的动态视频封面，命中后渐变切换显示；未命中或关闭时保持现有封面方案。会产生少量网络流量。</string>
     <string name="setcat_player_glass_controls_title">控制按钮玻璃模糊背景</string>

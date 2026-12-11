@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_card_bit">Bit</string>
+
+    <string name="bit_title">Bit</string>
+    <string name="bit_home_pending_auth">待授权</string>
+    <string name="bit_home_step_badge">%1$d/%2$d</string>
+
+    <string name="bit_chat_subtitle_idle">像素播放器智能体</string>
+    <string name="bit_chat_subtitle_busy">正在为你操作播放器</string>
+    <string name="bit_menu_clear">清空对话</string>
+    <string name="bit_menu_settings">Bit 设置</string>
+
+    <string name="bit_empty_title">我是 Bit</string>
+    <string name="bit_empty_subtitle">说一句话，我就在像素播放器里替你操作\n所有功能与插件都可以指挥</string>
+    <string name="bit_capability_playback_title">播放控制</string>
+    <string name="bit_capability_playback_detail">播放、切歌、音量、睡眠定时</string>
+    <string name="bit_capability_library_title">曲库与歌单</string>
+    <string name="bit_capability_library_detail">搜索、建歌单、加歌、收藏</string>
+    <string name="bit_capability_plugin_title">插件能力</string>
+    <string name="bit_capability_plugin_detail">调用所有已启用插件的动作</string>
+    <string name="bit_capability_nav_title">界面导航</string>
+    <string name="bit_capability_nav_detail">打开任意页面与设置</string>
+
+    <string name="bit_provider_guide_title">还没有可用的 AI 服务</string>
+    <string name="bit_provider_guide_detail">Bit 需要复用「像素播放器 AI」里配置的 Provider 或 API Key 才能思考和回答。</string>
+    <string name="bit_provider_guide_action">去配置 AI</string>
+
+    <string name="bit_composer_hint">让 Bit 做点什么…</string>
+    <string name="bit_suggestion_coding">帮我找点适合写代码的歌</string>
+    <string name="bit_suggestion_playlist">把我最近常听的歌整理成歌单</string>
+    <string name="bit_suggestion_shuffle">随机播放全部，音量 60%</string>
+    <string name="bit_suggestion_equalizer">打开均衡器看看</string>
+    <string name="bit_send">发送</string>
+    <string name="bit_stop">停止</string>
+    <string name="bit_status_stopped">已停止</string>
+
+    <string name="bit_card_confirm_title">需要你确认</string>
+    <string name="bit_card_details">详情</string>
+    <string name="bit_card_collapse">收起</string>
+    <string name="bit_card_args">参数</string>
+    <string name="bit_card_result">结果</string>
+    <string name="bit_card_songs_count">%1$d 首</string>
+    <string name="bit_card_error_default">出错了</string>
+    <string name="bit_card_plan_default">执行计划</string>
+    <string name="bit_card_summary_default">上下文摘要</string>
+
+    <string name="bit_stage_operating">BIT 正在操作</string>
+    <string name="bit_stage_preparing">正在准备…</string>
+    <string name="bit_stage_step">第 %1$d/%2$d 步</string>
+    <string name="bit_stage_running">执行中</string>
+    <string name="bit_stage_summarizing">正在整理结果…</string>
+    <string name="bit_stage_no_title">Bit 正在操作</string>
+
+    <string name="bit_consent_title">认识 Bit</string>
+    <string name="bit_consent_subtitle">像素播放器的智能体。说一句话，\n它就能替你在 App 里连续完成操作。</string>
+    <string name="bit_consent_agent_title">允许 Bit 调用 App 功能</string>
+    <string name="bit_consent_agent_detail">播放控制、曲库检索、歌单、页面导航，以及所有已启用插件的动作。执行过程全程可见，可随时打断。</string>
+    <string name="bit_consent_ai_title">允许使用「像素播放器 AI」配置</string>
+    <string name="bit_consent_ai_detail">复用你在「像素播放器 AI」中选择的服务商（DeepSeek / MiMo / NAS / 活动额度）来理解和规划任务。Bit 不会新建密钥。</string>
+    <string name="bit_consent_agree">我已阅读并同意《Bit 用户协议》《隐私政策》《免责声明》</string>
+    <string name="bit_consent_view_docs">查看协议全文</string>
+    <string name="bit_consent_enable">同意并启用 Bit</string>
+    <string name="bit_consent_need_read">请先阅读协议并勾选同意</string>
+    <string name="bit_consent_revoke_hint">你可以随时在「设置 - Bit 智能体」中撤销授权。</string>
+
+    <string name="bit_docs_title">Bit 相关协议</string>
+    <string name="bit_docs_close">关闭</string>
+    <string name="bit_docs_read_all">我已阅读全部</string>
+    <string name="bit_docs_user_agreement">用户协议</string>
+    <string name="bit_docs_privacy">隐私政策</string>
+    <string name="bit_docs_disclaimer">免责声明</string>
+
+    <string name="bit_settings_title">Bit 智能体</string>
+    <string name="bit_settings_status_enabled">已启用</string>
+    <string name="bit_settings_status_pending">待授权</string>
+    <string name="bit_settings_subtitle_authorized">可调用 %1$d 个动作，含全部已启用插件</string>
+    <string name="bit_settings_subtitle_pending">完成双授权后即可指挥整个播放器</string>
+    <string name="bit_settings_start_chat">开始对话</string>
+    <string name="bit_settings_finish_auth">完成授权并开始</string>
+    <string name="bit_settings_section_auth">授权</string>
+    <string name="bit_settings_section_auth_desc">双授权决定 Bit 能做什么</string>
+    <string name="bit_settings_agent_row_title">调用 App 功能</string>
+    <string name="bit_settings_agent_row_detail">播放、切歌、导航、设置等</string>
+    <string name="bit_settings_ai_row_title">使用像素播放器 AI</string>
+    <string name="bit_settings_ai_row_detail">跟随你在「像素播放器 AI」里选的服务商与额度</string>
+    <string name="bit_settings_granted">已授权</string>
+    <string name="bit_settings_not_granted">未授权</string>
+    <string name="bit_settings_granted_at">授权时间</string>
+    <string name="bit_settings_section_model">模型</string>
+    <string name="bit_settings_section_model_desc">跟随「像素播放器 AI」的服务商</string>
+    <string name="bit_settings_provider">AI 服务商</string>
+    <string name="bit_settings_credential">AI 凭据</string>
+    <string name="bit_settings_activity">活动额度</string>
+    <string name="bit_settings_available">可用</string>
+    <string name="bit_settings_unconfigured">未配置</string>
+    <string name="bit_settings_key_missing">当前服务商还没配置好，请先在「像素播放器 AI」里完成配置。</string>
+    <string name="bit_settings_open_ai">打开像素播放器 AI 设置</string>
+    <string name="bit_settings_section_capability">能力</string>
+    <string name="bit_settings_capability_desc">%1$d 个动作 · %2$d 类</string>
+    <string name="bit_settings_capability_item">%1$d 个动作</string>
+    <string name="bit_settings_show_all">查看全部 %1$d 类能力</string>
+    <string name="bit_settings_collapse">收起</string>
+    <string name="bit_settings_section_session">会话</string>
+    <string name="bit_settings_clear">清空对话记录</string>
+    <string name="bit_settings_clear_empty">暂无对话</string>
+    <string name="bit_settings_clear_count">当前 %1$d 条消息</string>
+    <string name="bit_settings_revoke">撤销全部授权</string>
+    <string name="bit_settings_revoke_detail">执行中的任务会被中断</string>
+    <string name="bit_settings_revoke_confirm_title">撤销全部授权？</string>
+    <string name="bit_settings_revoke_confirm_message">撤销后 Bit 将无法调用 App 功能，也无法使用像素播放器 AI。执行中的任务会被中断。</string>
+    <string name="bit_settings_revoke_confirm_action">撤销</string>
+    <string name="bit_settings_cancel">取消</string>
+    <string name="bit_settings_back">返回</string>
+    <string name="bit_action_play_song_failed">本地曲库里没有《%1$s》</string>
+</resources>

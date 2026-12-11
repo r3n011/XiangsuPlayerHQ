@@ -43,6 +43,7 @@ import com.theveloper.pixelplay.MainActivity
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.preferences.FullPlayerLoadingTweaks
 import com.theveloper.pixelplay.data.preferences.NavBarStyle
+import com.theveloper.pixelplay.presentation.bit.bitFocusable
 import com.theveloper.pixelplay.presentation.components.player.FullPlayerContent
 import com.theveloper.pixelplay.presentation.components.scoped.FullPlayerVisualState
 import com.theveloper.pixelplay.presentation.components.scoped.rememberFullPlayerRuntimePolicy
@@ -105,6 +106,8 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
 
     // ⚡ 迷你播放条样式（设置 → 外观 → 迷你播放条）
     val miniPlayerStyleName by playerViewModel.miniPlayerStyle.collectAsStateWithLifecycle()
+    // ⚡ 智能过渡丝带 / 就绪状态条
+    val transitionMixState by playerViewModel.transitionMixState.collectAsStateWithLifecycle()
     // ⚡ 图形库：Expressive 迷你播放器封面形状
     val miniPlayerShapeId by playerViewModel.expressiveMiniPlayerShape.collectAsStateWithLifecycle()
     val miniPlayerArtShape = remember(miniPlayerShapeId) {
@@ -128,6 +131,7 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     .fillMaxWidth()
                     // ⚡ 槽位高度按样式取（Expressive 84dp → 72dp 胶囊；其余 64dp）
                     .height(LocalMiniPlayerSlotHeight.current)
+                    .bitFocusable("player.miniBar")
                     .graphicsLayer {
                         alpha = (1f - playerContentExpansionFraction.value * 2f)
                             .coerceIn(0f, 1f)
@@ -191,6 +195,13 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     expansionFractionProvider = expansionFractionProvider,
                     miniPlayerStyle = miniPlayerStyleName,
                     miniPlayerArtShape = miniPlayerArtShape
+                )
+                // ⚡ 过渡丝带（上方，交叉期间）+ 「下一首已就绪」18dp 状态条（下方，预载完成时）
+                TransitionRibbonHost(
+                    state = transitionMixState,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxSize()
                 )
             }
         }

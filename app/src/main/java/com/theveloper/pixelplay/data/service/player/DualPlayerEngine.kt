@@ -72,6 +72,8 @@ import kotlin.coroutines.resume
 
 import com.theveloper.pixelplay.data.netease.NeteaseStreamProxy
 import com.theveloper.pixelplay.data.service.audioengine.AudioProcessorProvider
+import com.theveloper.pixelplay.data.service.transition.TransitionAudioProcessor
+import com.theveloper.pixelplay.data.service.transition.TransitionDspSnapshot
 import com.theveloper.pixelplay.data.navidrome.NavidromeStreamProxy
 import com.theveloper.pixelplay.data.qqmusic.QqMusicStreamProxy
 import androidx.core.net.toUri
@@ -335,6 +337,27 @@ class DualPlayerEngine @Inject constructor(
     private lateinit var playerA: ExoPlayer
     private var preferredAudioDevice: android.media.AudioDeviceInfo? = null
     private var playerB: ExoPlayer? = null
+
+    // ─── 智能过渡 DSP ─────────────────────────────────────────────────────────
+    // 每条播放器都有自己的 DefaultAudioSink 处理器链（见 buildPlayer），
+    // 处理器实例在建播放器时捕获到下面两个字段，供 TransitionMixEngine 无锁下发参数。
+    @Volatile
+    private var masterTransitionProcessor: TransitionAudioProcessor? = null
+    @Volatile
+    private var auxiliaryTransitionProcessor: TransitionAudioProcessor? = null
+    /** buildPlayer() 内新建的 DSP 实例，由调用方在拿到播放器后认领。 */
+    @Volatile
+    private var pendingTransitionProcessor: TransitionAudioProcessor? = null
+    /** 智能过渡接管时保存的完整队列快照（用于窗口队列回填）。 */
+    private var overlapSnapshot: List<MediaItem>? = null
+    /** 由 TransitionMixEngine 手动驱动的交叉是否处于进行中。 */
+    private var managedOverlapActive = false
+    /** 智能过渡接管时 master 的混音增益（用户调音量时据此重算）。 */
+    @Volatile
+    private var managedMasterGain = 1f
+    /** 接管完成时新 master 的最终音量，供 watchdog 重复校正。 */
+    @Volatile
+    private var postTakeoverVolume = 1f
 
     private val onPlayerSwappedListeners = mutableListOf<(Player) -> Unit>()
     private val onTransitionDisplayPlayerListeners = mutableListOf<(Player) -> Unit>()
@@ -1137,7 +1160,9 @@ class DualPlayerEngine @Inject constructor(
         companionBaseVolume = volume.coerceIn(0f, 1f)
         if (companionBaseVolume > 0.001f) lastAudibleVolume = companionBaseVolume
         if (::playerA.isInitialized) {
-            setPlayerVolume(playerA, companionBaseVolume)
+            // 智能过渡进行中：master 音量 = 用户音量 × 当前混音增益，避免用户拖动音量把交叉曲线抹掉。
+            val base = if (managedOverlapActive) companionBaseVolume * managedMasterGain else companionBaseVolume
+            setPlayerVolume(playerA, base)
         }
     }
 
@@ -1316,6 +1341,8 @@ class DualPlayerEngine @Inject constructor(
         playerB = null
 
         playerA = buildPlayer()
+        masterTransitionProcessor = pendingTransitionProcessor
+        auxiliaryTransitionProcessor = null
 
         addMasterPlayerListeners(playerA)
 
@@ -1565,6 +1592,8 @@ class DualPlayerEngine @Inject constructor(
         playerB = null
 
         playerA = buildPlayer()
+        masterTransitionProcessor = pendingTransitionProcessor
+        auxiliaryTransitionProcessor = null
 
         addMasterPlayerListeners(playerA)
         setPlayerVolume(playerA, volume)
@@ -2077,6 +2106,10 @@ class DualPlayerEngine @Inject constructor(
 
             AudioDecoderPolicy.selectPlatformDecoders(mimeType, decoderInfos)
         }
+        // 智能过渡 DSP：每次建播放器都新建一条（A / B 各自独立），
+        // 由 initialize / getOrCreateAuxiliaryPlayer / rebuild 认领到 master / auxiliary 字段。
+        val transitionProcessor = TransitionAudioProcessor()
+        pendingTransitionProcessor = transitionProcessor
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
@@ -2111,6 +2144,8 @@ class DualPlayerEngine @Inject constructor(
                                     hiFiEngineProcessor = it
                                     audioProcessorProvider.registerProcessor(it)
                                 },
+                                // ⚡ 智能过渡 DSP：无锁参数直通/分频/效果，未过渡时完全直通
+                                transitionProcessor,
                                 // ⚡ 频谱采集：透传但偷看 PCM，供 Glyph Matrix 可视化驱动（不改声音）
                                 audioVisualizer.createProcessor()
                             )
@@ -2230,7 +2265,11 @@ class DualPlayerEngine @Inject constructor(
             }
         }
 
-        val okHttpDataSourceFactory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(okHttpClient)
+        val playbackHttpClient = okHttpClient.newBuilder()
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        val okHttpDataSourceFactory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(playbackHttpClient)
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
             .apply {
                 setTransferListener(object : androidx.media3.datasource.TransferListener {
@@ -2354,6 +2393,7 @@ class DualPlayerEngine @Inject constructor(
     private fun getOrCreateAuxiliaryPlayer(): ExoPlayer {
         playerB?.let { return it }
         return buildPlayer().also { player ->
+            auxiliaryTransitionProcessor = pendingTransitionProcessor
             player.setWakeMode(currentWakeMode)
             if (desiredPlaybackSpeed != 1f) {
                 player.playbackParameters = PlaybackParameters(desiredPlaybackSpeed, desiredPlaybackPitch)
@@ -2534,6 +2574,10 @@ class DualPlayerEngine @Inject constructor(
             playerA.pauseAtEndOfMediaItems = shouldPause
         }
     }
+
+    /** 旧收尾调度器是否已接管当前曲的曲尾暂停。 */
+    fun isPauseAtEndOfMediaItems(): Boolean =
+        ::playerA.isInitialized && playerA.pauseAtEndOfMediaItems
 
     /**
      * 按当前 repeatMode 模拟"歌曲自然播完"后的行为，用于跨 fade 未及时触发、
@@ -3393,12 +3437,46 @@ class DualPlayerEngine @Inject constructor(
     }
 
     private suspend fun performOverlapTransition(settings: TransitionSettings) {
-        val auxiliaryPlayer = playerB
-        if (auxiliaryPlayer == null || auxiliaryPlayer.mediaItemCount == 0) {
+        if (!beginOverlap()) {
             restoreMasterVolumeAfterAbortedTransition()
             setPauseAtEndOfMediaItems(false)
             return
         }
+
+        val outgoingPlayer = playerA
+        val incomingPlayer = playerB ?: return
+        val outgoingStartVolume = preTransitionMasterVolume
+            ?: outgoingPlayer.volume.coerceIn(0f, 1f)
+
+        val duration = settings.durationMs.toLong().coerceAtLeast(500L)
+        val stepMs = 32L
+        val startedAtMs = SystemClock.elapsedRealtime()
+
+        while (true) {
+            val elapsed = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtMost(duration)
+            val progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
+            val volIn = envelope(progress, settings.curveIn)
+            val volOut = 1f - envelope(progress, settings.curveOut)
+            val incomingTarget = incomingTrackReplayGainVolume ?: 1f
+            incomingPlayer.volume = (volIn * incomingTarget * focusDuckScale).coerceIn(0f, 1f)
+            outgoingPlayer.volume = (volOut * outgoingStartVolume * focusDuckScale).coerceIn(0f, 1f)
+
+            if (elapsed >= duration) break
+            delay(stepMs)
+        }
+
+        finishOverlapTakeover()
+    }
+
+    /**
+     * 启动副播放器并把两路音量交给调用方控制。
+     *
+     * 供旧的简单交叉淡入和 TransitionMixEngine 共用：只做「就绪校验 + 起播 + 监听发布」，
+     * 不再自己跑音量斜坡。返回 false 表示副播放器未就绪 / 不存在。
+     */
+    private suspend fun beginOverlap(): Boolean {
+        val auxiliaryPlayer = playerB ?: return false
+        if (auxiliaryPlayer.mediaItemCount == 0) return false
 
         // ⚡ 切换前捕获完整队列：过渡完成后 master 会换成 auxiliary 的（窗口）队列，
         //    队列 > MAX_AUXILIARY_TIMELINE_ITEMS 时窗口会被截断（后面的歌"消失"），
@@ -3407,11 +3485,7 @@ class DualPlayerEngine @Inject constructor(
 
         if (auxiliaryPlayer.playbackState == Player.STATE_IDLE) auxiliaryPlayer.prepare()
         if (auxiliaryPlayer.playbackState == Player.STATE_BUFFERING) {
-            if (!awaitPlayerReady(auxiliaryPlayer, 3000L)) {
-                restoreMasterVolumeAfterAbortedTransition()
-                setPauseAtEndOfMediaItems(false)
-                return
-            }
+            if (!awaitPlayerReady(auxiliaryPlayer, 3000L)) return false
         }
 
         val outgoingStartVolume = playerA.volume.coerceIn(0f, 1f)
@@ -3432,25 +3506,22 @@ class DualPlayerEngine @Inject constructor(
         incomingPlayer.pauseAtEndOfMediaItems = false
         onTransitionDisplayPlayerListeners.forEach { it(incomingPlayer) }
 
-        val duration = settings.durationMs.toLong().coerceAtLeast(500L)
-        val stepMs = 32L
-        val startedAtMs = SystemClock.elapsedRealtime()
+        overlapSnapshot = fullSnapshotBeforeSwap
+        return true
+    }
 
-        while (true) {
-            val elapsed = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtMost(duration)
-            val progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f)
-            val volIn = envelope(progress, settings.curveIn)
-            val volOut = 1f - envelope(progress, settings.curveOut)
-            val incomingTarget = incomingTrackReplayGainVolume ?: 1f
-            incomingPlayer.volume = (volIn * incomingTarget * focusDuckScale).coerceIn(0f, 1f)
-            outgoingPlayer.volume = (volOut * outgoingStartVolume * focusDuckScale).coerceIn(0f, 1f)
-
-            if (elapsed >= duration) break
-            delay(stepMs)
-        }
+    /** 完成主/备对调、队列回填与备机清理（交叉已结束）。 */
+    private fun finishOverlapTakeover() {
+        val outgoingPlayer = playerA
+        val incomingPlayer = playerB ?: return
+        val fullSnapshotBeforeSwap = overlapSnapshot ?: ensureQueueSnapshot()
 
         outgoingPlayer.volume = 0f
-        incomingPlayer.volume = ((incomingTrackReplayGainVolume ?: 1f) * focusDuckScale).coerceIn(0f, 1f)
+        // 新 master 继承用户音量 × ReplayGain，避免接管瞬间音量跳变。
+        incomingPlayer.volume =
+            ((incomingTrackReplayGainVolume ?: 1f) * companionBaseVolume * focusDuckScale)
+                .coerceIn(0f, 1f)
+        postTakeoverVolume = incomingPlayer.volume
         incomingTrackReplayGainVolume = null
         // 过渡正常走完，快照已无恢复用途；新 master 的音量以上面这行为准。
         preTransitionMasterVolume = null
@@ -3461,9 +3532,18 @@ class DualPlayerEngine @Inject constructor(
         playerB = outgoingPlayer
         // ⚡ 主/备已对调：过渡实质完成，标记进入收尾阶段，此后 cancelNext 不再打断/改音量。
         transitionSwapped = true
+        managedOverlapActive = false
+        managedMasterGain = 1f
         activeWindowStartIndex = preparedWindowStartIndex
         activePlayerUsesWindowedQueue = preparedPlayerUsesWindowedQueue
         resetPreparedWindowState()
+
+        // DSP 实例跟随播放器一起对调：新 master 的链就是原副播放器的链。
+        // 旧 master（现备机）的 DSP 立即清空，避免残留效果在下次预载时被误用。
+        val previousMasterProcessor = masterTransitionProcessor
+        masterTransitionProcessor = auxiliaryTransitionProcessor
+        auxiliaryTransitionProcessor = previousMasterProcessor
+        auxiliaryTransitionProcessor?.params?.reset()
 
         playerA.pauseAtEndOfMediaItems = false
         playerB?.pauseAtEndOfMediaItems = false
@@ -3505,7 +3585,170 @@ class DualPlayerEngine @Inject constructor(
         playerB?.stop()
         playerB?.clearMediaItems()
 
+        overlapSnapshot = null
         setPauseAtEndOfMediaItems(false)
+    }
+
+    // ─── 智能过渡：TransitionMixEngine 驱动的双轨混音接口 ─────────────────────
+
+    /** 手动驱动的交叉是否进行中。 */
+    fun isManagedOverlapRunning(): Boolean = managedOverlapActive
+
+    /** 副播放器是否已预载并就绪。 */
+    fun isAuxiliaryPrepared(): Boolean {
+        val auxiliary = playerB ?: return false
+        return auxiliary.mediaItemCount > 0 && auxiliary.playbackState == Player.STATE_READY
+    }
+
+    fun auxiliaryPlaybackState(): Int = playerB?.playbackState ?: Player.STATE_IDLE
+
+    fun auxiliaryHasItems(): Boolean = (playerB?.mediaItemCount ?: 0) > 0
+
+    /**
+     * 按随机 / 循环规则取真正的「下一首」。
+     *
+     * 不能复用 [getNextTransitionTarget] 的「绝对索引 + 1」：随机播放时 ExoPlayer 的
+     * timeline 顺序不变，真正的下一首由 shuffle order 决定，预载必须与 pending 一致。
+     */
+    fun getPendingTransitionTarget(): TransitionTarget? {
+        if (!::playerA.isInitialized) return null
+        val nextIndex = playerA.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET) return null
+        val nextItem = playerA.getMediaItemAt(nextIndex)
+        val snapshot = ensureQueueSnapshot()
+        val index = findMediaItemIndex(snapshot, nextItem.mediaId, C.INDEX_UNSET)
+        if (index == C.INDEX_UNSET) return null
+        return TransitionTarget(mediaItem = nextItem, absoluteIndex = index, queueSize = snapshot.size)
+    }
+
+    /** 启动由引擎手动接管的交叉（不跑内置音量斜坡）。 */
+    suspend fun startManagedOverlap(): Boolean {
+        if (transitionRunning) return false
+        val auxiliary = playerB ?: return false
+        if (auxiliary.mediaItemCount == 0 || auxiliary.playbackState != Player.STATE_READY) return false
+        // 接管前校验备机没停在结尾（否则接管后立刻静音）。
+        val auxiliaryDuration = auxiliary.duration
+        if (auxiliaryDuration != C.TIME_UNSET && auxiliaryDuration > 0L &&
+            auxiliary.currentPosition >= auxiliaryDuration - 500L
+        ) {
+            return false
+        }
+
+        transitionJob?.cancel()
+        // 世代号：复用手动过渡的清理规则（cancelNext 只会打断"真的换了 master"的场景）。
+        transitionGeneration++
+        transitionRunning = true
+        transitionSwapped = false
+        transitionSourceMediaId = playerA.currentMediaItem?.mediaId
+        transitionStartedAtMs = SystemClock.elapsedRealtime()
+
+        if (!beginOverlap()) {
+            transitionRunning = false
+            transitionSourceMediaId = null
+            transitionSwapped = false
+            transitionStartedAtMs = 0L
+            return false
+        }
+        managedOverlapActive = true
+        managedMasterGain = 1f
+        return true
+    }
+
+    /** 每帧写入两路音量：masterGain 已含等功率 / 响度匹配 / 限幅的合成结果。 */
+    fun applyManagedMixVolumes(masterGain: Float, auxiliaryGain: Float) {
+        if (!::playerA.isInitialized) return
+        managedMasterGain = masterGain.coerceIn(0f, 1f)
+        setPlayerVolume(playerA, companionBaseVolume * managedMasterGain)
+        // 副播放器沿用 ReplayGain 目标（若已算出）与用户音量，保证接管后电平连续。
+        val incomingGain = (incomingTrackReplayGainVolume ?: 1f) * companionBaseVolume
+        playerB?.volume = (auxiliaryGain * incomingGain * focusDuckScale).coerceIn(0f, 1f)
+    }
+
+    fun setManagedTransitionDspFrom(snapshot: TransitionDspSnapshot) {
+        masterTransitionProcessor?.let { snapshot.applyTo(it.params) }
+    }
+
+    fun setManagedTransitionDspTo(snapshot: TransitionDspSnapshot) {
+        auxiliaryTransitionProcessor?.let { snapshot.applyTo(it.params) }
+    }
+
+    fun clearManagedTransitionDsp() {
+        masterTransitionProcessor?.params?.reset()
+        auxiliaryTransitionProcessor?.params?.reset()
+    }
+
+    /** 完成接管：对调主/备并触发过渡结束回调。 */
+    fun completeManagedOverlap() {
+        if (!managedOverlapActive) return
+        finishOverlapTakeover()
+
+        if (!transitionSwapped) {
+            // 对调失败（备机在收尾前消失）：直接回滚，交还原生播放。
+            managedOverlapActive = false
+            managedMasterGain = 1f
+            transitionRunning = false
+            transitionSourceMediaId = null
+            auxTransitionStopAndClear()
+            restoreMasterVolumeAfterAbortedTransition()
+            setPauseAtEndOfMediaItems(false)
+            onTransitionFinishedListeners.forEach { it() }
+            return
+        }
+
+        transitionRunning = false
+        transitionSourceMediaId = null
+        transitionSwapped = false
+        lastTransitionFinishedAtMs = SystemClock.elapsedRealtime()
+        if (transitionStartedAtMs > 0L) {
+            PerformanceMetrics.recordTiming(
+                PerformanceMetrics.Timings.TRANSITION,
+                SystemClock.elapsedRealtime() - transitionStartedAtMs
+            )
+            transitionStartedAtMs = 0L
+        }
+        if (pendingFloatOutputRebuild) {
+            pendingFloatOutputRebuild = false
+            rebuildPlayersPreservingMasterState(
+                "Deferred Hi-Fi float output update after managed transition"
+            )
+        }
+        onTransitionFinishedListeners.forEach { it() }
+    }
+
+    /** 中止手动交叉：停备机、还原 master 音量并通知过渡结束。 */
+    fun abortManagedOverlap(reason: String) {
+        if (!managedOverlapActive && !transitionRunning) return
+        Timber.tag("TransitionDebug").w("Abort managed overlap: %s", reason)
+        transitionJob?.cancel()
+        managedOverlapActive = false
+        managedMasterGain = 1f
+        auxTransitionStopAndClear()
+        restoreMasterVolumeAfterAbortedTransition()
+        transitionRunning = false
+        transitionSourceMediaId = null
+        transitionSwapped = false
+        resetPreparedWindowState()
+        overlapSnapshot = null
+        incomingTrackReplayGainVolume = null
+        setPauseAtEndOfMediaItems(false)
+        onTransitionFinishedListeners.forEach { it() }
+    }
+
+    /** 接管后 watchdog 用：把 master 音量归一到接管完成值、备机静音。 */
+    fun normalizeVolumesAfterManagedTakeover() {
+        if (!::playerA.isInitialized) return
+        managedMasterGain = 1f
+        playerA.volume = postTakeoverVolume.coerceIn(0f, 1f)
+        playerB?.volume = 0f
+    }
+
+    private fun auxTransitionStopAndClear() {
+        playerB?.takeIf { it.mediaItemCount > 0 }?.let { auxiliary ->
+            runCatching {
+                auxiliary.stop()
+                auxiliary.clearMediaItems()
+            }
+        }
     }
 
     private fun ensureQueueSnapshot(): List<MediaItem> {

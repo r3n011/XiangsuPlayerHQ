@@ -40,7 +40,6 @@ import com.theveloper.pixelplay.utils.MediaItemBuilder
 import com.theveloper.pixelplay.utils.TranscodeProgressManager
 import kotlin.math.abs
 
-@Singleton
 // ⚡ 与 play-services-cast MediaStatus.REPEAT_MODE_* 数值对齐（javap 实测 0/1/2/3）；
 // 本地常量化避免 lite（no-gms）下访问 MediaStatus 静态字段触发类加载（NoClassDefFoundError）。
 private const val CAST_REPEAT_OFF = 0
@@ -48,6 +47,10 @@ private const val CAST_REPEAT_ALL = 1
 private const val CAST_REPEAT_SINGLE = 2
 private const val CAST_REPEAT_ALL_AND_SHUFFLE = 3
 
+// ⚠️ @Singleton 必须紧贴 class：上面这组 const 顶到注解和类之间过一次，注解就落到
+// const 上、类变成非 scoped —— 每个注入点各拿一个新实例，只有 PlayerViewModel
+// initialize 过的那个才有状态，AI 助手 / MCP 读到的永远是空的「没有正在播放的歌曲」。
+@Singleton
 class PlaybackStateHolder @Inject constructor(
     private val dualPlayerEngine: DualPlayerEngine,
     private val userPreferencesRepository: UserPreferencesRepository,
@@ -250,6 +253,13 @@ class PlaybackStateHolder @Inject constructor(
     ) {
         // 注意：不覆盖 scope（见 scope 字段注释），只记录回调。
         this.onCastSeekBlocked = onCastSeekBlocked
+
+        // ⚡ 进度轮询必须在这里就启动。
+        //    原来只有 Web 远控 / 投屏 / PlayerViewModel 的某条播放路径会调它，
+        //    「从文件管理器拉起」这种冷启动场景谁都没调 → _currentPosition 永远不动，
+        //    外部播放器的进度条就卡在某个百分比上一动不动（拖回去又被拉回同一个值）。
+        //    startProgressUpdates 内部有 `if (progressJob?.isActive == true) return`，重复调用安全。
+        startProgressUpdates()
 
         // Observe transcoding progress and update player state
         scope?.launch {
@@ -576,6 +586,21 @@ class PlaybackStateHolder @Inject constructor(
         }
     }
 
+    /**
+     * 有效时长：优先用稳定状态里的 totalDuration；为 0 时直接问引擎当前的 player。
+     *
+     * 从文件管理器冷启动播放器时，MediaController 还没连上、状态同步器没跑起来，
+     * `stablePlayerState.totalDuration` 会一直是 0 —— 外部播放器的进度条分母为 0，
+     * 滑条就永远贴 0、拖了也弹回去。引擎的 `masterPlayer.duration` 在 prepare 后
+     * 总是有效的，用它兜底即可。
+     */
+    fun effectiveDurationMs(): Long {
+        val stable = _stablePlayerState.value.totalDuration
+        if (stable > 0L) return stable
+        val engineDuration = runCatching { dualPlayerEngine.masterPlayer.duration }.getOrDefault(0L)
+        return engineDuration.coerceAtLeast(0L)
+    }
+
     fun seekTo(position: Long) {
         val castSession = castStateHolder.castSession.value
         if (castSession != null && castSession.remoteMediaClient != null) {
@@ -837,12 +862,13 @@ class PlaybackStateHolder @Inject constructor(
                             visibleSong.id != currentMediaId
 
                         if (hasMediaMismatch) {
-                            // ⚡ 有界错位（治本）：短暂错位（交叉淡化/预加载窗口）跳过该 tick；
-                            // 超过 MEDIA_MISMATCH_RESYNC_MS 仍未恢复 → 说明 UI 的 currentSong
-                            // 与播放器不同步，强制触发上层重同步（syncDisplayedMediaItemIfChanged）。
-                            // 再超过 MEDIA_MISMATCH_OVERRIDE_MS 仍错位（重同步无法纠正，例如
-                            // 文件管理器拉起播放的外部歌曲不在媒体库中）→ 放弃阻塞，按播放器
-                            // 实际位置继续采样——宁可短暂与 UI 歌名不一致，也不能让进度条永久冻结。
+                            // ⚡ 有界错位：短暂错位（交叉淡化/预加载窗口）跳过该 tick；
+                            // 超过 RESYNC 窗口触发一次 UI 重同步；再超过 OVERRIDE 窗口
+                            // 仍错位则按播放器实际位置采样（宁可短暂歌名不一致也不冻结）。
+                            // ⚠️ 2026-12-06 真机反馈：直接放开采样后两个进度条都冻住 ——
+                            //    错位时 resolveUiPosition 走外部 mediaId 的 occurrence 解析
+                            //    可能把位置钉死。这里恢复有界阻塞（迷你条正常的状态），
+                            //    全屏滑块的位置来源另行排查（docs/known-issues.md）。
                             val nowMs = SystemClock.elapsedRealtime()
                             if (mediaMismatchSinceMs == 0L) {
                                 mediaMismatchSinceMs = nowMs

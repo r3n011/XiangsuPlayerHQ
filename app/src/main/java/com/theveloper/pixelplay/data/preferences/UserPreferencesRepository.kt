@@ -1783,6 +1783,17 @@ suspend fun markDirectoryRulesVersionApplied(version: Int) {
         dataStore.edit { it[PreferencesKeys.PLAYER_PROGRESS_THUMB_ROTATE] = enabled }
     }
 
+    /**
+     * 原子保存整组进度条外观，避免真实播放器短暂读到“新轨道 + 旧滑块”的混合状态。
+     */
+    suspend fun setPlayerProgressPreferences(style: String, thumbStyle: String, rotateThumb: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.PLAYER_PROGRESS_STYLE] = style
+            preferences[PreferencesKeys.PLAYER_PROGRESS_THUMB_STYLE] = thumbStyle
+            preferences[PreferencesKeys.PLAYER_PROGRESS_THUMB_ROTATE] = rotateThumb
+        }
+    }
+
     val launchTabFlow: Flow<String> =
         pref { it[PreferencesKeys.LAUNCH_TAB] ?: LaunchTab.HOME }
 

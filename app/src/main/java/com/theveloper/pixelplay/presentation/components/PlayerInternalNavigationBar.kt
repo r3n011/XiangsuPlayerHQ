@@ -54,6 +54,7 @@ import com.theveloper.pixelplay.BottomNavItem
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.preferences.NavBarStyle
 import com.theveloper.pixelplay.presentation.components.scoped.CustomNavigationBarItem
+import com.theveloper.pixelplay.presentation.bit.bitFocusable
 import com.theveloper.pixelplay.presentation.navigation.Screen
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
@@ -70,6 +71,17 @@ internal val MaxNavigationBarBottomInset = 96.dp
 internal fun sanitizeNavigationBarBottomInset(systemNavBarInset: Dp): Dp {
     if (!systemNavBarInset.value.isFinite()) return 0.dp
     return systemNavBarInset.coerceIn(0.dp, MaxNavigationBarBottomInset)
+}
+
+/**
+ * 导航项对应的 Bit 执行舞台锚点 id，与 `BitCoreActions` 里的 `focusAnchorId` 保持一致。
+ * 未登记的导航项返回空串（`bitFocusable` 会直接跳过）。
+ */
+internal fun navAnchorId(route: String?): String = when (route) {
+    Screen.Settings.route -> "tab.settings"
+    Screen.Search.route -> "home.search"
+    Screen.Library.route -> "tab.library"
+    else -> ""
 }
 
 // ⚡ 用户隐藏系统「小白条」（手势提示条）后，navigationBars inset 会上报为 0，
@@ -291,7 +303,7 @@ private fun PlayerInternalNavigationItemsRow(
                 }
             }
             CustomNavigationBarItem(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).bitFocusable(navAnchorId(item.screen.route)),
                 selected = isSelected,
                 onClick = onClickLambda,
                 enabled = true,

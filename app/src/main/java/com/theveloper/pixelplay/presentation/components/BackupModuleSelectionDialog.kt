@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.presentation.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -12,11 +13,13 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,11 +48,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +65,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,16 +77,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.theveloper.pixelplay.R
+import com.theveloper.pixelplay.data.backup.model.BackupGroup
 import com.theveloper.pixelplay.data.backup.model.BackupSection
-import com.theveloper.pixelplay.data.backup.model.ModuleRestoreDetail
+import com.theveloper.pixelplay.data.backup.model.ModuleRestoreReport
+import com.theveloper.pixelplay.data.backup.model.RestoreMode
 import com.theveloper.pixelplay.data.backup.model.RestorePlan
-import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
+import com.theveloper.pixelplay.data.backup.model.RestoreResult
 import com.theveloper.pixelplay.ui.theme.LocalAppFontFamily
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.ui.res.stringResource
 
 @OptIn(
     ExperimentalAnimationApi::class,
@@ -88,12 +97,13 @@ import androidx.compose.ui.res.stringResource
 fun BackupModuleSelectionDialog(
     plan: RestorePlan,
     inProgress: Boolean,
+    restoreMode: RestoreMode,
+    onRestoreModeChange: (RestoreMode) -> Unit,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onSelectionChanged: (Set<BackupSection>) -> Unit,
     onConfirm: () -> Unit
 ) {
-    val listState = rememberLazyListState()
     val selectedCount = plan.selectedModules.size
     val availableCount = plan.availableModules.size
     val dateText = remember(plan.manifest.createdAt) {
@@ -231,7 +241,7 @@ fun BackupModuleSelectionDialog(
                                     ) {
                                         if (inProgress) {
                                             LoadingIndicator(modifier = Modifier.height(20.dp))
-                                            androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(8.dp))
+                                            Spacer(modifier = Modifier.size(8.dp))
                                             Text(
                                                 text = stringResource(R.string.presentation_batch_g_backup_restoring),
                                                 style = MaterialTheme.typography.labelLarge,
@@ -377,6 +387,10 @@ fun BackupModuleSelectionDialog(
                                 }
                             }
 
+                            if (BackupSection.CREDENTIALS in plan.selectedModules) {
+                                BackupSensitiveWarningCard()
+                            }
+
                             if (plan.warnings.isNotEmpty()) {
                                 plan.warnings.forEach { warning ->
                                     Surface(
@@ -405,36 +419,260 @@ fun BackupModuleSelectionDialog(
                                 }
                             }
 
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(plan.availableModules.toList(), key = { it.key }) { section ->
-                                    val isSelected = section in plan.selectedModules
-                                    val detail = plan.moduleDetails[section]
-                                    BackupSectionSelectableCardShared(
-                                        section = section,
-                                        selected = isSelected,
-                                        enabled = !inProgress,
-                                        detail = detail,
-                                        onToggle = {
-                                            onSelectionChanged(
-                                                if (isSelected) {
-                                                    plan.selectedModules - section
-                                                } else {
-                                                    plan.selectedModules + section
-                                                }
-                                            )
-                                        }
+                            BackupRestoreModeSelector(
+                                mode = restoreMode,
+                                enabled = !inProgress,
+                                onModeChange = onRestoreModeChange
+                            )
+
+                            BackupSectionGroupedSelectionList(
+                                availableSections = plan.availableModules,
+                                selectedSections = plan.selectedModules,
+                                enabled = !inProgress,
+                                entryCounts = plan.moduleDetails.mapValues { it.value.entryCount },
+                                countText = { _, count ->
+                                    stringResource(
+                                        if (restoreMode == RestoreMode.OVERWRITE) {
+                                            R.string.backup_entries_will_replace
+                                        } else {
+                                            R.string.backup_entries_merge
+                                        },
+                                        count
                                     )
-                                }
-                            }
+                                },
+                                modifier = Modifier.weight(1f),
+                                onSelectionChanged = onSelectionChanged
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 按 5 个分组渲染模块勾选列表：组标题 + 组内全选/取消 + 模块卡片。
+ *
+ * 导出页与恢复页共用，避免两处分组逻辑漂移。
+ */
+@Composable
+fun BackupSectionGroupedSelectionList(
+    availableSections: Set<BackupSection>,
+    selectedSections: Set<BackupSection>,
+    enabled: Boolean,
+    entryCounts: Map<BackupSection, Int>,
+    countText: @Composable (BackupSection, Int) -> String,
+    onSelectionChanged: (Set<BackupSection>) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(bottom = 18.dp)
+) {
+    val listState = rememberLazyListState()
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        BackupGroup.entries.forEach { group ->
+            val groupSections = group.sections.filter { it in availableSections }
+            if (groupSections.isEmpty()) return@forEach
+
+            item(key = "group_${group.name}") {
+                BackupGroupHeader(
+                    group = group,
+                    selectedCount = groupSections.count { it in selectedSections },
+                    totalCount = groupSections.size,
+                    enabled = enabled,
+                    onSelectAll = { onSelectionChanged(selectedSections + groupSections) },
+                    onClear = { onSelectionChanged(selectedSections - groupSections.toSet()) }
+                )
+            }
+
+            items(groupSections, key = { it.key }) { section ->
+                val isSelected = section in selectedSections
+                BackupSectionSelectableCardShared(
+                    section = section,
+                    selected = isSelected,
+                    enabled = enabled,
+                    entryCount = entryCounts[section] ?: 0,
+                    countText = countText,
+                    onToggle = {
+                        onSelectionChanged(
+                            if (isSelected) selectedSections - section else selectedSections + section
+                        )
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupGroupHeader(
+    group: BackupGroup,
+    selectedCount: Int,
+    totalCount: Int,
+    enabled: Boolean,
+    onSelectAll: () -> Unit,
+    onClear: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, end = 2.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = group.label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "$selectedCount/$totalCount",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        TextButton(onClick = onSelectAll, enabled = enabled) {
+            Text(
+                text = stringResource(R.string.backup_group_select_all),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        TextButton(onClick = onClear, enabled = enabled) {
+            Text(
+                text = stringResource(R.string.backup_group_clear),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** 敏感模块（credentials）风险提示条。 */
+@Composable
+fun BackupSensitiveWarningCard(modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.backup_sensitive_warning_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Text(
+                    text = stringResource(R.string.backup_sensitive_warning_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
+                )
+            }
+        }
+    }
+}
+
+/** 恢复模式选择：合并（默认）/ 覆盖。 */
+@Composable
+fun BackupRestoreModeSelector(
+    mode: RestoreMode,
+    enabled: Boolean,
+    onModeChange: (RestoreMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.62f),
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.backup_restore_mode_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            BackupRestoreModeRow(
+                title = stringResource(R.string.backup_restore_mode_merge),
+                description = stringResource(R.string.backup_restore_mode_merge_desc),
+                selected = mode == RestoreMode.MERGE,
+                enabled = enabled,
+                onClick = { onModeChange(RestoreMode.MERGE) }
+            )
+            BackupRestoreModeRow(
+                title = stringResource(R.string.backup_restore_mode_overwrite),
+                description = stringResource(R.string.backup_restore_mode_overwrite_desc),
+                selected = mode == RestoreMode.OVERWRITE,
+                enabled = enabled,
+                destructive = true,
+                onClick = { onModeChange(RestoreMode.OVERWRITE) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackupRestoreModeRow(
+    title: String,
+    description: String,
+    selected: Boolean,
+    enabled: Boolean,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            enabled = enabled,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = accent,
+                unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        )
+        Column(
+            modifier = Modifier.padding(start = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -444,14 +682,15 @@ private fun BackupSectionSelectableCardShared(
     section: BackupSection,
     selected: Boolean,
     enabled: Boolean,
-    detail: ModuleRestoreDetail? = null,
+    entryCount: Int,
+    countText: @Composable (BackupSection, Int) -> String,
     onToggle: () -> Unit
 ) {
     val borderColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
         } else {
-            androidx.compose.ui.graphics.Color.Transparent
+            Color.Transparent
         },
         label = "backup_section_border"
     )
@@ -485,83 +724,350 @@ private fun BackupSectionSelectableCardShared(
         tonalElevation = if (selected) 2.dp else 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Surface(
+                color = iconContainerColor,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(48.dp)
             ) {
-                Surface(
-                    color = iconContainerColor,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(section.iconRes),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = section.label,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = LocalAppFontFamily.current
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = section.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (entryCount > 0) {
+                    Text(
+                        text = countText(section, entryCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
+
+            Switch(
+                checked = selected,
+                onCheckedChange = { onToggle() },
+                enabled = enabled,
+                thumbContent = {
+                    AnimatedContent(
+                        targetState = selected,
+                        transitionSpec = { fadeIn(tween(100)) togetherWith fadeOut(tween(100)) },
+                        label = "switch_thumb_icon"
+                    ) { isSelected ->
                         Icon(
-                            painter = painterResource(section.iconRes),
+                            imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.Close,
                             contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(SwitchDefaults.IconSize)
                         )
                     }
-                }
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    checkedIconColor = MaterialTheme.colorScheme.primary,
+                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            )
+        }
+    }
+}
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = section.label,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = LocalAppFontFamily.current
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = section.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (detail != null && detail.entryCount > 0) {
-                        Text(
-                            text = stringResource(R.string.presentation_batch_g_backup_entries_will_replace, detail.entryCount),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                }
+/**
+ * 恢复结果页：顶部总结（成功 / 部分成功 / 失败）+ 可展开的逐模块明细。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun RestoreResultDialog(
+    result: RestoreResult,
+    onDismiss: () -> Unit
+) {
+    var detailsExpanded by remember { mutableStateOf(false) }
+    val reports: List<ModuleRestoreReport> = when (result) {
+        is RestoreResult.Success -> result.reports
+        is RestoreResult.PartialFailure -> result.reports
+        is RestoreResult.TotalFailure -> result.reports
+    }
+    val restored = reports.sumOf { it.restored }
+    val skipped = reports.sumOf { it.skipped }
+    val failed = reports.sumOf { it.failed }
+    val unmatched = reports.sumOf { it.unmatched }
 
-                Switch(
-                    checked = selected,
-                    onCheckedChange = { onToggle() },
-                    enabled = enabled,
-                    thumbContent = {
-                        AnimatedContent(
-                            targetState = selected,
-                            transitionSpec = { fadeIn(tween(100)) togetherWith fadeOut(tween(100)) },
-                            label = "switch_thumb_icon"
-                        ) { isSelected ->
-                            Icon(
-                                imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.Close,
-                                contentDescription = null,
-                                modifier = Modifier.size(SwitchDefaults.IconSize)
+    val isTotalFailure = result is RestoreResult.TotalFailure
+    val isPartial = result is RestoreResult.PartialFailure
+    val summaryTitle = when {
+        isTotalFailure -> stringResource(R.string.backup_result_failed)
+        isPartial -> stringResource(R.string.backup_result_partial)
+        else -> stringResource(R.string.backup_result_success)
+    }
+    val summaryContainer = when {
+        isTotalFailure -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+        isPartial -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    }
+    val summaryContent = when {
+        isTotalFailure -> MaterialTheme.colorScheme.onErrorContainer
+        isPartial -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest
+        ) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                contentWindowInsets = WindowInsets.systemBars,
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(R.string.backup_result_title),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 24.sp,
+                                    textGeometricTransform = TextGeometricTransform(scaleX = 1.2f),
+                                ),
+                                fontFamily = LocalAppFontFamily.current,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                        }
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary,
-                        checkedIconColor = MaterialTheme.colorScheme.primary,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        navigationIcon = {
+                            FilledIconButton(
+                                modifier = Modifier.padding(start = 6.dp),
+                                onClick = onDismiss,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.cd_close)
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer
+                        )
                     )
+                },
+                bottomBar = {
+                    BottomAppBar(
+                        windowInsets = WindowInsets.navigationBars,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ExtendedFloatingActionButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.height(48.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.backup_result_close),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .padding(innerPadding)
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        color = summaryContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = summaryTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = summaryContent
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.backup_result_summary,
+                                    restored,
+                                    skipped,
+                                    failed,
+                                    unmatched
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = summaryContent.copy(alpha = 0.9f)
+                            )
+                            when (result) {
+                                is RestoreResult.TotalFailure -> Text(
+                                    text = result.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = summaryContent
+                                )
+                                is RestoreResult.PartialFailure -> Text(
+                                    text = stringResource(
+                                        if (result.rolledBack) {
+                                            R.string.backup_result_rolled_back
+                                        } else {
+                                            R.string.backup_result_not_rolled_back
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = summaryContent
+                                )
+                                is RestoreResult.Success -> Unit
+                            }
+                            TextButton(
+                                onClick = { detailsExpanded = !detailsExpanded },
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (detailsExpanded) {
+                                            R.string.backup_result_hide_details
+                                        } else {
+                                            R.string.backup_result_view_details
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = summaryContent
+                                )
+                            }
+                        }
+                    }
+
+                    if (detailsExpanded) {
+                        if (reports.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.backup_result_no_reports),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(bottom = 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(reports, key = { it.key }) { report ->
+                                    RestoreReportRow(report)
+                                }
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RestoreReportRow(report: ModuleRestoreReport) {
+    val section = BackupSection.fromKey(report.key)
+    val hasError = report.error != null || report.failed > 0
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = section?.label ?: report.key,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                if (hasError) {
+                    Icon(
+                        imageVector = Icons.Outlined.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Text(
+                text = stringResource(
+                    R.string.backup_result_module_counts,
+                    report.restored,
+                    report.skipped,
+                    report.failed,
+                    report.unmatched
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            report.error?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

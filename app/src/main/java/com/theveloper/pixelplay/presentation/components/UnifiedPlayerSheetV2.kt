@@ -482,6 +482,15 @@ fun UnifiedPlayerSheetV2(
     }
 
     val castSheetState = rememberCastSheetState()
+    // Bit 请求：打开投送设备面板。
+    LaunchedEffect(playerViewModel) {
+        playerViewModel.openCastSheetRequest.collect { requestId ->
+            if (requestId > 0L) {
+                castSheetState.openCastSheet()
+                playerViewModel.consumeOpenCastSheetRequest()
+            }
+        }
+    }
     val sheetBackAndDragState = rememberSheetBackAndDragState(
         showPlayerContentArea = showPlayerContentArea,
         currentSheetContentState = currentSheetContentState
@@ -609,6 +618,20 @@ fun UnifiedPlayerSheetV2(
     val themedAlbumArtUri = albumThemeState.albumArtUri
     val isDarkTheme = LocalPixelPlayDarkTheme.current
     val currentSong = infrequentPlayerState.currentSong
+    // ⚡ 播放器主题 =「系统动态」时背景读系统壁纸取色（Material You），
+    //    与通知/小组件那条路径（MusicService dynamicLight/DarkColorScheme）同一来源；
+    //    其它播放器主题选项（封面取色/自定义调色盘/沉浸式）行为不变。
+    val wallpaperDynamicScheme = remember(isDarkTheme) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            if (isDarkTheme) {
+                androidx.compose.material3.dynamicDarkColorScheme(context)
+            } else {
+                androidx.compose.material3.dynamicLightColorScheme(context)
+            }
+        } else {
+            null
+        }
+    }
     val sheetThemeState = rememberSheetThemeState(
         activePlayerSchemePair = activePlayerSchemePair,
         isDarkTheme = isDarkTheme,
@@ -617,6 +640,7 @@ fun UnifiedPlayerSheetV2(
         themedAlbumArtUri = themedAlbumArtUri,
         preparingSongId = preparingSongId,
         systemColorScheme = MaterialTheme.colorScheme,
+        dynamicColorScheme = wallpaperDynamicScheme,
         currentSheetState = currentSheetContentState,
         playerContentExpansionFraction = playerContentExpansionFraction
     )

@@ -141,6 +141,13 @@ private fun buildAlbumGroupingKey(
         }
     }
     val identity = when {
+        // ⚡ 专辑名已知时，身份只由「专辑名 + 专辑艺术家」决定，**不再退回目录/封面**。
+        //    之前 local 音频在 albumArtist 为空时会退回 `dir:<父目录>`，
+        //    只要同一张专辑的曲目分散在不同文件夹（disc1/disc2、Music/ 与 Download/ 各一份），
+        //    或各曲封面不一致，就会被拆成两个「同名专辑」。
+        normalizedTitle != "unknown album" -> {
+            "artist:" + (albumArtist?.normalizeMetadataTextOrEmpty()?.lowercase().orEmpty())
+        }
         !albumArtist.isNullOrBlank() -> {
             "artist:${albumArtist.normalizeMetadataTextOrEmpty().lowercase()}"
         }

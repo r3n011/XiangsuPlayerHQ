@@ -579,6 +579,8 @@
     <string name="presentation_batch_f_progress_thumb_puffy">Moelleux</string>
     <string name="presentation_batch_f_progress_thumb_square">Carré</string>
     <string name="presentation_batch_f_progress_thumb_subtitle">Choisissez la poignée utilisée pour parcourir la chanson.</string>
+    <string name="presentation_batch_f_progress_thumb_unavailable">Ce style de piste n\'affiche pas de curseur. Choisissez un autre style pour personnaliser le curseur et sa rotation.</string>
+    <string name="presentation_batch_f_progress_rotate_unavailable">Disponible uniquement lorsque la piste sélectionnée affiche un curseur.</string>
     <string name="presentation_batch_f_progress_title">Barre de progression</string>
     <string name="presentation_batch_f_progress_track_heading">Style de la piste</string>
     <string name="presentation_batch_f_progress_track_subtitle">Choisissez le mode de dessin de la barre de progression.</string>

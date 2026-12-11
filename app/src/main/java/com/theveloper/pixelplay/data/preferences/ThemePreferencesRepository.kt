@@ -52,6 +52,8 @@ class ThemePreferencesRepository @Inject constructor(
         val LYRICS_GRADIENT_OVERLAY_ENABLED = booleanPreferencesKey("lyrics_gradient_overlay_enabled_v1")
         // ⚡ 歌词界面纯色遮罩透明度（0~1，0=无遮罩）
         val LYRICS_SOLID_OVERLAY_ALPHA = floatPreferencesKey("lyrics_solid_overlay_alpha_v1")
+        // ⚡ 沉浸式封面：暂停时是否收回封面（默认 true，保持原有播放展开 / 暂停收回的行为）
+        val IMMERSIVE_PAUSE_SHRINK_TO_COVER = booleanPreferencesKey("immersive_pause_shrink_to_cover")
     }
 
     companion object {
@@ -77,6 +79,16 @@ class ThemePreferencesRepository @Inject constructor(
 
     val playerThemePreferenceFlow: Flow<String> = dataStore.data.map { preferences ->
         preferences[Keys.PLAYER_THEME_PREFERENCE] ?: ThemePreference.ALBUM_ART
+    }
+
+    /**
+     * 沉浸式封面在暂停时是否缩回封面。
+     *
+     * 默认 true，保持原有「播放展开 / 暂停收回」的行为；关闭后暂停仍保持沉浸封面，
+     * 只是停止背景律动。仅在播放器主题选择 IMMERSIVE 时生效。
+     */
+    val immersivePauseShrinkToCoverFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.IMMERSIVE_PAUSE_SHRINK_TO_COVER] ?: true
     }
 
     val albumArtPaletteStyleFlow: Flow<AlbumArtPaletteStyle> = dataStore.data.map { preferences ->
@@ -130,6 +142,11 @@ class ThemePreferencesRepository @Inject constructor(
     suspend fun setPlayerThemePreference(themeMode: String) =
         dataStore.edit { preferences ->
             preferences[Keys.PLAYER_THEME_PREFERENCE] = themeMode
+        }
+
+    suspend fun setImmersivePauseShrinkToCover(enabled: Boolean) =
+        dataStore.edit { preferences ->
+            preferences[Keys.IMMERSIVE_PAUSE_SHRINK_TO_COVER] = enabled
         }
 
     suspend fun setAppThemeMode(themeMode: String) =
@@ -194,6 +211,17 @@ class ThemePreferencesRepository @Inject constructor(
             } else {
                 preferences[Keys.CUSTOM_PLAYER_BACKGROUND_URI] = uri
             }
+        }
+
+    /** 原子设置图片与开关，避免出现「已启用但还没有图片」的短暂空背景。 */
+    suspend fun setCustomPlayerBackground(uri: String?, enabled: Boolean) =
+        dataStore.edit { preferences ->
+            if (uri.isNullOrBlank()) {
+                preferences.remove(Keys.CUSTOM_PLAYER_BACKGROUND_URI)
+            } else {
+                preferences[Keys.CUSTOM_PLAYER_BACKGROUND_URI] = uri
+            }
+            preferences[Keys.CUSTOM_PLAYER_BACKGROUND_ENABLED] = enabled
         }
 
     suspend fun setCustomPlayerBackgroundMode(mode: PlayerBackgroundMode) =

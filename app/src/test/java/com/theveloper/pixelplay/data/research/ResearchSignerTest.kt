@@ -78,8 +78,9 @@ class ResearchSignerTest {
     /** 服务端联调向量（需环境变量注入，见类注释；未设置时跳过） */
     @Test
     fun `server vectors match when provided`() {
-        val signKey = env("RESEARCH_TEST_SIGN_KEY")
-        assumeTrue("服务端向量未配置（RESEARCH_TEST_* 环境变量），跳过", signKey != null)
+        val signKeyCandidate = env("RESEARCH_TEST_SIGN_KEY")
+        assumeTrue("服务端向量未配置（RESEARCH_TEST_* 环境变量），跳过", signKeyCandidate != null)
+        val signKey = signKeyCandidate!!
         val licenseKey = env("RESEARCH_TEST_LICENSE_KEY")!!
         val ts = env("RESEARCH_TEST_TIMESTAMP")!!
         val nonce = env("RESEARCH_TEST_NONCE")!!

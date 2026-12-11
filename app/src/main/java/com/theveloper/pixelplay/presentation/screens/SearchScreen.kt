@@ -87,7 +87,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.heightIn
 
@@ -236,6 +236,14 @@ fun SearchScreen(
     // ⚡ 在线搜索仅在「提交」时触发（回车/搜索按钮），避免边输入边请求触发接口风控；
     //    submittedQuery 记录最近一次提交的关键词，在线搜索的 LaunchedEffect 只依赖它。
     var submittedQuery by rememberSaveable { mutableStateOf(playerViewModel.searchQuery) }
+    // Bit / 外部入口带关键词打开搜索时，把关键词同步进本地输入框并提交一次。
+    LaunchedEffect(playerViewModel.searchQuery) {
+        val external = playerViewModel.searchQuery
+        if (external.isNotBlank() && external != searchQuery) {
+            searchQuery = external
+            submittedQuery = external
+        }
+    }
     // ⚡ 提交计数：即使关键词与上次相同（如失败后重试），点击搜索/回车也能再次触发在线搜索
     var submitTick by rememberSaveable { mutableStateOf(0) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
@@ -726,45 +734,50 @@ fun SearchScreen(
                         playerViewModel = playerViewModel,
                         modifier = Modifier.padding(top = 12.dp),
                         header = {
-                            // ⚡ 最近搜索：空白搜索页第一屏可见，点击直接重搜
-                            if (searchHistory.isNotEmpty()) {
-                                RecentSearchesSection(
-                                    items = searchHistory.take(12),
-                                    onQueryClick = { query ->
-                                        searchQuery = query
-                                        playerViewModel.updateSearchQuery(query)
-                                        submittedQuery = query
-                                        submitTick++
-                                        // 重新提交会刷新时间戳，让该词回到列表首位
-                                        playerViewModel.onSearchQuerySubmitted(query)
-                                        keyboardController?.hide()
-                                    },
-                                    onQueryDelete = { query ->
-                                        playerViewModel.deleteSearchHistoryItem(query)
-                                    },
-                                    onClearAll = { showClearHistoryDialog = true },
-                                )
-                            }
-                            // ⚡ 排行榜（从首页移动到搜索页：未搜索时展示，对齐 lx-music 发现页；
-                            // 仍遵循设置「首页排行榜」开关）
-                            if (toplistUiState.enabled) {
-                                ToplistHomeSection(
-                                    selectedPlatform = toplistUiState.selectedPlatform,
-                                    selectedToplistId = toplistUiState.selectedToplistId,
-                                    songs = toplistUiState.displaySongs,
-                                    isLoading = toplistUiState.isLoading,
-                                    error = toplistUiState.error,
-                                    onSelectPlatform = { toplistViewModel.selectPlatform(it) },
-                                    onSelectToplist = { toplistViewModel.selectToplist(it) },
-                                    onRetry = { toplistViewModel.refresh() },
-                                    onOpenAllClick = {
-                                        navController.navigateSafely(
-                                            Screen.ToplistDetail.createRoute(toplistUiState.selectedToplistId)
-                                        )
-                                    },
-                                    playerViewModel = playerViewModel,
-                                    navController = navController
-                                )
+                            // ⚡ header 直接塞进 lazy grid 的 item，多个子节点之间没有排布容器，
+                            //    必须自己包一层 Column：否则历史记录与排行榜会叠在一起，
+                            //    两者间距也只能靠这一层固定（12dp，与 grid 的 spacedBy 一致）
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                // ⚡ 最近搜索：空白搜索页第一屏可见，点击直接重搜
+                                if (searchHistory.isNotEmpty()) {
+                                    RecentSearchesSection(
+                                        items = searchHistory.take(12),
+                                        onQueryClick = { query ->
+                                            searchQuery = query
+                                            playerViewModel.updateSearchQuery(query)
+                                            submittedQuery = query
+                                            submitTick++
+                                            // 重新提交会刷新时间戳，让该词回到列表首位
+                                            playerViewModel.onSearchQuerySubmitted(query)
+                                            keyboardController?.hide()
+                                        },
+                                        onQueryDelete = { query ->
+                                            playerViewModel.deleteSearchHistoryItem(query)
+                                        },
+                                        onClearAll = { showClearHistoryDialog = true },
+                                    )
+                                }
+                                // ⚡ 排行榜（从首页移动到搜索页：未搜索时展示，对齐 lx-music 发现页；
+                                // 仍遵循设置「首页排行榜」开关）
+                                if (toplistUiState.enabled) {
+                                    ToplistHomeSection(
+                                        selectedPlatform = toplistUiState.selectedPlatform,
+                                        selectedToplistId = toplistUiState.selectedToplistId,
+                                        songs = toplistUiState.displaySongs,
+                                        isLoading = toplistUiState.isLoading,
+                                        error = toplistUiState.error,
+                                        onSelectPlatform = { toplistViewModel.selectPlatform(it) },
+                                        onSelectToplist = { toplistViewModel.selectToplist(it) },
+                                        onRetry = { toplistViewModel.refresh() },
+                                        onOpenAllClick = {
+                                            navController.navigateSafely(
+                                                Screen.ToplistDetail.createRoute(toplistUiState.selectedToplistId)
+                                            )
+                                        },
+                                        playerViewModel = playerViewModel,
+                                        navController = navController
+                                    )
+                                }
                             }
                         }
                     )
@@ -1372,9 +1385,10 @@ private fun RecentSearchesSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            maxItemsInEachRow = 2
+            // 间距 8dp→6dp，并去掉 maxItemsInEachRow = 2：胶囊按可用宽度自然填满，
+            // 12 条历史不会再被拆成 12 行（宽胶囊放不下两个时一行只剩一个，行距看着就散）
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items.forEach { item ->
                 Surface(

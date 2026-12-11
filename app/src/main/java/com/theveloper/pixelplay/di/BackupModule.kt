@@ -4,20 +4,25 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.theveloper.pixelplay.data.backup.format.BackupFormatDetector
 import com.theveloper.pixelplay.data.backup.model.BackupSection
-import com.theveloper.pixelplay.data.backup.module.ArtistImagesModuleHandler
+import com.theveloper.pixelplay.data.backup.module.AiModuleHandler
+import com.theveloper.pixelplay.data.backup.module.AnnualReportModuleHandler
+import com.theveloper.pixelplay.data.backup.module.AppStateModuleHandler
+import com.theveloper.pixelplay.data.backup.module.ArrayModuleHandler
+import com.theveloper.pixelplay.data.backup.module.AssetsModuleHandler
 import com.theveloper.pixelplay.data.backup.module.BackupModuleHandler
-import com.theveloper.pixelplay.data.backup.module.EngagementStatsModuleHandler
-import com.theveloper.pixelplay.data.backup.module.EqualizerModuleHandler
+import com.theveloper.pixelplay.data.backup.module.BitModuleHandler
+import com.theveloper.pixelplay.data.backup.module.CredentialsModuleHandler
 import com.theveloper.pixelplay.data.backup.module.FavoritesModuleHandler
-import com.theveloper.pixelplay.data.backup.module.GlobalSettingsModuleHandler
+import com.theveloper.pixelplay.data.backup.module.IntegrationsModuleHandler
+import com.theveloper.pixelplay.data.backup.module.LibraryModuleHandler
+import com.theveloper.pixelplay.data.backup.module.ListeningStatsModuleHandler
 import com.theveloper.pixelplay.data.backup.module.LyricsModuleHandler
 import com.theveloper.pixelplay.data.backup.module.PlaybackHistoryModuleHandler
 import com.theveloper.pixelplay.data.backup.module.PlaylistsModuleHandler
-import com.theveloper.pixelplay.data.backup.module.QuickFillModuleHandler
+import com.theveloper.pixelplay.data.backup.module.PluginsModuleHandler
+import com.theveloper.pixelplay.data.backup.module.ResearchModuleHandler
 import com.theveloper.pixelplay.data.backup.module.SearchHistoryModuleHandler
-import com.theveloper.pixelplay.data.backup.module.TransitionsModuleHandler
-import com.theveloper.pixelplay.data.backup.module.AiUsageBackupHandler
-import com.theveloper.pixelplay.data.backup.module.CookiesModuleHandler
+import com.theveloper.pixelplay.data.backup.module.SettingsModuleHandler
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -47,34 +52,44 @@ object BackupModule {
     @Provides
     @Singleton
     fun provideModuleHandlers(
-        playlistsHandler: PlaylistsModuleHandler,
-        globalSettingsHandler: GlobalSettingsModuleHandler,
-        favoritesHandler: FavoritesModuleHandler,
-        lyricsHandler: LyricsModuleHandler,
-        searchHistoryHandler: SearchHistoryModuleHandler,
-        transitionsHandler: TransitionsModuleHandler,
-        engagementStatsHandler: EngagementStatsModuleHandler,
-        playbackHistoryHandler: PlaybackHistoryModuleHandler,
-        quickFillHandler: QuickFillModuleHandler,
-        artistImagesHandler: ArtistImagesModuleHandler,
-        equalizerHandler: EqualizerModuleHandler,
-        aiUsageHandler: AiUsageBackupHandler,
-        cookiesHandler: CookiesModuleHandler
+        library: LibraryModuleHandler,
+        playlists: PlaylistsModuleHandler,
+        favorites: FavoritesModuleHandler,
+        playbackHistory: PlaybackHistoryModuleHandler,
+        listeningStats: ListeningStatsModuleHandler,
+        lyrics: LyricsModuleHandler,
+        searchHistory: SearchHistoryModuleHandler,
+        settings: SettingsModuleHandler,
+        ai: AiModuleHandler,
+        bit: BitModuleHandler,
+        research: ResearchModuleHandler,
+        integrations: IntegrationsModuleHandler,
+        plugins: PluginsModuleHandler,
+        assets: AssetsModuleHandler,
+        annualReport: AnnualReportModuleHandler,
+        array: ArrayModuleHandler,
+        appState: AppStateModuleHandler,
+        credentials: CredentialsModuleHandler
     ): Map<BackupSection, BackupModuleHandler> {
         return mapOf(
-            BackupSection.PLAYLISTS to playlistsHandler,
-            BackupSection.GLOBAL_SETTINGS to globalSettingsHandler,
-            BackupSection.FAVORITES to favoritesHandler,
-            BackupSection.LYRICS to lyricsHandler,
-            BackupSection.SEARCH_HISTORY to searchHistoryHandler,
-            BackupSection.TRANSITIONS to transitionsHandler,
-            BackupSection.ENGAGEMENT_STATS to engagementStatsHandler,
-            BackupSection.PLAYBACK_HISTORY to playbackHistoryHandler,
-            BackupSection.QUICK_FILL to quickFillHandler,
-            BackupSection.ARTIST_IMAGES to artistImagesHandler,
-            BackupSection.EQUALIZER to equalizerHandler,
-            BackupSection.AI_USAGE_LOGS to aiUsageHandler,
-            BackupSection.COOKIES to cookiesHandler
+            BackupSection.LIBRARY to library,
+            BackupSection.PLAYLISTS to playlists,
+            BackupSection.FAVORITES to favorites,
+            BackupSection.PLAYBACK_HISTORY to playbackHistory,
+            BackupSection.LISTENING_STATS to listeningStats,
+            BackupSection.LYRICS to lyrics,
+            BackupSection.SEARCH_HISTORY to searchHistory,
+            BackupSection.SETTINGS to settings,
+            BackupSection.AI to ai,
+            BackupSection.BIT to bit,
+            BackupSection.RESEARCH to research,
+            BackupSection.INTEGRATIONS to integrations,
+            BackupSection.PLUGINS to plugins,
+            BackupSection.ASSETS to assets,
+            BackupSection.ANNUAL_REPORT to annualReport,
+            BackupSection.ARRAY to array,
+            BackupSection.APP_STATE to appState,
+            BackupSection.CREDENTIALS to credentials
         )
     }
 }

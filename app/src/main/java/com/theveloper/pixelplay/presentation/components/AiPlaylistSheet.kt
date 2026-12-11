@@ -40,7 +40,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -183,7 +183,7 @@ fun AiPlaylistSheet(
         )
     }
 
-    ModalBottomSheet(
+    AppBottomSheet(
         sheetState = sheetState,
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceContainerLow

@@ -192,7 +192,8 @@ class MiniaudioDataSource internal constructor(
         private const val TAG = "MiniaudioDS"
 
         private val WAV_EXTENSIONS = setOf("wav", "wave", "rf64")
-        private val DFF_EXTENSIONS = setOf("dff", "dsd", "dif")
+        // DSF 与 DFF 同为 DSD 容器，走同一条解码链
+        private val DFF_EXTENSIONS = setOf("dff", "dsd", "dif", "dsf")
 
         fun needsMiniaudioDecoding(filePath: String): Boolean {
             val ext = filePath.substringAfterLast('.', "").lowercase()
