@@ -31,7 +31,10 @@ sealed class Screen(val route: String) {
 
     object DailyMixScreen : Screen("daily_mix")
     object AiMixScreen : Screen("ai_mix")
-    object AiAssistant : Screen("ai_assistant")
+    /** Bit 智能体对话页（未授权时在同一页内完成授权引导）。 */
+    object Bit : Screen("bit")
+    /** Bit 智能体设置页：授权状态、模型、能力与会话管理。 */
+    object BitSettings : Screen("bit_settings")
     /** 听歌数据研究计划：协议阅读（consent=true 时携带「同意并继续」） */
     object ResearchLegal : Screen("research_legal?consent={consent}") {
         fun createRoute(consentMode: Boolean) = "research_legal?consent=$consentMode"
@@ -82,6 +85,9 @@ sealed class Screen(val route: String) {
         fun createRoute(playlistId: String?) =
             if (playlistId != null) "edit_transition?playlistId=$playlistId" else "edit_transition"
     }
+
+    /** 智能过渡设置页（模式 / 时长 / 混音开关）。 */
+    object TransitionSettings : Screen("transition_settings")
 
     object About : Screen("about")
     object EasterEgg : Screen("easter_egg")

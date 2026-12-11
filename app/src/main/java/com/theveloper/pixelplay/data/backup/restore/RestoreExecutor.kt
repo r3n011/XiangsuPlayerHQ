@@ -8,6 +8,7 @@ import com.theveloper.pixelplay.data.backup.model.BackupOperationType
 import com.theveloper.pixelplay.data.backup.model.BackupSection
 import com.theveloper.pixelplay.data.backup.model.BackupTransferProgressUpdate
 import com.theveloper.pixelplay.data.backup.model.BackupValidationResult
+import com.theveloper.pixelplay.data.backup.model.ModuleRestoreReport
 import com.theveloper.pixelplay.data.backup.model.RestorePlan
 import com.theveloper.pixelplay.data.backup.model.RestoreResult
 import com.theveloper.pixelplay.data.backup.module.BackupModuleHandler
@@ -38,37 +39,46 @@ class RestoreExecutor @Inject constructor(
         var step = 0
 
         // ---- PHASE 1: SNAPSHOT ----
-        reportProgress(onProgress, ++step, totalSteps, "Creating safety snapshots", "Capturing current state for rollback.")
+        reportProgress(
+            onProgress, ++step, totalSteps,
+            AppLocaleManager.getString(R.string.backup_progress_snapshot_title),
+            AppLocaleManager.getString(R.string.backup_progress_snapshot_desc)
+        )
 
         val snapshots = mutableMapOf<BackupSection, String>()
         try {
             selectedModules.forEach { section ->
-                val handler = handlers[section]
-                if (handler != null) {
-                    snapshots[section] = handler.snapshot()
-                }
+                handlers[section]?.let { snapshots[section] = it.snapshot() }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Snapshot phase failed", e)
             return@withContext RestoreResult.TotalFailure("Failed to capture current state: ${e.message}")
         }
 
-        // ---- PHASE 2: READ, VALIDATE, RESTORE ----
         reportProgress(
             onProgress, ++step, totalSteps,
             AppLocaleManager.getString(R.string.backup_progress_preparing_restore),
             AppLocaleManager.getString(R.string.backup_progress_preparing_restore_desc)
         )
 
+        val assetBinaries = if (BackupSection.ASSETS in plan.selectedModules) {
+            backupReader.readAssetBinaries(uri).getOrDefault(emptyMap())
+        } else {
+            emptyMap()
+        }
+
+        val reports = mutableListOf<ModuleRestoreReport>()
         val restoredModules = mutableListOf<BackupSection>()
         var currentSection: BackupSection? = null
+
         try {
             selectedModules.forEach { section ->
                 currentSection = section
+                val handler = handlers[section]
+                    ?: throw IllegalStateException("No handler for module ${section.key}")
+
                 val moduleInfo = plan.manifest.modules[section.key]
-                if (moduleInfo != null &&
-                    moduleInfo.sizeBytes > BackupReader.MAX_MODULE_PAYLOAD_BYTES
-                ) {
+                if (moduleInfo != null && moduleInfo.sizeBytes > BackupReader.MAX_MODULE_PAYLOAD_BYTES) {
                     throw IllegalStateException(
                         "Backup payload for ${section.label} is ${moduleInfo.sizeBytes / (1024 * 1024)}MB, " +
                             "which exceeds the ${BackupReader.MAX_MODULE_PAYLOAD_BYTES / (1024 * 1024)}MB restore safety limit."
@@ -77,14 +87,17 @@ class RestoreExecutor @Inject constructor(
 
                 val payload = backupReader.readModulePayload(uri, section.key).getOrThrow()
 
-                // Validate each module payload
-                val validationResult = validationPipeline.validateModulePayload(
-                    section, payload, plan.manifest
-                )
-                if (validationResult is BackupValidationResult.Invalid && validationResult.fatalErrors.isNotEmpty()) {
-                    throw IllegalStateException(
-                        "Validation failed for ${section.label}: ${validationResult.fatalErrors.first().message}"
+                val validationResult = validationPipeline.validateModulePayload(section, payload, plan.manifest)
+                if (validationResult is BackupValidationResult.Invalid &&
+                    validationResult.fatalErrors.isNotEmpty()
+                ) {
+                    // 单模块校验失败只影响该模块，不中断整包。
+                    reports += ModuleRestoreReport(
+                        key = section.key,
+                        failed = 1,
+                        error = validationResult.fatalErrors.first().message
                     )
+                    return@forEach
                 }
 
                 reportProgress(
@@ -93,7 +106,6 @@ class RestoreExecutor @Inject constructor(
                     section.description,
                     section
                 )
-
                 reportProgress(
                     onProgress, ++step, totalSteps,
                     AppLocaleManager.getString(R.string.backup_progress_restoring_module, section.label),
@@ -101,22 +113,17 @@ class RestoreExecutor @Inject constructor(
                     section
                 )
 
-                val handler = handlers[section]
-                    ?: throw IllegalStateException("No handler for module ${section.key}")
-                handler.restore(payload)
+                val report = handler.restore(payload, plan.restoreMode, assetBinaries)
+                reports += report
                 restoredModules.add(section)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Restore failed while processing backup module, rolling back", e)
-            // Roll back in reverse restore order, including the module that failed mid-restore.
             var rollbackSuccess = true
             val rollbackOrder = (restoredModules + listOfNotNull(currentSection)).distinct().asReversed()
             rollbackOrder.forEach { section ->
                 try {
-                    val snapshot = snapshots[section]
-                    if (snapshot != null) {
-                        handlers[section]?.rollback(snapshot)
-                    }
+                    snapshots[section]?.let { handlers[section]?.rollback(it) }
                 } catch (rollbackError: Exception) {
                     Log.e(TAG, "Rollback failed for ${section.key}", rollbackError)
                     rollbackSuccess = false
@@ -133,25 +140,26 @@ class RestoreExecutor @Inject constructor(
                         R.string.backup_progress_restore_failed,
                         failedLabel,
                         failedReason
-                    )
+                    ),
+                    reports
                 )
             }
 
             return@withContext RestoreResult.PartialFailure(
                 succeeded = restoredModules.toSet(),
                 failed = failedSection?.let { mapOf(it to failedReason) }.orEmpty(),
-                rolledBack = false
+                rolledBack = false,
+                reports = reports
             )
         }
 
-        // ---- PHASE 3: FINALIZE ----
         reportProgress(
             onProgress, ++step, totalSteps,
             AppLocaleManager.getString(R.string.backup_progress_restore_complete),
             AppLocaleManager.getString(R.string.backup_progress_restore_complete_desc)
         )
 
-        RestoreResult.Success
+        RestoreResult.Success(reports)
     }
 
     private fun reportProgress(

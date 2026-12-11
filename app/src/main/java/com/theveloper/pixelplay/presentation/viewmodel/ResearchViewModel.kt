@@ -128,11 +128,34 @@ class ResearchViewModel @Inject constructor(
         }
     }
 
-    /** 同意并注册；返回是否成功（失败时 uiState.uploadError 有提示，协议页保持打开） */
+    /** 同意并注册；返回是否成功（失败时 uiState.enrollErrorCode / uploadError 有提示，协议页保持打开） */
     fun consentAndEnroll(onResult: (Boolean) -> Unit) = viewModelScope.launch {
         val ok = repository.consentAndEnroll()
         onResult(ok)
     }
+
+    /** 拉取注册验证码（加入前弹窗：题目 + 3 个选项） */
+    fun requestCaptcha() = viewModelScope.launch { repository.requestCaptcha() }
+
+    /** 记录验证码答案与设备名，等待同意协议后提交 enroll */
+    fun confirmCaptcha(answer: String, deviceName: String) =
+        repository.confirmCaptcha(answer, deviceName)
+
+    /** 取消验证（关闭弹窗） */
+    fun cancelCaptcha() = repository.cancelCaptcha()
+
+    /** 修改设备名（失败时 UI 保留旧值并提示） */
+    fun updateDeviceName(value: String, onResult: (Boolean) -> Unit) = viewModelScope.launch {
+        onResult(repository.updateDeviceName(value))
+    }
+
+    /** 解冻：管理员发放的解冻码 */
+    fun unfreeze(code: String, onResult: (Boolean) -> Unit) = viewModelScope.launch {
+        onResult(repository.unfreeze(code))
+    }
+
+    /** 关闭解冻弹窗时清掉错误提示 */
+    fun clearUnfreezeError() = repository.clearUnfreezeError()
 
     fun uploadNow(onResult: (Boolean) -> Unit = {}) = viewModelScope.launch {
         val ok = repository.uploadNow()

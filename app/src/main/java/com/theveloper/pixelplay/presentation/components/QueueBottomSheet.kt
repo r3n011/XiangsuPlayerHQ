@@ -267,6 +267,16 @@ fun QueueBottomSheet(
 ) {
     val colors = MaterialTheme.colorScheme
     var showTimerOptions by rememberSaveable { mutableStateOf(false) }
+    // Bit 请求：在队列面板可见时展开睡眠定时选项。
+    LaunchedEffect(viewModel, isVisible) {
+        if (!isVisible) return@LaunchedEffect
+        viewModel.openSleepTimerPanelRequest.collect { requestId ->
+            if (requestId > 0L) {
+                showTimerOptions = true
+                viewModel.consumeOpenSleepTimerPanelRequest()
+            }
+        }
+    }
     var showClearQueueDialog by remember { mutableStateOf(false) }
     // ⚡ 批量下载确认面板：非空时展示「在线可下 / 本地跳过」清单（队列里混着本地与在线歌曲）
     var downloadSelectionSongs by remember { mutableStateOf<List<Song>?>(null) }

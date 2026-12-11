@@ -366,6 +366,8 @@ class MainActivity : ComponentActivity() {
     lateinit var researchRepository: com.theveloper.pixelplay.data.research.ResearchRepository
     // For handling shortcut navigation - using StateFlow so composables can observe changes
     private val _pendingPlaylistNavigation = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    // 外部入口 xiangsuplayer://report/<year> → 打开年度报告
+    private val _pendingAnnualReportYear = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     private val _pendingShuffleAll = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /**
@@ -880,6 +882,12 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     intent.data = null
+                } else if (uri?.scheme == "xiangsuplayer" && uri.host == "report") {
+                    // 年度报告分享链接：xiangsuplayer://report/<year>，无年份取当前年
+                    val reportYear = uri.pathSegments.firstOrNull()?.toIntOrNull()
+                        ?: java.time.Year.now().value
+                    _pendingAnnualReportYear.value = reportYear
+                    intent.data = null
                 } else {
                     uri?.let {
                         persistUriPermissionIfNeeded(intent, it)
@@ -1095,6 +1103,32 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Observe pending annual report navigation（xiangsuplayer://report/<year>）
+        val pendingReportYear by _pendingAnnualReportYear.collectAsStateWithLifecycle()
+        var processedReportYear by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(pendingReportYear) {
+            val reportYear = pendingReportYear
+            if (reportYear != null && reportYear != processedReportYear) {
+                // 冷启动时深链可能早于 NavHost 建立，navigateSafely 会因「graph 未设置」失败；
+                // 这里按 100ms 重试，等导航图就绪后再跳转。
+                var attempts = 0
+                while (attempts < 50) {
+                    val ok = runCatching {
+                        navController.navigateSafely(Screen.AnnualReport.createRoute(reportYear))
+                    }.getOrDefault(false)
+                    if (ok) {
+                        processedReportYear = reportYear
+                        _pendingAnnualReportYear.value = null
+                        break
+                    }
+                    delay(100)
+                    attempts++
+                }
+            } else if (reportYear == null) {
+                processedReportYear = null
+            }
+        }
+
         // Estado para controlar si el indicador de carga puede mostrarse después de un delay
         var canShowLoadingIndicator by remember { mutableStateOf(false) }
         // Track when the loading indicator was first shown for minimum display time
@@ -1272,7 +1306,8 @@ class MainActivity : ComponentActivity() {
                 Screen.ArtistWhitelistConfig.route,
                 Screen.Equalizer.route,
                 Screen.PlayerProgressStyle.route,
-                Screen.AiAssistant.route,
+                Screen.Bit.route,
+                Screen.BitSettings.route,
                 // ⚡ 消息中心 / 聊天页：整屏列表页，进入后隐藏底部导航栏，避免遮挡最后一条会话
                 Screen.Messages.route,
                 Screen.Chat.route,
@@ -1600,9 +1635,15 @@ class MainActivity : ComponentActivity() {
                     // ⚠️ 仅在真正显示底部悬浮导航时隐藏 mini player；横屏/平板走 NavigationRail，
                     // 底部导航不悬浮，此时必须保留 mini player，否则平板会因设置了悬浮样式而 mini player 消失。
                     // ⚡ 聊天详情页隐藏迷你播放条（消息列表页保持显示）；
-                    //    AiAssistant / NavBarCrRad 原本就隐藏
+                    //    Bit / NavBarCrRad 原本就隐藏
                     val routesWithHiddenMiniPlayer = remember {
-                        setOf(Screen.NavBarCrRad.route, Screen.AiAssistant.route, Screen.Chat.route)
+                        setOf(
+                            Screen.NavBarCrRad.route,
+                            Screen.Bit.route,
+                            Screen.Chat.route,
+                            // 年度报告是全屏 HTML 故事页，进入后隐藏播放条（与 iOS fullScreenCover 一致）
+                            Screen.AnnualReport.route
+                        )
                     }
                     val shouldHideFloatingMini by remember(currentRoute, navBarStyle, isLandscape) {
                         derivedStateOf {
@@ -1794,7 +1835,7 @@ class MainActivity : ComponentActivity() {
                     miniPlayerSlotPx
                 ) {
                     val shouldShowMiniPlayer = showPlayerContentInitially && !shouldHideMiniPlayer &&
-                            currentRoute !in setOf(Screen.NavBarCrRad.route)
+                            currentRoute !in setOf(Screen.NavBarCrRad.route, Screen.AnnualReport.route)
                     if (shouldShowMiniPlayer) {
                         (sheetCollapsedTargetY + miniPlayerSlotPx)
                             .coerceAtLeast(0f)

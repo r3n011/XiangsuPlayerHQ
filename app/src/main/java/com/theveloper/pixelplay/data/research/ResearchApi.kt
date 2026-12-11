@@ -46,6 +46,13 @@ class ResearchApi @Inject constructor(
             parseBody(response, ResearchEnrollResponse.serializer())
         }
 
+    /* ── 注册验证码（公开） ── */
+
+    suspend fun captcha(): ResearchCaptchaResponse = withContext(Dispatchers.IO) {
+        val response = get(P_CAPTCHA, signed = false)
+        parseBody(response, ResearchCaptchaResponse.serializer())
+    }
+
     /* ── 密钥找回（公开） ── */
 
     suspend fun keyLookup(suffix: String, email: String? = null): ResearchKeyLookupResponse =
@@ -69,9 +76,20 @@ class ResearchApi @Inject constructor(
 
     /* ── 状态查询（签名，GET 空 body） ── */
 
-    suspend fun me(): ResearchMeResponse = withContext(Dispatchers.IO) {
-        val response = get(P_ME, signed = true)
-        parseBody(response, ResearchMeResponse.serializer())
+    /**
+     * GET /activity/v1/status。旧部署只有 /me，404 时回落到旧路径，
+     * 保证服务端灰度期间两端都能读到状态。
+     */
+    suspend fun status(): ResearchMeResponse = withContext(Dispatchers.IO) {
+        try {
+            parseBody(get(P_STATUS, signed = true), ResearchMeResponse.serializer())
+        } catch (error: ResearchApiException) {
+            if (error.httpStatus == 404) {
+                parseBody(get(P_ME, signed = true), ResearchMeResponse.serializer())
+            } else {
+                throw error
+            }
+        }
     }
 
     /** 导出本设备上传记录（原始 JSON 字符串，由仓库层落盘） */
@@ -89,6 +107,28 @@ class ResearchApi @Inject constructor(
         )
         post(P_SETTINGS, body, signed = true).use { /* 204 或空体即成功 */ }
     }
+
+    /** 更新设备名（签名）：失败抛 [ResearchApiException]，由上层回滚并提示 */
+    suspend fun updateDeviceName(deviceName: String): ResearchDeviceNameResponse =
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(
+                ResearchDeviceNameRequest.serializer(),
+                ResearchDeviceNameRequest(deviceName)
+            )
+            val response = post(P_DEVICE_NAME, body, signed = true)
+            parseBody(response, ResearchDeviceNameResponse.serializer())
+        }
+
+    /** 解冻设备（公开）：管理员发放的解冻码，冷却期内可恢复参与资格 */
+    suspend fun unfreeze(deviceCode: String, code: String): ResearchUnfreezeResponse =
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(
+                ResearchUnfreezeRequest.serializer(),
+                ResearchUnfreezeRequest(deviceCode, code)
+            )
+            val response = post(P_UNFREEZE, body, signed = false)
+            parseBody(response, ResearchUnfreezeResponse.serializer())
+        }
 
     suspend fun deleteMe(): Unit = withContext(Dispatchers.IO) {
         val request = signedRequestBuilder("DELETE", P_ME, ByteArray(0))
@@ -263,8 +303,12 @@ class ResearchApi @Inject constructor(
     companion object {
         /* ── 端点路径（canonical 签名用原样 path+query，不含域名） ── */
         private const val P_ENROLL = "/activity/v1/enroll"
+        private const val P_CAPTCHA = "/activity/v1/captcha"
         private const val P_KEY_LOOKUP = "/activity/v1/key-lookup"
         private const val P_LISTEN = "/activity/v1/listen"
+        private const val P_STATUS = "/activity/v1/status"
+        private const val P_DEVICE_NAME = "/activity/v1/device/name"
+        private const val P_UNFREEZE = "/activity/v1/unfreeze"
         private const val P_ME = "/activity/v1/me"
         private const val P_EXPORT = "/activity/v1/export"
         private const val P_SETTINGS = "/activity/v1/settings"

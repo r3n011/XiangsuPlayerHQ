@@ -5,6 +5,8 @@
     <uses-sdk tools:overrideLibrary="com.nothing.thirdparty" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 智能过渡：CUT / Slam 重拍触感 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 听歌识曲：录制一段外放声音生成音频指纹 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- 扫码授权电视登录（CameraX 预览 + ZXing 解码） -->
@@ -138,6 +140,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="xiangsuplayer" android:host="mcp" />
+            </intent-filter>
+            <!-- 年度报告分享链接：xiangsuplayer://report/<year> -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="xiangsuplayer" android:host="report" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.theveloper.pixelplay.action.OPEN_PLAYER" />

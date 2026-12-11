@@ -47,7 +47,13 @@ class LyricsRepositoryImplTest {
             kugouAudiobookApi = mockk<com.theveloper.pixelplay.data.kugou.KugouAudiobookApi>(relaxed = true),
             builtInSourceSearchApi = mockk<com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi>(relaxed = true),
             bilibiliSearchApi = mockk<com.theveloper.pixelplay.data.bilibili.BilibiliSearchApi>(relaxed = true),
-            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true)
+            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true),
+            lyricsOrchestrator = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.MultiProviderLyricsOrchestrator>(relaxed = true),
+            lrcRedLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LrcRedLyricsProvider>(relaxed = true),
+            betterLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.BetterLyricsProvider>(relaxed = true),
+            paxsenixLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.PaxsenixLyricsProvider>(relaxed = true),
+            lyricsOvhProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LyricsOvhProvider>(relaxed = true),
+            kugouLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.KugouLyricsProvider>(relaxed = true)
         )
         val song = Song(
             id = "12",
@@ -87,7 +93,13 @@ class LyricsRepositoryImplTest {
             kugouAudiobookApi = mockk<com.theveloper.pixelplay.data.kugou.KugouAudiobookApi>(relaxed = true),
             builtInSourceSearchApi = mockk<com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi>(relaxed = true),
             bilibiliSearchApi = mockk<com.theveloper.pixelplay.data.bilibili.BilibiliSearchApi>(relaxed = true),
-            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true)
+            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true),
+            lyricsOrchestrator = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.MultiProviderLyricsOrchestrator>(relaxed = true),
+            lrcRedLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LrcRedLyricsProvider>(relaxed = true),
+            betterLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.BetterLyricsProvider>(relaxed = true),
+            paxsenixLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.PaxsenixLyricsProvider>(relaxed = true),
+            lyricsOvhProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LyricsOvhProvider>(relaxed = true),
+            kugouLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.KugouLyricsProvider>(relaxed = true)
         )
         val song = Song(
             id = "45",
@@ -135,7 +147,13 @@ class LyricsRepositoryImplTest {
             kugouAudiobookApi = mockk<com.theveloper.pixelplay.data.kugou.KugouAudiobookApi>(relaxed = true),
             builtInSourceSearchApi = mockk<com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi>(relaxed = true),
             bilibiliSearchApi = mockk<com.theveloper.pixelplay.data.bilibili.BilibiliSearchApi>(relaxed = true),
-            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true)
+            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true),
+            lyricsOrchestrator = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.MultiProviderLyricsOrchestrator>(relaxed = true),
+            lrcRedLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LrcRedLyricsProvider>(relaxed = true),
+            betterLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.BetterLyricsProvider>(relaxed = true),
+            paxsenixLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.PaxsenixLyricsProvider>(relaxed = true),
+            lyricsOvhProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LyricsOvhProvider>(relaxed = true),
+            kugouLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.KugouLyricsProvider>(relaxed = true)
         )
         val song = Song(
             id = "77",
@@ -189,7 +207,13 @@ class LyricsRepositoryImplTest {
             kugouAudiobookApi = mockk<com.theveloper.pixelplay.data.kugou.KugouAudiobookApi>(relaxed = true),
             builtInSourceSearchApi = mockk<com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi>(relaxed = true),
             bilibiliSearchApi = mockk<com.theveloper.pixelplay.data.bilibili.BilibiliSearchApi>(relaxed = true),
-            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true)
+            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true),
+            lyricsOrchestrator = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.MultiProviderLyricsOrchestrator>(relaxed = true),
+            lrcRedLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LrcRedLyricsProvider>(relaxed = true),
+            betterLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.BetterLyricsProvider>(relaxed = true),
+            paxsenixLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.PaxsenixLyricsProvider>(relaxed = true),
+            lyricsOvhProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LyricsOvhProvider>(relaxed = true),
+            kugouLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.KugouLyricsProvider>(relaxed = true)
         )
         val song = testSong(
             id = "101",
@@ -227,7 +251,13 @@ class LyricsRepositoryImplTest {
             kugouAudiobookApi = mockk<com.theveloper.pixelplay.data.kugou.KugouAudiobookApi>(relaxed = true),
             builtInSourceSearchApi = mockk<com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi>(relaxed = true),
             bilibiliSearchApi = mockk<com.theveloper.pixelplay.data.bilibili.BilibiliSearchApi>(relaxed = true),
-            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true)
+            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true),
+            lyricsOrchestrator = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.MultiProviderLyricsOrchestrator>(relaxed = true),
+            lrcRedLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LrcRedLyricsProvider>(relaxed = true),
+            betterLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.BetterLyricsProvider>(relaxed = true),
+            paxsenixLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.PaxsenixLyricsProvider>(relaxed = true),
+            lyricsOvhProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LyricsOvhProvider>(relaxed = true),
+            kugouLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.KugouLyricsProvider>(relaxed = true)
         )
         val song = testSong(
             id = "102",
@@ -265,7 +295,13 @@ class LyricsRepositoryImplTest {
             kugouAudiobookApi = mockk<com.theveloper.pixelplay.data.kugou.KugouAudiobookApi>(relaxed = true),
             builtInSourceSearchApi = mockk<com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi>(relaxed = true),
             bilibiliSearchApi = mockk<com.theveloper.pixelplay.data.bilibili.BilibiliSearchApi>(relaxed = true),
-            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true)
+            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true),
+            lyricsOrchestrator = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.MultiProviderLyricsOrchestrator>(relaxed = true),
+            lrcRedLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LrcRedLyricsProvider>(relaxed = true),
+            betterLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.BetterLyricsProvider>(relaxed = true),
+            paxsenixLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.PaxsenixLyricsProvider>(relaxed = true),
+            lyricsOvhProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LyricsOvhProvider>(relaxed = true),
+            kugouLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.KugouLyricsProvider>(relaxed = true)
         )
         val song = testSong(
             id = "103",
@@ -304,7 +340,13 @@ class LyricsRepositoryImplTest {
             kugouAudiobookApi = mockk<com.theveloper.pixelplay.data.kugou.KugouAudiobookApi>(relaxed = true),
             builtInSourceSearchApi = mockk<com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi>(relaxed = true),
             bilibiliSearchApi = mockk<com.theveloper.pixelplay.data.bilibili.BilibiliSearchApi>(relaxed = true),
-            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true)
+            apiProviderPreferences = mockk<com.theveloper.pixelplay.data.preferences.ApiProviderPreferences>(relaxed = true),
+            lyricsOrchestrator = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.MultiProviderLyricsOrchestrator>(relaxed = true),
+            lrcRedLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LrcRedLyricsProvider>(relaxed = true),
+            betterLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.BetterLyricsProvider>(relaxed = true),
+            paxsenixLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.PaxsenixLyricsProvider>(relaxed = true),
+            lyricsOvhProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.LyricsOvhProvider>(relaxed = true),
+            kugouLyricsProvider = mockk<com.theveloper.pixelplay.data.network.lyrics.providers.KugouLyricsProvider>(relaxed = true)
         )
         val song = testSong(
             id = "104",

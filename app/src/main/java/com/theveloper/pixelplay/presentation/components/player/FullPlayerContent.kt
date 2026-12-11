@@ -231,6 +231,7 @@ import com.theveloper.pixelplay.presentation.netease.dashboard.ListenTogetherVie
 import com.theveloper.pixelplay.presentation.netease.chat.FriendPickerSheet
 import com.theveloper.pixelplay.presentation.components.lyricsSheetColors
 import com.theveloper.pixelplay.presentation.components.LyricsSheet
+import com.theveloper.pixelplay.presentation.bit.bitFocusable
 import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.components.scoped.rememberSmoothProgress
 import com.theveloper.pixelplay.presentation.components.subcomps.FetchLyricsDialog
@@ -267,6 +268,7 @@ import java.util.Locale
 import kotlin.math.roundToLong
 import com.theveloper.pixelplay.presentation.components.PlayerProgressStyle
 import com.theveloper.pixelplay.presentation.components.PlayerThumbStyle
+import com.theveloper.pixelplay.presentation.components.FullPlayerTransitionBar
 import com.theveloper.pixelplay.presentation.components.StyledPlayerSeekBar
 import com.theveloper.pixelplay.presentation.components.ToggleSegmentButton
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -426,6 +428,16 @@ fun FullPlayerContent(
     // ⚡ B 站源评论：入口与网易云一致（CD 页评论按钮），点击后全屏打开该视频的评论
     var showBilibiliCommentSheet by remember { mutableStateOf(false) }
     var bilibiliCommentBvid by remember { mutableStateOf("") }
+
+    // Bit 歌词页请求：展开全屏播放器后由这里把歌词面板真正打开。
+    LaunchedEffect(playerViewModel) {
+        playerViewModel.openLyricsSheetRequest.collect { requestId ->
+            if (requestId > 0L) {
+                showLyricsSheet = true
+                playerViewModel.consumeOpenLyricsSheetRequest()
+            }
+        }
+    }
 
     val lyricsSearchUiState by playerViewModel.lyricsSearchUiState.collectAsStateWithLifecycle()
     val isExplainingLyrics by playerViewModel.isExplainingLyrics.collectAsStateWithLifecycle()
@@ -1014,49 +1026,57 @@ fun FullPlayerContent(
     }
 
     val playerProgressSection: @Composable () -> Unit = {
-        if (isRadioPlayback) {
-            // 广播电台为实时流：无可拖动进度，显示热门电台推荐（可快速切换）
-            RadioRecommendationSection(
-                currentSongId = song.id,
-                onBaseColor = playerOnBaseColor,
-                baseColor = LocalMaterialTheme.current.primaryContainer,
-                isLandscape = isLandscape,
-                onStationClick = { station ->
-                    playerViewModel.playUrl(
-                        url = station.streamUrl,
-                        title = station.name,
-                        artist = station.country.ifBlank { "Radio" },
-                        cover = station.favicon,
-                        songId = "radio://${station.stationUuid}"
-                    )
-                }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // ⚡ 智能过渡：交叉混音期间在进度条上方显示实时进度（仅 mixing 时出现，
+            //    纵向 expand/shrink 占位，出现/消失不会造成突跳）
+            FullPlayerTransitionBar(
+                stateFlow = playerViewModel.transitionMixState,
+                onBaseColor = playerOnBaseColor
             )
-        } else {
-            FullPlayerProgressSection(
-                song = song,
-                playbackMetadataMediaId = playbackAudioMetadata.mediaId,
-                playbackMetadataMimeType = playbackAudioMetadata.mimeType,
-                playbackMetadataBitrate = playbackAudioMetadata.bitrate,
-                playbackMetadataSampleRate = playbackAudioMetadata.sampleRate,
-                playbackMetadataBitDepth = playbackAudioMetadata.bitDepth,
-                playbackMetadataDisplayLabel = playbackAudioMetadata.displayLabel,
-                currentPositionProvider = currentPositionProvider,
-                totalDurationValue = totalDurationValue,
-                showPlayerFileInfo = showPlayerFileInfo,
-                onSeek = onSeek,
-                expansionFractionProvider = expansionFractionProvider,
-                isPlayingProvider = isPlayingProvider,
-                currentSheetState = currentSheetState,
-                progressActiveColor = progressActiveColor,
-                playerOnBaseColor = playerOnBaseColor,
-                allowRealtimeUpdates = allowRealtimeUpdates,
-                isSheetDragGestureActive = isSheetDragGestureActive,
-                loadingTweaks = loadingTweaks,
-                progressStyle = PlayerProgressStyle.fromStorage(progressStyleRaw),
-                progressThumbStyle = PlayerThumbStyle.fromStorage(progressThumbStyleRaw),
-                rotateThumbWhenPlaying = progressThumbRotate,
-                waveformPeaks = waveformPeaks
-            )
+            if (isRadioPlayback) {
+                // 广播电台为实时流：无可拖动进度，显示热门电台推荐（可快速切换）
+                RadioRecommendationSection(
+                    currentSongId = song.id,
+                    onBaseColor = playerOnBaseColor,
+                    baseColor = LocalMaterialTheme.current.primaryContainer,
+                    isLandscape = isLandscape,
+                    onStationClick = { station ->
+                        playerViewModel.playUrl(
+                            url = station.streamUrl,
+                            title = station.name,
+                            artist = station.country.ifBlank { "Radio" },
+                            cover = station.favicon,
+                            songId = "radio://${station.stationUuid}"
+                        )
+                    }
+                )
+            } else {
+                FullPlayerProgressSection(
+                    song = song,
+                    playbackMetadataMediaId = playbackAudioMetadata.mediaId,
+                    playbackMetadataMimeType = playbackAudioMetadata.mimeType,
+                    playbackMetadataBitrate = playbackAudioMetadata.bitrate,
+                    playbackMetadataSampleRate = playbackAudioMetadata.sampleRate,
+                    playbackMetadataBitDepth = playbackAudioMetadata.bitDepth,
+                    playbackMetadataDisplayLabel = playbackAudioMetadata.displayLabel,
+                    currentPositionProvider = currentPositionProvider,
+                    totalDurationValue = totalDurationValue,
+                    showPlayerFileInfo = showPlayerFileInfo,
+                    onSeek = onSeek,
+                    expansionFractionProvider = expansionFractionProvider,
+                    isPlayingProvider = isPlayingProvider,
+                    currentSheetState = currentSheetState,
+                    progressActiveColor = progressActiveColor,
+                    playerOnBaseColor = playerOnBaseColor,
+                    allowRealtimeUpdates = allowRealtimeUpdates,
+                    isSheetDragGestureActive = isSheetDragGestureActive,
+                    loadingTweaks = loadingTweaks,
+                    progressStyle = PlayerProgressStyle.fromStorage(progressStyleRaw),
+                    progressThumbStyle = PlayerThumbStyle.fromStorage(progressThumbStyleRaw),
+                    rotateThumbWhenPlaying = progressThumbRotate,
+                    waveformPeaks = waveformPeaks
+                )
+            }
         }
     }
 
@@ -3182,7 +3202,7 @@ private fun FullPlayerExpressiveContent(
                     isLast = false,
                     glowEnabled = playerGlassControls,
                     glowColor = playerOnBaseColor,
-                    modifier = Modifier.weight(1f).fillMaxHeight()
+                    modifier = Modifier.weight(1f).fillMaxHeight().bitFocusable("player.lyrics")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Subtitles,
@@ -4006,6 +4026,7 @@ private fun SongMetadataDisplaySection(
                     Box(
                         modifier = Modifier
                             .size(height = 42.dp, width = 50.dp)
+                            .bitFocusable("player.lyrics")
                             .clip(
                                 RoundedCornerShape(
                                     topStart = 50.dp,
@@ -4047,6 +4068,7 @@ private fun SongMetadataDisplaySection(
                     Box(
                         modifier = Modifier
                             .size(height = 42.dp, width = 50.dp)
+                            .bitFocusable("player.queue")
                             .clip(
                                 RoundedCornerShape(
                                     topStart = 6.dp,
@@ -4083,7 +4105,8 @@ private fun SongMetadataDisplaySection(
                     if (showLyricsButton) {
                         FilledIconButton(
                             modifier = Modifier
-                                .size(width = 48.dp, height = 48.dp),
+                                .size(width = 48.dp, height = 48.dp)
+                                .bitFocusable("player.lyrics"),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = chipColor,
                                 contentColor = chipContentColor

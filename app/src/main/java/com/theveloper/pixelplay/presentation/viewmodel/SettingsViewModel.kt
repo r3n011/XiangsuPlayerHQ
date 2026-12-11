@@ -14,6 +14,7 @@ import com.theveloper.pixelplay.data.backup.model.BackupFormat
 import com.theveloper.pixelplay.data.backup.model.BackupOperationType
 import com.theveloper.pixelplay.data.backup.model.BackupTransferProgressUpdate
 import com.theveloper.pixelplay.data.backup.model.BackupHistoryEntry
+import com.theveloper.pixelplay.data.backup.model.RestoreMode
 import com.theveloper.pixelplay.data.backup.model.RestorePlan
 import com.theveloper.pixelplay.data.backup.model.RestoreResult
 import com.theveloper.pixelplay.data.backup.model.ValidationError
@@ -166,6 +167,8 @@ data class SettingsUiState(
     val backupInfoDismissed: Boolean = false,
     val isDataTransferInProgress: Boolean = false,
     val restorePlan: RestorePlan? = null,
+    val restoreResult: RestoreResult? = null,
+    val backupEntryEstimates: Map<BackupSection, Int> = emptyMap(),
     val backupHistory: List<BackupHistoryEntry> = emptyList(),
     val backupValidationErrors: List<ValidationError> = emptyList(),
     val isInspectingBackup: Boolean = false,
@@ -2476,25 +2479,52 @@ class SettingsViewModel @Inject constructor(
             }
             when (result) {
                 is RestoreResult.Success -> {
-                    _dataTransferEvents.emit(context.getString(R.string.data_restored_successfully))
                     syncManager.sync()
                 }
                 is RestoreResult.PartialFailure -> {
-                    val failedNames = result.failed.entries.joinToString { "${it.key.label}: ${it.value}" }
-                    _dataTransferEvents.emit(
-                        context.getString(R.string.restore_partial_unresolved_format, failedNames),
-                    )
                     if (result.succeeded.isNotEmpty() || !result.rolledBack) {
                         syncManager.sync()
                     }
                 }
-                is RestoreResult.TotalFailure -> {
-                    _dataTransferEvents.emit(context.getString(R.string.restore_failed_format, result.error))
-                }
+                is RestoreResult.TotalFailure -> Unit
             }
             delay(300)
-            _uiState.update { it.copy(isDataTransferInProgress = false, restorePlan = null) }
+            _uiState.update {
+                it.copy(
+                    isDataTransferInProgress = false,
+                    restorePlan = null,
+                    restoreResult = result
+                )
+            }
             _dataTransferProgress.value = null
+        }
+    }
+
+    /** 恢复模式（合并 / 覆盖）：只更新 plan，不重新解析备份文件。 */
+    fun setRestoreMode(mode: RestoreMode) {
+        _uiState.update { state ->
+            val plan = state.restorePlan ?: return@update state
+            state.copy(
+                restorePlan = plan.copy(
+                    restoreMode = mode,
+                    moduleDetails = plan.moduleDetails.mapValues { (_, detail) ->
+                        detail.copy(willOverwrite = mode == RestoreMode.OVERWRITE)
+                    }
+                )
+            )
+        }
+    }
+
+    fun dismissRestoreResult() {
+        _uiState.update { it.copy(restoreResult = null) }
+    }
+
+    /** 导出前估算各模块条目数（打开选择页时调用一次）。 */
+    fun refreshBackupEntryEstimates(sections: Set<BackupSection> = BackupSection.defaultSelection) {
+        if (sections.isEmpty()) return
+        viewModelScope.launch {
+            val estimates = backupManager.estimateEntryCounts(sections)
+            _uiState.update { it.copy(backupEntryEstimates = estimates) }
         }
     }
 

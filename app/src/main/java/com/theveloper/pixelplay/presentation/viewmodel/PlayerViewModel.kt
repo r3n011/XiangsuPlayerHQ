@@ -329,7 +329,12 @@ class PlayerViewModel @Inject constructor(
     private val audioVisualizer: com.theveloper.pixelplay.data.service.visualizer.AudioVisualizer,
     private val playbackSourceStatusHolder: com.theveloper.pixelplay.data.playback.PlaybackSourceStatusHolder,
     private val onlineSourceResolver: com.theveloper.pixelplay.data.playback.OnlineSourceResolver,
+    private val transitionMixEngine: com.theveloper.pixelplay.data.service.transition.TransitionMixEngine,
 ) : ViewModel() {
+
+    /** 智能过渡丝带 / 「下一首已就绪」状态条观察的状态。 */
+    val transitionMixState: StateFlow<com.theveloper.pixelplay.data.service.transition.TransitionMixState> =
+        transitionMixEngine.state
 
     // ─── 网易云账户相关 ────────────────────────────────────────────────────
     val neteaseCookie: String
@@ -1357,6 +1362,46 @@ class PlayerViewModel @Inject constructor(
     val openQueueRequest: StateFlow<Long> = _openQueueRequest.asStateFlow()
     fun requestOpenQueueSheet() {
         _openQueueRequest.value += 1L
+    }
+
+    /** Bit 请求打开歌词全屏页。 */
+    private val _openLyricsSheetRequest = MutableStateFlow(0L)
+    val openLyricsSheetRequest: StateFlow<Long> = _openLyricsSheetRequest.asStateFlow()
+    fun requestOpenLyricsSheet() {
+        _openLyricsSheetRequest.value += 1L
+    }
+    fun consumeOpenLyricsSheetRequest() {
+        _openLyricsSheetRequest.value = 0L
+    }
+
+    /** Bit 请求在队列面板中展开睡眠定时选项。 */
+    private val _openSleepTimerPanelRequest = MutableStateFlow(0L)
+    val openSleepTimerPanelRequest: StateFlow<Long> = _openSleepTimerPanelRequest.asStateFlow()
+    fun requestOpenSleepTimerPanel() {
+        _openSleepTimerPanelRequest.value += 1L
+    }
+    fun consumeOpenSleepTimerPanelRequest() {
+        _openSleepTimerPanelRequest.value = 0L
+    }
+
+    /** Bit 请求打开投送面板。 */
+    private val _openCastSheetRequest = MutableStateFlow(0L)
+    val openCastSheetRequest: StateFlow<Long> = _openCastSheetRequest.asStateFlow()
+    fun requestOpenCastSheet() {
+        _openCastSheetRequest.value += 1L
+    }
+    fun consumeOpenCastSheetRequest() {
+        _openCastSheetRequest.value = 0L
+    }
+
+    /** 请求切换到音乐库的指定页签（如 LIKED）。 */
+    data class LibraryTabRequest(val id: Long = 0L, val tabKey: String = "")
+
+    private val _openLibraryTabRequest = MutableStateFlow(LibraryTabRequest())
+    val openLibraryTabRequest: StateFlow<LibraryTabRequest> = _openLibraryTabRequest.asStateFlow()
+    fun requestOpenLibraryTab(tabKey: String) {
+        _openLibraryTabRequest.value =
+            LibraryTabRequest(_openLibraryTabRequest.value.id + 1L, tabKey)
     }
 
 

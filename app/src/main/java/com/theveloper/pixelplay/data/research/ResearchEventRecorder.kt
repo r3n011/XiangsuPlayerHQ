@@ -5,9 +5,7 @@ import com.theveloper.pixelplay.data.database.MusicDao
 import com.theveloper.pixelplay.data.database.ResearchEventDao
 import com.theveloper.pixelplay.data.database.SongEntity
 import com.theveloper.pixelplay.data.database.SourceType
-import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
@@ -18,15 +16,15 @@ import javax.inject.Singleton
  * 听歌事件采集：播放会话结算后把一条事件写入 Room 待传队列。
  *
  * - 哈希：sha256(salt + 规范化文本)，规范化 = 去首尾空白 + 全小写 + 合并连续空格（规范 §4）
- * - 默认只存哈希；「明文上传」开关开启时额外落明文三列
+ * - 曲目字段一律落明文（服务端 v1 拒收缺 title/artist/album 的事件，PLAINTEXT_REQUIRED）；
+ *   哈希仅保留给 songKey 与服务端去重
  * - 保留策略：≤90 天、≤5000 条，插入后裁剪（规范 §7.2 保留期）
  * - 无法在统一歌曲表解析的歌（songId 非数字或已下架）直接跳过，不产脏数据
  */
 @Singleton
 class ResearchEventRecorder @Inject constructor(
     private val musicDao: MusicDao,
-    private val researchEventDao: ResearchEventDao,
-    private val userPreferencesRepository: UserPreferencesRepository
+    private val researchEventDao: ResearchEventDao
 ) {
 
     /**
@@ -44,7 +42,6 @@ class ResearchEventRecorder @Inject constructor(
         runCatching {
             val entity = songId.toLongOrNull()?.let { musicDao.getSongByIdOnce(it) }
                 ?: return@runCatching
-            val plaintext = userPreferencesRepository.researchPlaintextEnabledFlow.first()
             val nowSec = System.currentTimeMillis() / 1000
             val playedAt = if (playedAtSec in 1 until nowSec) playedAtSec else nowSec
             val durationSec = ((entity.duration / 1000).coerceAtLeast(0)).toInt()
@@ -65,9 +62,10 @@ class ResearchEventRecorder @Inject constructor(
                 skipped = !completed,
                 playMode = "sequential",
                 quality = mapQuality(entity),
-                plainTitle = entity.title.takeIf { plaintext },
-                plainArtist = entity.artistName.takeIf { plaintext },
-                plainAlbum = entity.albumName.takeIf { plaintext }
+                // 服务端契约：事件必须带明文曲目字段，缺失会被 PLAINTEXT_REQUIRED 拒绝
+                plainTitle = entity.title,
+                plainArtist = entity.artistName,
+                plainAlbum = entity.albumName
             )
             researchEventDao.insert(event)
             trimRetention(nowSec)

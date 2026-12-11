@@ -2068,8 +2068,219 @@
 <script src="ink-webgl.browser.js"></script>
 
 <script>
-  // 保存海报 / 分享链接 → 原生
+  /* ============================================================
+     保存海报 / 分享链接
+     - 用离屏 canvas 画一张 1080×1620 的真海报（不再截当前屏幕）
+     - 分享时把海报与关键数据交给原生，由原生上传服务端换取分享页
+     ============================================================ */
   (function () {
+    var W = 1080, H = 1620;
+    var FONT = '-apple-system, "PingFang SC", "Noto Sans CJK SC", "Helvetica Neue", sans-serif';
+
+    function num(value) { var n = Number(value); return isFinite(n) ? n : 0; }
+    function one(value) { return (Math.round(num(value) * 10) / 10).toFixed(1); }
+    function fmt(value) { return Math.round(num(value)).toLocaleString('en-US'); }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      r = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function ellipsize(ctx, text, maxWidth) {
+      text = String(text == null ? '' : text);
+      if (ctx.measureText(text).width <= maxWidth) return text;
+      var lo = 0, hi = text.length;
+      while (lo < hi) {
+        var mid = Math.ceil((lo + hi) / 2);
+        if (ctx.measureText(text.slice(0, mid) + '…').width <= maxWidth) lo = mid;
+        else hi = mid - 1;
+      }
+      return text.slice(0, lo) + '…';
+    }
+
+    function currentReport() {
+      return window.__REPORT_CURRENT__ || window.__REPORT__ || window.__REPORT_DEFAULTS__ || {};
+    }
+
+    window.__buildAnnualPoster = function () {
+      var r = currentReport();
+      var year = r.year || new Date().getFullYear();
+      var canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      var ctx = canvas.getContext('2d');
+
+      var bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
+      bg.addColorStop(0, '#0A0A0C');
+      bg.addColorStop(1, '#131017');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      function glow(cx, cy, radius, color) {
+        var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+        g.addColorStop(0, color);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+      }
+      glow(1040, 120, 620, 'rgba(255,90,31,0.36)');
+      glow(60, 1560, 700, 'rgba(46,160,140,0.24)');
+
+      // 年轮装饰：右上角按月度播放量画同心弧
+      var months = Array.isArray(r.monthly) ? r.monthly : [];
+      var maxMonth = Math.max.apply(null, months.concat([1]));
+      ctx.save();
+      ctx.translate(880, 250);
+      for (var i = 0; i < months.length; i++) {
+        var ratio = Math.max(0.04, num(months[i]) / maxMonth);
+        ctx.beginPath();
+        ctx.arc(0, 0, 66 + i * 15, -Math.PI * 0.9, -Math.PI * 0.9 + Math.PI * 2 * Math.min(1, ratio));
+        ctx.strokeStyle = 'rgba(255,255,255,' + (0.05 + ratio * 0.16).toFixed(3) + ')';
+        ctx.lineWidth = 7;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(244,241,232,0.55)';
+      ctx.font = '500 26px ' + FONT;
+      ctx.fillText('像素播放器 · XIANGSU PLAYER', 84, 128);
+
+      var yearGradient = ctx.createLinearGradient(84, 220, 700, 380);
+      yearGradient.addColorStop(0, '#FFC08A');
+      yearGradient.addColorStop(1, '#FF5A1F');
+      ctx.fillStyle = yearGradient;
+      ctx.font = '800 184px ' + FONT;
+      ctx.fillText(String(year), 78, 356);
+
+      ctx.fillStyle = '#F4F1E8';
+      ctx.font = '600 54px ' + FONT;
+      ctx.fillText('年度听歌报告', 86, 438);
+
+      ctx.font = '700 100px ' + FONT;
+      ctx.fillText(one(r.totalHours) + ' 小时', 86, 604);
+
+      ctx.fillStyle = 'rgba(244,241,232,0.62)';
+      ctx.font = '400 34px ' + FONT;
+      var summary = fmt(r.totalPlays) + ' 次播放 · ' + fmt(r.uniqueSongs) + ' 首歌 · ' +
+        fmt(r.uniqueArtists) + ' 位音乐人';
+      ctx.fillText(ellipsize(ctx, summary, 900), 86, 662);
+
+      ctx.strokeStyle = 'rgba(244,241,232,0.14)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(86, 722);
+      ctx.lineTo(994, 722);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(244,241,232,0.5)';
+      ctx.font = '600 26px ' + FONT;
+      ctx.fillText('年 度 歌 手', 86, 786);
+
+      var artists = Array.isArray(r.topArtists) ? r.topArtists.slice(0, 3) : [];
+      var y = 852;
+      artists.forEach(function (artist, index) {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(244,241,232,0.30)';
+        ctx.font = '700 40px ' + FONT;
+        ctx.fillText('0' + (index + 1), 86, y);
+
+        ctx.fillStyle = '#F4F1E8';
+        ctx.font = '600 44px ' + FONT;
+        ctx.fillText(ellipsize(ctx, artist && artist.name ? artist.name : '—', 560), 176, y);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = 'rgba(244,241,232,0.55)';
+        ctx.font = '400 30px ' + FONT;
+        ctx.fillText(fmt(artist && artist.plays) + ' 次', 994, y);
+        y += 86;
+      });
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(244,241,232,0.5)';
+      ctx.font = '600 26px ' + FONT;
+      ctx.fillText('年 度 单 曲', 86, 1096);
+
+      var song = r.topSong || {};
+      ctx.fillStyle = '#FFD9A8';
+      ctx.font = '700 54px ' + FONT;
+      ctx.fillText(ellipsize(ctx, song.title || '—', 900), 86, 1178);
+
+      ctx.fillStyle = 'rgba(244,241,232,0.6)';
+      ctx.font = '400 32px ' + FONT;
+      var songSub = [song.artist || '', song.plays ? fmt(song.plays) + ' 次' : ''].filter(Boolean).join(' · ');
+      ctx.fillText(ellipsize(ctx, songSub, 900), 86, 1234);
+
+      var keywords = (Array.isArray(r.keywords) ? r.keywords : []).filter(Boolean).slice(0, 4);
+      if (keywords.length) {
+        ctx.fillStyle = 'rgba(244,241,232,0.5)';
+        ctx.font = '600 26px ' + FONT;
+        ctx.fillText('年 度 关 键 词', 86, 1312);
+
+        ctx.font = '500 30px ' + FONT;
+        var x = 86;
+        keywords.forEach(function (word) {
+          var label = ellipsize(ctx, '#' + word, 300);
+          var chipWidth = ctx.measureText(label).width + 52;
+          if (x + chipWidth > 994) return;
+          roundRect(ctx, x, 1340, chipWidth, 66, 33);
+          ctx.fillStyle = 'rgba(255,255,255,0.07)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+          ctx.lineWidth = 2;
+          roundRect(ctx, x, 1340, chipWidth, 66, 33);
+          ctx.stroke();
+          ctx.fillStyle = '#F4F1E8';
+          ctx.fillText(label, x + 26, 1385);
+          x += chipWidth + 18;
+        });
+      }
+
+      ctx.strokeStyle = 'rgba(244,241,232,0.12)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(86, 1490);
+      ctx.lineTo(994, 1490);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(244,241,232,0.5)';
+      ctx.font = '400 26px ' + FONT;
+      ctx.fillText('回归本地音乐 · 自建曲库', 86, 1546);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(244,241,232,0.34)';
+      ctx.font = '500 26px ' + FONT;
+      ctx.fillText('xiangsudev.cn', 994, 1546);
+      ctx.textAlign = 'left';
+
+      return canvas.toDataURL('image/jpeg', 0.92);
+    };
+
+    function posterPayload() {
+      var report = currentReport();
+      var top = report.topSong || {};
+      var dataUrl = null;
+      try {
+        dataUrl = window.__buildAnnualPoster ? window.__buildAnnualPoster() : null;
+      } catch (e) {
+        dataUrl = null;
+      }
+      return {
+        dataUrl: dataUrl || undefined,
+        year: report.year,
+        hours: one(report.totalHours),
+        songs: fmt(report.uniqueSongs),
+        artists: fmt(report.uniqueArtists),
+        topSong: top.title || ''
+      };
+    }
+
     function post(type, payload) {
       try {
         if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.xsReport) {
@@ -2077,10 +2288,17 @@
         }
       } catch (e) {}
     }
+
     var save = document.getElementById('savePosterBtn');
     var share = document.getElementById('shareReportBtn');
-    if (save) save.addEventListener('click', function (e) { e.preventDefault(); post('savePoster'); });
-    if (share) share.addEventListener('click', function (e) { e.preventDefault(); post('share'); });
+    if (save) save.addEventListener('click', function (e) {
+      e.preventDefault();
+      post('savePoster', posterPayload());
+    });
+    if (share) share.addEventListener('click', function (e) {
+      e.preventDefault();
+      post('share', posterPayload());
+    });
   })();
 </script>
 </body>

@@ -21,9 +21,10 @@ class BackupFileValidator @Inject constructor(
     private val formatDetector: BackupFormatDetector
 ) {
     companion object {
-        const val MAX_BACKUP_SIZE_BYTES = 50L * 1024 * 1024 // 50 MB
+        const val MAX_BACKUP_SIZE_BYTES = 200L * 1024 * 1024 // 200 MB（协议上限）
         const val MAX_ZIP_RATIO = 100 // max decompressed/compressed ratio
-        private const val MAX_TOTAL_DECOMPRESSED_BYTES = 256L * 1024 * 1024
+        private const val MAX_TOTAL_DECOMPRESSED_BYTES = 512L * 1024 * 1024
+        private const val ASSETS_PREFIX = "assets/"
     }
 
     fun validate(uri: Uri): BackupValidationResult {
@@ -109,8 +110,8 @@ class BackupFileValidator @Inject constructor(
                             return
                         }
 
-                        // Only allow .json files and manifest
-                        if (!name.endsWith(".json")) {
+                        // 允许模块 JSON 与 assets/ 二进制；其它文件仅告警
+                        if (!name.endsWith(".json") && !name.startsWith(ASSETS_PREFIX)) {
                             errors.add(ValidationError("ZIP_UNEXPECTED_ENTRY", "Unexpected file in backup: $name", severity = Severity.WARNING))
                         }
 

@@ -597,7 +597,7 @@ class McpToolRegistry @Inject constructor(
             "home" -> Screen.Home.route
             "search" -> Screen.Search.route
             "library" -> Screen.Library.route
-            "ai_assistant" -> Screen.AiAssistant.route
+            "ai_assistant" -> Screen.Bit.route
             "ai_mix" -> Screen.AiMixScreen.route
             "daily_mix" -> Screen.DailyMixScreen.route
             "stats" -> Screen.Stats.route

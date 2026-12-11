@@ -321,7 +321,8 @@ class PlayerViewModelTest {
             glyphMatrixController = mockk(relaxed = true),
             audioVisualizer = mockk(relaxed = true),
             playbackSourceStatusHolder = com.theveloper.pixelplay.data.playback.PlaybackSourceStatusHolder(),
-            onlineSourceResolver = mockk(relaxed = true)
+            onlineSourceResolver = mockk(relaxed = true),
+            transitionMixEngine = mockk(relaxed = true)
         )
     }
 

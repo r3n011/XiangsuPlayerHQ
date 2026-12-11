@@ -236,6 +236,14 @@ fun SearchScreen(
     // ⚡ 在线搜索仅在「提交」时触发（回车/搜索按钮），避免边输入边请求触发接口风控；
     //    submittedQuery 记录最近一次提交的关键词，在线搜索的 LaunchedEffect 只依赖它。
     var submittedQuery by rememberSaveable { mutableStateOf(playerViewModel.searchQuery) }
+    // Bit / 外部入口带关键词打开搜索时，把关键词同步进本地输入框并提交一次。
+    LaunchedEffect(playerViewModel.searchQuery) {
+        val external = playerViewModel.searchQuery
+        if (external.isNotBlank() && external != searchQuery) {
+            searchQuery = external
+            submittedQuery = external
+        }
+    }
     // ⚡ 提交计数：即使关键词与上次相同（如失败后重试），点击搜索/回车也能再次触发在线搜索
     var submitTick by rememberSaveable { mutableStateOf(0) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }

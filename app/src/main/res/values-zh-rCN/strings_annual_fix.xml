@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="annual_empty_title">%1$d 还没有足够的播放记录</string>
+    <string name="annual_empty_subtitle">再听听，年底再来看看。</string>
+    <string name="annual_back">返回</string>
+    <string name="annual_save_success">海报已保存到相册</string>
+    <string name="annual_save_failed">海报保存失败</string>
+    <string name="annual_share_failed">分享失败</string>
+    <string name="annual_share_chooser">分享年度报告</string>
+    <string name="annual_share_uploading">正在生成分享链接…</string>
+    <string name="annual_share_text">我的 %1$d 年度听歌报告 · 像素播放器\n%2$s</string>
+</resources>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transition_settings_title">智能过渡</string>
+    <string name="transition_back">返回</string>
+    <string name="transition_entry_subtitle">按 BPM 与音频接缝自动混音</string>
+
+    <string name="transition_status_enabled">已启用</string>
+    <string name="transition_status_disabled">未启用</string>
+    <string name="transition_status_summary">模式：%1$s · 已开启 %2$d/12 项效果</string>
+
+    <string name="transition_enable_section">开关</string>
+    <string name="transition_enable_title">启用智能过渡</string>
+    <string name="transition_enable_subtitle">关闭后完全回到播完切歌，不做重叠混音。</string>
+
+    <string name="transition_mode_section">过渡</string>
+    <string name="transition_mode_off">关闭</string>
+    <string name="transition_mode_fixed">按时长</string>
+    <string name="transition_mode_smart">智能</string>
+    <string name="transition_duration">重叠时长</string>
+    <string name="transition_duration_value">%1$.1f 秒</string>
+    <string name="transition_mode_footer">按时长：固定重叠所选秒数。智能：从尾段留白、持续低能量或确认的能量下降中寻找接缝，再按两首的 BPM 与能量选择 BEAT、FILTER、CUT 或 AMBIENT 风格。</string>
+
+    <string name="transition_mixing_section">混音</string>
+    <string name="transition_effects_section">效果</string>
+
+    <string name="transition_bass_swap_title">低频交换</string>
+    <string name="transition_bass_swap_subtitle">把低频从当前歌曲逐步交给下一首。</string>
+    <string name="transition_loudness_match_title">响度匹配</string>
+    <string name="transition_loudness_match_subtitle">把两首歌的电平控制在正负 3 dB 以内。</string>
+    <string name="transition_limiter_title">软限幅</string>
+    <string name="transition_limiter_subtitle">在 -1 dBFS 处压住峰值，避免削波。</string>
+    <string name="transition_beat_sync_title">节拍同步</string>
+    <string name="transition_beat_sync_subtitle">把下一首首拍对齐到当前歌曲的小节网格。</string>
+    <string name="transition_spectral_blend_title">分频交接</string>
+    <string name="transition_spectral_blend_subtitle">高频、中频、低频分层依次交接。</string>
+    <string name="transition_voice_hold_title">人声保持</string>
+    <string name="transition_voice_hold_subtitle">当前歌曲人声未唱完时保持到句尾。</string>
+    <string name="transition_vocal_duck_title">人声回避</string>
+    <string name="transition_vocal_duck_subtitle">人声活跃时压低下一首的中频层。</string>
+
+    <string name="transition_dj_fx_title">DJ 效果</string>
+    <string name="transition_dj_fx_subtitle">启用滤波、回声与高频 gate 等交接效果。</string>
+    <string name="transition_beat_repeat_title">节拍循环</string>
+    <string name="transition_beat_repeat_subtitle">在交接前循环最后半拍。</string>
+    <string name="transition_echo_out_title">回声收尾</string>
+    <string name="transition_echo_out_subtitle">给当前歌曲加上收尾回声。</string>
+    <string name="transition_filter_sweep_title">滤波对扫</string>
+    <string name="transition_filter_sweep_subtitle">用低通扫频把当前歌曲逐渐闷化。</string>
+    <string name="transition_dsp_title">实时混音 DSP</string>
+    <string name="transition_dsp_subtitle">实时应用混音链；若出现异常可先关闭。</string>
+
+    <string name="transition_footer">仅对本地文件做离线分析；在线流没有 BPM 时退回较短的固定重叠。</string>
+
+    <string name="settings_search_keyword_transition">智能过渡</string>
+</resources>

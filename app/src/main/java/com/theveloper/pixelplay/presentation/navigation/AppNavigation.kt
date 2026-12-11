@@ -12,20 +12,32 @@ import com.theveloper.pixelplay.presentation.screens.DeviceCapabilitiesScreen
 import com.theveloper.pixelplay.presentation.screens.ResearchLegalScreen
 import com.theveloper.pixelplay.presentation.screens.ResearchNoticesScreen
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import androidx.annotation.OptIn
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,7 +46,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.theveloper.pixelplay.R
 import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -47,6 +61,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import com.theveloper.pixelplay.data.preferences.LaunchTab
 import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
+import com.theveloper.pixelplay.data.share.ShareLinkCodec
 import com.theveloper.pixelplay.presentation.screens.AlbumDetailScreen
 import com.theveloper.pixelplay.presentation.screens.AccountsScreen
 import com.theveloper.pixelplay.presentation.screens.SourceMarketScreen
@@ -56,7 +71,19 @@ import com.theveloper.pixelplay.presentation.screens.ArtistSettingsScreen
 import com.theveloper.pixelplay.presentation.screens.DailyMixScreen
 import com.theveloper.pixelplay.presentation.screens.DailyRecommendScreen
 import com.theveloper.pixelplay.presentation.screens.AiMixScreen
-import com.theveloper.pixelplay.presentation.screens.AiAssistantScreen
+import com.theveloper.pixelplay.presentation.bit.BitChatScreen
+import com.theveloper.pixelplay.presentation.bit.BitHostBridge
+import com.theveloper.pixelplay.presentation.bit.BitSettingsScreen
+import com.theveloper.pixelplay.presentation.bit.BitStageHost
+import com.theveloper.pixelplay.presentation.bit.BitStageAnchors
+import com.theveloper.pixelplay.presentation.bit.BitStageHudHeight
+import com.theveloper.pixelplay.presentation.bit.BitStageOverlay
+import com.theveloper.pixelplay.presentation.bit.LocalBitStageBottomInset
+import com.theveloper.pixelplay.presentation.bit.rememberBitHost
+import com.theveloper.pixelplay.data.bit.BitStageController
+import com.theveloper.pixelplay.data.bit.BitUiIntent
+import com.theveloper.pixelplay.data.bit.BitUiIntentBus
+import com.theveloper.pixelplay.presentation.components.LocalMiniPlayerSlotHeight
 import com.theveloper.pixelplay.presentation.screens.DotDeviceSettingsScreen
 import com.theveloper.pixelplay.presentation.screens.EditTransitionScreen
 import com.theveloper.pixelplay.presentation.screens.ExperimentalSettingsScreen
@@ -74,13 +101,16 @@ import com.theveloper.pixelplay.presentation.screens.AboutScreen
 import com.theveloper.pixelplay.presentation.screens.StatsScreen
 import com.theveloper.pixelplay.presentation.annual.AnnualReportScreen
 import com.theveloper.pixelplay.presentation.screens.SettingsCategoryScreen
+import com.theveloper.pixelplay.presentation.transition.TransitionSettingsScreen
 import com.theveloper.pixelplay.presentation.screens.PlayerLyricsAppearanceScreen
 import com.theveloper.pixelplay.presentation.screens.ToplistDetailScreen
 import com.theveloper.pixelplay.presentation.screens.EqualizerScreen
 import com.theveloper.pixelplay.presentation.screens.LxMusicScreen
 import com.theveloper.pixelplay.presentation.viewmodel.PlaylistViewModel
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.PlayerSheetState
 import com.theveloper.pixelplay.presentation.components.ScreenWrapper
 
 import com.theveloper.pixelplay.presentation.netease.chat.ChatScreen
@@ -145,15 +175,219 @@ fun AppNavigation(
         previousRouteBeforeHome = currentNavRoute
     }
 
+    // ── Bit 智能体：进程级单例 + 真实桥接 + 执行舞台 ─────────────────────
+    val bitHost = rememberBitHost()
+    val bitStageHost = remember { BitStageHost() }
+    val bitStageState by bitStageHost.state.collectAsStateWithLifecycle()
+    val bitStageInsetTarget = if (bitStageState.visible) BitStageHudHeight else 0.dp
+    val bitStageInset by animateDpAsState(
+        targetValue = bitStageInsetTarget,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "bitStageBottomInset"
+    )
+
+    LaunchedEffect(bitHost, playerViewModel) {
+        bitHost.engine.stageController = bitStageHost
+        bitHost.bridgeHolder.bridge = BitHostBridge(
+            playerViewModel = playerViewModel,
+            defaultBridge = bitHost.defaultBridge,
+            playbackStateHolder = bitHost.playbackStateHolder,
+            dualPlayerEngine = bitHost.dualPlayerEngine,
+            castStateHolder = bitHost.castStateHolder,
+            tabProvider = { navController.currentDestination?.route.orEmpty() },
+            depthProvider = {
+                navController.currentBackStack.value.size.coerceAtLeast(1) - 1
+            }
+        )
+    }
+    // ⚡ 进程级常驻：真实桥只注入一次并保留到进程结束；离开导航页不再回落到默认桥，
+    //    这样任何页面（含无 Bit 页）的播放 / 队列 / 收藏 / 投送工具都可用。
+    DisposableEffect(bitHost) {
+        onDispose {
+            bitHost.engine.stageController = BitStageController.Noop
+        }
+    }
+
+    LaunchedEffect(bitStageState.visible) {
+        if (!bitStageState.visible) BitStageAnchors.clearAll()
+    }
+
+    val context = LocalContext.current
+    val shareViaApp = stringResource(R.string.player_share_via_app)
+    var bitLandscapeRequested by remember { mutableStateOf(false) }
+    val navigateOrFail: (String) -> Unit = { route ->
+        if (!navController.navigateSafely(route)) error("页面跳转失败：$route")
+    }
+    // 横屏请求在播放器收起后复位为跟随系统，避免离开播放器仍被锁在横屏。
+    LaunchedEffect(playerViewModel, context) {
+        playerViewModel.sheetState.collect { sheetState ->
+            if (sheetState == PlayerSheetState.COLLAPSED && bitLandscapeRequested) {
+                (context as? Activity)?.requestedOrientation =
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                bitLandscapeRequested = false
+            }
+        }
+    }
+
+    LaunchedEffect(navController, playerViewModel, context) {
+        BitUiIntentBus.requests.collect { request ->
+            val handled = runCatching {
+                when (val intent = request.intent) {
+                    is BitUiIntent.Toast -> playerViewModel.sendToast(intent.message)
+                    is BitUiIntent.OpenFullPlayer -> {
+                        playerViewModel.showPlayer()
+                        playerViewModel.expandPlayerSheet()
+                    }
+                    is BitUiIntent.OpenLyrics -> {
+                        playerViewModel.showPlayer()
+                        playerViewModel.expandPlayerSheet()
+                        playerViewModel.requestOpenLyricsSheet()
+                    }
+                    is BitUiIntent.OpenLandscape -> {
+                        playerViewModel.showPlayer()
+                        playerViewModel.expandPlayerSheet()
+                        (context as? Activity)?.let { activity ->
+                            activity.requestedOrientation =
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            bitLandscapeRequested = true
+                        }
+                    }
+                    is BitUiIntent.OpenShare -> {
+                        val song = playerViewModel.stablePlayerState.value.currentSong
+                            ?: error("当前没有播放中的歌曲")
+                        val link = ShareLinkCodec.encodeSong(song)
+                        val text = buildString {
+                            append("《${song.title}》")
+                            if (song.displayArtist.isNotBlank()) {
+                                append(" — ${song.displayArtist}")
+                            }
+                            link?.let { append("\n$it") }
+                            append("\n$shareViaApp")
+                        }
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        val chooser = Intent.createChooser(sendIntent, null)
+                        val activity = context as? Activity
+                        if (activity != null) {
+                            activity.startActivity(chooser)
+                        } else {
+                            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(chooser)
+                        }
+                    }
+                    is BitUiIntent.ShareCurrentPlaylist -> {
+                        val uiState = playerViewModel.playerUiState.value
+                        val queue = uiState.currentPlaybackQueue
+                        if (queue.isEmpty()) error("当前播放队列为空")
+                        val name = uiState.currentQueueSourceName
+                        val link = ShareLinkCodec.encode(queue, name)
+                        val text = buildString {
+                            append("《$name》共 ${queue.size} 首")
+                            link?.let { append("\n$it") }
+                        }
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        val chooser = Intent.createChooser(sendIntent, null)
+                        val activity = context as? Activity
+                        if (activity != null) {
+                            activity.startActivity(chooser)
+                        } else {
+                            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(chooser)
+                        }
+                    }
+                    is BitUiIntent.OpenQueue -> playerViewModel.requestOpenQueueSheet()
+                    is BitUiIntent.OpenSleepTimer -> {
+                        val minutes = intent.minutes
+                        if (minutes != null && minutes > 0) {
+                            playerViewModel.setSleepTimer(minutes)
+                        } else {
+                            playerViewModel.requestOpenQueueSheet()
+                            playerViewModel.requestOpenSleepTimerPanel()
+                        }
+                    }
+                    is BitUiIntent.OpenCastPanel -> {
+                        playerViewModel.showPlayer()
+                        playerViewModel.expandPlayerSheet()
+                        playerViewModel.requestOpenCastSheet()
+                    }
+                    is BitUiIntent.OpenFavorites -> {
+                        val index = playerViewModel.libraryTabsFlow.value.indexOf("LIKED")
+                        if (index < 0) error("收藏页签已在音乐库中隐藏")
+                        playerViewModel.saveLastLibraryTabIndex(index)
+                        playerViewModel.requestOpenLibraryTab("LIKED")
+                        navigateOrFail(Screen.Library.route)
+                    }
+                    is BitUiIntent.OpenSearch -> {
+                        val query = intent.query.orEmpty()
+                        playerViewModel.updateSearchQuery(query)
+                        if (query.isNotBlank()) playerViewModel.onSearchQuerySubmitted(query)
+                        navigateOrFail(Screen.Search.route)
+                    }
+                    is BitUiIntent.OpenPlaylist -> navigateOrFail(
+                        Screen.PlaylistDetail.createRoute(intent.playlistId)
+                    )
+                    is BitUiIntent.OpenPluginCenter -> navigateOrFail(
+                        Screen.PluginCenter.route
+                    )
+                    is BitUiIntent.OpenSettingsCategory -> navigateOrFail(
+                        Screen.SettingsCategory.createRoute(intent.categoryId)
+                    )
+                    is BitUiIntent.SwitchTab -> {
+                        val route = when (intent.tab) {
+                            "library" -> Screen.Library.route
+                            "settings" -> Screen.Settings.route
+                            else -> Screen.Home.route
+                        }
+                        navigateOrFail(route)
+                    }
+                    is BitUiIntent.OpenRoute -> {
+                        val route = bitRouteForKey(intent.key)
+                        if (route == null) error("未知页面 ${intent.key}")
+                        navigateOrFail(route)
+                    }
+                    is BitUiIntent.OpenAlbum -> navigateOrFail(
+                        Screen.AlbumDetail.createRoute(intent.albumId)
+                    )
+                    is BitUiIntent.OpenArtist -> navigateOrFail(
+                        Screen.ArtistDetail.createRoute(intent.artistId)
+                    )
+                    is BitUiIntent.OpenAnnualReport -> navigateOrFail(
+                        Screen.AnnualReport.createRoute(intent.year)
+                    )
+                    is BitUiIntent.Back -> navController.popBackStack()
+                    is BitUiIntent.GoHome -> {
+                        val ok = navController.navigateSafely(Screen.Home.route) {
+                            popUpTo(Screen.Home.route) { inclusive = true }
+                        }
+                        if (!ok) error("页面跳转失败：home")
+                    }
+                }
+            }.isSuccess
+            BitUiIntentBus.complete(request, handled)
+        }
+    }
+
     startDestination?.let { initialRoute ->
-        NavHost(
-            navController = navController,
-            startDestination = initialRoute,
-            enterTransition = { aospSharedAxisEnter() },
-            exitTransition = { aospSharedAxisExit() },
-            popEnterTransition = { aospSharedAxisPopEnter() },
-            popExitTransition = { aospSharedAxisPopExit() }
-        ) {
+        CompositionLocalProvider(LocalBitStageBottomInset provides bitStageInset) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                NavHost(
+                    navController = navController,
+                    startDestination = initialRoute,
+                    // ⚡ 执行舞台底部让位统一在这一层处理：HUD 上屏时整条导航栈（含 Bit 聊天页、
+                    //    详情页、设置分类等所有 composable 目标）一起向上让出 HUD 高度，
+                    //    各页面不再各自叠加 LocalBitStageBottomInset，避免双倍留白。
+                    //    全屏播放器在 MainActivity 的独立层里，不经过 NavHost，沉浸模式不受影响。
+                    modifier = Modifier.padding(bottom = bitStageInset),
+                    enterTransition = { aospSharedAxisEnter() },
+                    exitTransition = { aospSharedAxisExit() },
+                    popEnterTransition = { aospSharedAxisPopEnter() },
+                    popExitTransition = { aospSharedAxisPopExit() }
+                ) {
             // Tab 路由: 占位背景，用于预测返回手势时露出正确的背景色（实际内容由 TabContentHost 渲染）
             composable(
                 Screen.Home.route,
@@ -449,31 +683,39 @@ fun AppNavigation(
                 }
             }
             composable(
-                Screen.AiAssistant.route,
+                Screen.Bit.route,
             ) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
-                    AiAssistantScreen(
-                        onBackClick = { navController.popBackStack() },
-                        onNavigateToSettings = { category ->
-                            navController.navigateSafely(Screen.SettingsCategory.createRoute(category.id))
+                    BitChatScreen(
+                        host = bitHost,
+                        onBack = { navController.popBackStack() },
+                        onOpenSettings = {
+                            navController.navigateSafely(Screen.BitSettings.route)
                         },
-                        playerViewModel = playerViewModel,
-                        onOpenAlbum = { song ->
-                            // 聊天结果只有专辑名；先查本地库，查不到再用网易云歌曲 id 反查真实专辑 id
-                            val neteaseId = if (song.source.equals("wy", ignoreCase = true)) {
-                                song.id.toLongOrNull()
-                            } else null
-                            playerViewModel.resolveChatAlbumId(song.albumName, neteaseId) { albumId ->
-                                if (albumId != null && albumId > 0L) {
-                                    navController.navigateSafely(Screen.AlbumDetail.createRoute(albumId))
-                                } else {
-                                    android.widget.Toast.makeText(
-                                        navController.context,
-                                        com.theveloper.pixelplay.R.string.album_not_found,
-                                        android.widget.Toast.LENGTH_SHORT
-                                    ).show()
-                                }
+                        onOpenSettingsCategory = { categoryId ->
+                            navController.navigateSafely(
+                                Screen.SettingsCategory.createRoute(categoryId)
+                            )
+                        }
+                    )
+                }
+            }
+            composable(
+                Screen.BitSettings.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    BitSettingsScreen(
+                        host = bitHost,
+                        onBack = { navController.popBackStack() },
+                        onOpenChat = {
+                            if (!navController.popBackStack(Screen.Bit.route, inclusive = false)) {
+                                navController.navigateSafely(Screen.Bit.route)
                             }
+                        },
+                        onOpenAiSettings = {
+                            navController.navigateSafely(
+                                Screen.SettingsCategory.createRoute("ai_integration")
+                            )
                         }
                     )
                 }
@@ -614,6 +856,15 @@ fun AppNavigation(
                     PlayerProgressStyleSettingsScreen(
                         playerViewModel = playerViewModel,
                         settingsViewModel = hiltViewModel(),
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+            }
+            composable(
+                Screen.TransitionSettings.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    TransitionSettingsScreen(
                         onBackClick = { navController.popBackStack() }
                     )
                 }
@@ -953,9 +1204,37 @@ fun AppNavigation(
                     )
                 }
             }
+        }
 
+        BitStageOverlay(
+            stageState = bitStageState,
+            onStop = { bitHost.session.stop() },
+            bottomInset = LocalMiniPlayerSlotHeight.current +
+                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        )
         }
     }
+    }
+}
+
+private fun bitRouteForKey(key: String): String? = when (key) {
+    "home" -> Screen.Home.route
+    "library" -> Screen.Library.route
+    "search" -> Screen.Search.route
+    "settings" -> Screen.Settings.route
+    "stats" -> Screen.Stats.route
+    "recentlyPlayed" -> Screen.RecentlyPlayed.route
+    "dailyRecommend" -> Screen.DailyRecommendScreen.route
+    "aiMix" -> Screen.AiMixScreen.route
+    "downloadManager" -> Screen.DownloadManager.route
+    "pluginCenter" -> Screen.PluginCenter.route
+    "equalizer" -> Screen.Equalizer.route
+    "playback", "appearance", "download", "ai_integration", "research",
+    "web_remote", "plugins", "behavior", "backup_restore", "device_capabilities",
+    "about", "usb_exclusive", "soulseek_sharing", "api_management", "updates",
+    "glyph_matrix", "developer" -> Screen.SettingsCategory.createRoute(key)
+    "accounts" -> Screen.Accounts.route
+    else -> null
 }
 
 private fun String.toRoute(): String = when (this) {

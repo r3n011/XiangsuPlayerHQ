@@ -63,6 +63,7 @@ import coil.size.Size
 import com.theveloper.pixelplay.BottomNavItem
 import com.theveloper.pixelplay.MainActivity
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.presentation.bit.bitFocusable
 import com.theveloper.pixelplay.presentation.navigation.Screen
 import com.theveloper.pixelplay.presentation.navigation.navigateToTopLevelSafely
 import dev.chrisbanes.haze.hazeEffect
@@ -440,6 +441,7 @@ private fun LabeledNavItem(
         modifier = Modifier
             .width(NavLabeledItemWidth * dpiScale)
             .height(NavPillHeight * dpiScale)
+            .bitFocusable(navAnchorId(item.screen.route))
             .clip(RoundedCornerShape(percent = 50))
             .clickable(
                 interactionSource = interactionSource,
@@ -536,6 +538,7 @@ private fun FloatingNavItem(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .height(NavPillHeight * dpiScale)
+            .bitFocusable(navAnchorId(item.screen.route))
             .clip(RoundedCornerShape(percent = 50))
             .background(backgroundColor)
             .clickable(
@@ -634,6 +637,7 @@ private fun FloatingSearchButton(
         modifier = Modifier
             // 与导航胶囊组（NavGroupHeight=56dp）等高，避免矮一截导致顶边不对齐
             .size(NavGroupHeight * dpiScale)
+            .bitFocusable(navAnchorId(item.screen.route))
             .clip(CircleShape)
             .then(
                 if (blurEnabled) {

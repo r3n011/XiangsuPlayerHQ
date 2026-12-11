@@ -40,11 +40,12 @@ class ExternalBackupAdapter @Inject constructor() {
         val manifest = BackupManifest(
             schemaVersion = 1,
             appVersion = externalBackup.appVersion,
-            appVersionCode = 0,
+            buildNumber = "0",
             createdAt = createdAt,
             deviceInfo = DeviceInfo(
                 manufacturer = "",
                 model = externalBackup.deviceInfo.model,
+                systemVersion = externalBackup.deviceInfo.systemVersion,
                 androidVersion = parseSystemVersion(externalBackup.deviceInfo.systemVersion)
             ),
             modules = modulesInfo

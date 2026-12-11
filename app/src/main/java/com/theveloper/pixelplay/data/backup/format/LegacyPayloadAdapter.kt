@@ -62,7 +62,7 @@ class LegacyPayloadAdapter @Inject constructor() {
         val manifest = BackupManifest(
             schemaVersion = formatVersion,
             appVersion = "legacy",
-            appVersionCode = 0,
+            buildNumber = "0",
             createdAt = exportedAt,
             deviceInfo = DeviceInfo(),
             modules = modulesInfo

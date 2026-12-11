@@ -13,6 +13,9 @@ interface AiCacheDao {
     @Query("SELECT * FROM ai_cache WHERE promptHash = :hash")
     suspend fun getCache(hash: String): AiCacheEntity?
 
+    @Query("SELECT * FROM ai_cache")
+    suspend fun getAllCache(): List<AiCacheEntity>
+
     @Query("DELETE FROM ai_cache WHERE timestamp < :olderThanTimestamp")
     suspend fun clearOldCache(olderThanTimestamp: Long)
     

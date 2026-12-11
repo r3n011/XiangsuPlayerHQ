@@ -4,16 +4,18 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import com.google.gson.Gson
-import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
+import com.theveloper.pixelplay.data.backup.match.SongMatcher
+import com.theveloper.pixelplay.data.backup.model.BackupSection
+import com.theveloper.pixelplay.data.backup.model.ModuleRestoreReport
+import com.theveloper.pixelplay.data.backup.model.PlaylistEntry
+import com.theveloper.pixelplay.data.backup.model.PlaylistsPayload
+import com.theveloper.pixelplay.data.backup.model.RestoreMode
+import com.theveloper.pixelplay.data.backup.model.SongRef
+import com.theveloper.pixelplay.data.database.MusicDao
 import com.theveloper.pixelplay.data.model.Playlist
 import com.theveloper.pixelplay.data.model.SortOption
-import com.theveloper.pixelplay.data.backup.model.BackupSection
-import com.theveloper.pixelplay.data.database.MusicDao
-import com.theveloper.pixelplay.data.database.SongSummary
 import com.theveloper.pixelplay.data.preferences.PlaylistPreferencesRepository
-import com.theveloper.pixelplay.data.preferences.PreferenceBackupEntry
-import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
 import com.theveloper.pixelplay.di.BackupGson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -23,357 +25,158 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * playlists：歌单、歌曲顺序、排序方式、封面 Base64、跨端歌曲引用。
+ *
+ * merge：同 id 更新，否则新增；overwrite：先清空 LOCAL/AI 歌单再写入。
+ * 歌曲按 SongMatcher 解析，无法唯一匹配的条目丢弃并计入 unmatched。
+ */
 @Singleton
 class PlaylistsModuleHandler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val playlistPreferencesRepository: PlaylistPreferencesRepository,
-    private val userPreferencesRepository: UserPreferencesRepository,
     private val musicDao: MusicDao,
     @BackupGson private val gson: Gson
 ) : BackupModuleHandler {
 
     override val section = BackupSection.PLAYLISTS
 
+    override suspend fun estimateEntryCount(): Int = withContext(Dispatchers.IO) {
+        playlistPreferencesRepository.getPlaylistsOnce().count { it.source in LOCAL_SOURCES }
+    }
+
     override suspend fun export(): String = withContext(Dispatchers.IO) {
-        val allPlaylists = playlistPreferencesRepository.getPlaylistsOnce()
+        val index = musicDao.loadLocalSongIndex()
+        val playlists = playlistPreferencesRepository.getPlaylistsOnce()
+            .filter { it.source in LOCAL_SOURCES }
+            .map { playlist ->
+                PlaylistEntry(
+                    id = playlist.id,
+                    name = playlist.name,
+                    createdAtMs = playlist.createdAt,
+                    lastModifiedMs = playlist.lastModified,
+                    isAiGenerated = playlist.isAiGenerated,
+                    isQueueGenerated = playlist.isQueueGenerated,
+                    coverImageBase64 = readFileAsBase64(playlist.coverImageUri),
+                    coverColorArgb = playlist.coverColorArgb,
+                    coverIconName = playlist.coverIconName,
+                    coverShapeType = playlist.coverShapeType,
+                    coverShapeDetail1 = playlist.coverShapeDetail1,
+                    coverShapeDetail2 = playlist.coverShapeDetail2,
+                    coverShapeDetail3 = playlist.coverShapeDetail3,
+                    coverShapeDetail4 = playlist.coverShapeDetail4,
+                    source = playlist.source,
+                    songs = playlist.songIds.mapNotNull { index.refsById[it] }
+                )
+            }
+        val payload = PlaylistsPayload(
+            sortOption = playlistPreferencesRepository.playlistsSortOptionFlow.first(),
+            orderModes = playlistPreferencesRepository.playlistSongOrderModesFlow.first(),
+            playlists = playlists
+        )
+        gson.toJson(payload)
+    }
 
-        // Only export local/AI playlists — cloud playlists (Telegram, Netease, QQMusic)
-        // are tied to service auth and would be empty on restore
-        val playlists = allPlaylists.filter { it.source in LOCAL_SOURCES }
+    override suspend fun snapshot(): String = export()
 
-        // Build a set of cloud song IDs to exclude from backup
-        val cloudSongIds = buildCloudSongIdSet()
+    override suspend fun restore(payload: String, mode: RestoreMode): ModuleRestoreReport =
+        withContext(Dispatchers.IO) {
+            val parsed = runCatching { gson.fromJson(payload, PlaylistsPayload::class.java) }
+                .getOrNull() ?: PlaylistsPayload()
+            val index = musicDao.loadLocalSongIndex()
 
-        // Get metadata for local songs so we can match them on restore
-        val allLocalSummaries = musicDao.getAllLocalSongSummaries()
-        val summaryById = allLocalSummaries.associateBy { it.id.toString() }
-
-        // Filter cloud songs out of playlists and collect metadata
-        val songMetadata = mutableMapOf<String, SongMetadataEntry>()
-        val filteredPlaylists = playlists.map { playlist ->
-            val localSongIds = playlist.songIds.filter { id -> id !in cloudSongIds }
-            // Collect metadata for matched local songs
-            localSongIds.forEach { id ->
-                if (id !in songMetadata) {
-                    summaryById[id]?.let { summary ->
-                        songMetadata[id] = SongMetadataEntry(
-                            title = summary.title,
-                            artist = summary.artistName,
-                            album = summary.albumName,
-                            duration = summary.duration
-                        )
+            var unmatched = 0
+            val resolved = parsed.playlists.map { entry ->
+                val localIds = entry.songs.mapNotNull { song ->
+                    val candidate = SongMatcher.match(song, index.candidates)
+                    if (candidate == null) {
+                        unmatched++
+                        null
+                    } else {
+                        candidate.songId
                     }
                 }
+                entry to localIds
             }
-            playlist.copy(songIds = localSongIds)
+
+            val incoming = resolved.map { (entry, songIds) ->
+                entry.toPlaylist(songIds)
+            }.map { playlist ->
+                restoreCover(playlist, parsed.playlists.first { it.id == playlist.id }.coverImageBase64)
+            }
+
+            val current = playlistPreferencesRepository.getPlaylistsOnce()
+            val finalPlaylists = if (mode == RestoreMode.OVERWRITE) {
+                current.filterNot { it.source in LOCAL_SOURCES } + incoming
+            } else {
+                val merged = current.associateBy { it.id }.toMutableMap()
+                incoming.forEach { merged[it.id] = it }
+                merged.values.toList()
+            }
+
+            playlistPreferencesRepository.replaceAllPlaylists(finalPlaylists)
+            playlistPreferencesRepository.setPlaylistSongOrderModes(
+                if (mode == RestoreMode.OVERWRITE) parsed.orderModes
+                else playlistPreferencesRepository.playlistSongOrderModesFlow.first() + parsed.orderModes
+            )
+            parsed.sortOption?.takeIf { it.isNotBlank() }?.let {
+                playlistPreferencesRepository.setPlaylistsSortOption(it)
+            }
+
+            buildReport(
+                section = section,
+                restored = incoming.size,
+                skipped = (parsed.playlists.size - incoming.size).coerceAtLeast(0),
+                unmatched = unmatched
+            )
         }
 
-        // Encode cover images as Base64
-        val coverImages = mutableMapOf<String, String>()
-        filteredPlaylists.forEach { playlist ->
-            val uri = playlist.coverImageUri ?: return@forEach
-            readFileAsBase64(uri)?.let { coverImages[playlist.id] = it }
-        }
-
-        val payload = PlaylistsBackupPayload(
-            playlists = filteredPlaylists,
-            playlistSongOrderModes = playlistPreferencesRepository.playlistSongOrderModesFlow.first(),
-            playlistsSortOption = playlistPreferencesRepository.playlistsSortOptionFlow.first(),
-            songMetadata = songMetadata.ifEmpty { null },
-            coverImages = coverImages.ifEmpty { null }
-        )
-        gson.toJson(payload)
+    override suspend fun rollback(snapshot: String) {
+        restore(snapshot, RestoreMode.OVERWRITE)
     }
 
-    override suspend fun countEntries(): Int = withContext(Dispatchers.IO) {
-        val playlists = playlistPreferencesRepository.getPlaylistsOnce()
-            .count { it.source in LOCAL_SOURCES }
-        val orderModes = playlistPreferencesRepository.playlistSongOrderModesFlow.first()
-        val sortOption = playlistPreferencesRepository.playlistsSortOptionFlow.first()
-        playlists + orderModes.size + if (sortOption.isNotBlank()) 1 else 0
-    }
+    private fun PlaylistEntry.toPlaylist(songIds: List<String>): Playlist = Playlist(
+        id = id,
+        name = name,
+        songIds = songIds,
+        createdAt = createdAtMs,
+        lastModified = lastModifiedMs,
+        isAiGenerated = isAiGenerated,
+        isQueueGenerated = isQueueGenerated,
+        coverColorArgb = coverColorArgb,
+        coverIconName = coverIconName,
+        coverShapeType = coverShapeType,
+        coverShapeDetail1 = coverShapeDetail1,
+        coverShapeDetail2 = coverShapeDetail2,
+        coverShapeDetail3 = coverShapeDetail3,
+        coverShapeDetail4 = coverShapeDetail4,
+        source = source.ifBlank { "LOCAL" }
+    )
 
-    override suspend fun snapshot(): String = withContext(Dispatchers.IO) {
-        // Snapshot captures the current state as-is (including cloud songs) for rollback
-        val payload = PlaylistsBackupPayload(
-            playlists = playlistPreferencesRepository.getPlaylistsOnce(),
-            playlistSongOrderModes = playlistPreferencesRepository.playlistSongOrderModesFlow.first(),
-            playlistsSortOption = playlistPreferencesRepository.playlistsSortOptionFlow.first()
-        )
-        gson.toJson(payload)
-    }
-
-    override suspend fun restore(payload: String) = withContext(Dispatchers.IO) {
-        val element = JsonParser.parseString(payload)
-        if (element.isJsonArray) {
-            restoreLegacyPreferenceEntries(payload)
-            return@withContext
-        }
-
-        val parsed = runCatching {
-            gson.fromJson(payload, PlaylistsBackupPayload::class.java)
-        }.getOrNull() ?: PlaylistsBackupPayload()
-
-        val backupPlaylists = parsed.playlists.orEmpty()
-        val songMetadata = parsed.songMetadata
-        val coverImages = parsed.coverImages
-
-        // Resolve song IDs against the current device library
-        val resolvedPlaylists = if (songMetadata != null && songMetadata.isNotEmpty()) {
-            resolvePlaylists(backupPlaylists, songMetadata)
-        } else {
-            // No metadata available (legacy backup or snapshot rollback) — keep IDs as-is
-            backupPlaylists
-        }
-
-        // Restore cover images and update playlist URIs
-        val finalPlaylists = if (coverImages != null && coverImages.isNotEmpty()) {
-            restoreCoverImages(resolvedPlaylists, coverImages)
-        } else {
-            resolvedPlaylists
-        }
-
-        playlistPreferencesRepository.replaceAllPlaylists(finalPlaylists)
-        playlistPreferencesRepository.setPlaylistSongOrderModes(parsed.playlistSongOrderModes.orEmpty())
-        playlistPreferencesRepository.setPlaylistsSortOption(
-            parsed.playlistsSortOption ?: SortOption.PlaylistNameAZ.storageKey
-        )
-        userPreferencesRepository.clearLegacyUserPlaylists()
-    }
-
-    override suspend fun rollback(snapshot: String) = restore(snapshot)
-
-    // ---- Cover image helpers ----
-
-    private fun readFileAsBase64(path: String): String? {
-        return try {
+    private fun readFileAsBase64(path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        return runCatching {
             val file = File(path)
-            if (!file.exists() || file.length() == 0L) return null
-            val bytes = file.readBytes()
-            Base64.encodeToString(bytes, Base64.NO_WRAP)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to read cover image: $path", e)
-            null
-        }
+            if (!file.exists() || file.length() == 0L || file.length() > MAX_COVER_BYTES) return null
+            Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+        }.onFailure { Log.w(TAG, "Failed to read playlist cover: $path", it) }.getOrNull()
     }
 
-    private fun restoreCoverImages(
-        playlists: List<Playlist>,
-        coverImages: Map<String, String>
-    ): List<Playlist> {
-        return playlists.map { playlist ->
-            val base64 = coverImages[playlist.id] ?: return@map playlist
-            try {
-                val bytes = Base64.decode(base64, Base64.NO_WRAP)
-                val fileName = "playlist_cover_${playlist.id}.jpg"
-                val file = File(context.filesDir, fileName)
-                file.writeBytes(bytes)
-                playlist.copy(coverImageUri = file.absolutePath)
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to restore cover image for playlist ${playlist.id}", e)
-                playlist.copy(coverImageUri = null)
-            }
-        }
+    private fun restoreCover(playlist: Playlist, base64: String?): Playlist {
+        if (base64.isNullOrBlank()) return playlist
+        return runCatching {
+            val bytes = Base64.decode(base64, Base64.NO_WRAP)
+            if (bytes.size > MAX_COVER_BYTES) return playlist
+            val file = File(context.filesDir, "playlist_cover_${playlist.id}.jpg")
+            file.writeBytes(bytes)
+            playlist.copy(coverImageUri = file.absolutePath)
+        }.onFailure { Log.w(TAG, "Failed to restore playlist cover: ${playlist.id}", it) }
+            .getOrDefault(playlist)
     }
-
-    // ---- Song matching ----
-
-    /**
-     * Resolves backup song IDs to current device song IDs using metadata matching.
-     *
-     * Strategy:
-     * 1. Direct ID match + metadata verification → confirmed
-     * 2. If direct ID exists but metadata doesn't match → try metadata match (avoids false positives)
-     * 3. If direct ID doesn't exist → try metadata match
-     * 4. Metadata match: title + artist (case-insensitive), disambiguate with album + duration
-     * 5. No confident match → song is dropped from the playlist (kept as unresolved would risk false matches)
-     */
-    private suspend fun resolvePlaylists(
-        playlists: List<Playlist>,
-        songMetadata: Map<String, SongMetadataEntry>
-    ): List<Playlist> {
-        val localSummaries = musicDao.getAllLocalSongSummaries()
-        val currentSongsById = localSummaries.associateBy { it.id.toString() }
-
-        // Build index for metadata matching: normalized "title|artist" → list of candidates
-        val metadataIndex = mutableMapOf<String, MutableList<SongSummary>>()
-        localSummaries.forEach { song ->
-            val key = normalizeMatchKey(song.title, song.artistName)
-            metadataIndex.getOrPut(key) { mutableListOf() }.add(song)
-        }
-
-        // Build the resolution map: backup songId → resolved songId (or null if unresolved)
-        val resolutionCache = mutableMapOf<String, String?>()
-        var totalSongs = 0
-        var resolvedCount = 0
-        var unresolvedCount = 0
-
-        playlists.forEach { playlist ->
-            playlist.songIds.forEach { songId ->
-                if (songId !in resolutionCache) {
-                    totalSongs++
-                    val resolved = resolveSongId(songId, songMetadata, currentSongsById, metadataIndex)
-                    resolutionCache[songId] = resolved
-                    if (resolved != null) resolvedCount++ else unresolvedCount++
-                }
-            }
-        }
-
-        if (unresolvedCount > 0) {
-            Log.w(TAG, "Playlist restore: $resolvedCount/$totalSongs songs resolved, $unresolvedCount unresolved")
-        }
-
-        // Apply resolution to playlists, dropping unresolved songs
-        return playlists.map { playlist ->
-            val resolvedSongIds = playlist.songIds.mapNotNull { songId ->
-                resolutionCache[songId]
-            }
-            playlist.copy(songIds = resolvedSongIds)
-        }
-    }
-
-    private fun resolveSongId(
-        backupSongId: String,
-        songMetadata: Map<String, SongMetadataEntry>,
-        currentSongsById: Map<String, SongSummary>,
-        metadataIndex: Map<String, List<SongSummary>>
-    ): String? {
-        val meta = songMetadata[backupSongId]
-
-        // 1. Try direct ID match
-        val directMatch = currentSongsById[backupSongId]
-        if (directMatch != null) {
-            if (meta == null) {
-                // No metadata to verify — accept direct match (same-device restore)
-                return backupSongId
-            }
-            // Verify metadata matches to avoid false positives (e.g., reused MediaStore ID)
-            if (metadataMatches(meta, directMatch)) {
-                return backupSongId
-            }
-            // Direct ID exists but is a different song — fall through to metadata matching
-        }
-
-        // 2. No metadata available — can't do metadata matching
-        if (meta == null) {
-            return if (directMatch != null) backupSongId else null
-        }
-
-        // 3. Try metadata matching
-        val matchKey = normalizeMatchKey(meta.title, meta.artist)
-        val candidates = metadataIndex[matchKey] ?: return null
-
-        if (candidates.size == 1) {
-            return candidates[0].id.toString()
-        }
-
-        // Multiple candidates — disambiguate with album and duration
-        val albumMatch = candidates.filter { candidate ->
-            normalizeText(candidate.albumName) == normalizeText(meta.album)
-        }
-        if (albumMatch.size == 1) {
-            return albumMatch[0].id.toString()
-        }
-
-        // Try duration (within 2 second tolerance)
-        val durationCandidates = (albumMatch.ifEmpty { candidates }).filter { candidate ->
-            kotlin.math.abs(candidate.duration - meta.duration) <= DURATION_TOLERANCE_MS
-        }
-        if (durationCandidates.size == 1) {
-            return durationCandidates[0].id.toString()
-        }
-
-        // Ambiguous — no confident match
-        return null
-    }
-
-    private fun metadataMatches(meta: SongMetadataEntry, song: SongSummary): Boolean {
-        return normalizeText(meta.title) == normalizeText(song.title) &&
-            normalizeText(meta.artist) == normalizeText(song.artistName)
-    }
-
-    private fun normalizeMatchKey(title: String, artist: String): String {
-        return "${normalizeText(title)}|${normalizeText(artist)}"
-    }
-
-    private fun normalizeText(text: String): String {
-        return text.trim().lowercase()
-    }
-
-    private suspend fun buildCloudSongIdSet(): Set<String> {
-        val cloudIds = mutableSetOf<String>()
-        musicDao.getAllTelegramSongIds().mapTo(cloudIds) { it.toString() }
-        musicDao.getAllNeteaseSongIds().mapTo(cloudIds) { it.toString() }
-        musicDao.getAllGDriveSongIds().mapTo(cloudIds) { it.toString() }
-        musicDao.getAllQqMusicSongIds().mapTo(cloudIds) { it.toString() }
-        return cloudIds
-    }
-
-    // ---- Legacy format ----
-
-    private suspend fun restoreLegacyPreferenceEntries(payload: String) {
-        val type = TypeToken.getParameterized(List::class.java, PreferenceBackupEntry::class.java).type
-        val entries: List<PreferenceBackupEntry> = gson.fromJson(payload, type)
-
-        val playlists = entries.firstOrNull { it.key == LEGACY_USER_PLAYLISTS_KEY }
-            ?.stringValue
-            ?.let { raw ->
-                runCatching {
-                    val playlistType = TypeToken.getParameterized(List::class.java, Playlist::class.java).type
-                    gson.fromJson<List<Playlist>>(raw, playlistType)
-                }.getOrDefault(emptyList())
-            }
-            .orEmpty()
-
-        val playlistSongOrderModes = entries.firstOrNull { it.key == LEGACY_PLAYLIST_ORDER_MODES_KEY }
-            ?.stringValue
-            ?.let { raw ->
-                runCatching {
-                    val mapType = TypeToken.getParameterized(
-                        Map::class.java,
-                        String::class.java,
-                        String::class.java
-                    ).type
-                    gson.fromJson<Map<String, String>>(raw, mapType)
-                }.getOrDefault(emptyMap())
-            }
-            .orEmpty()
-
-        val playlistsSortOption = entries.firstOrNull { it.key == LEGACY_PLAYLIST_SORT_OPTION_KEY }
-            ?.stringValue
-            ?: SortOption.PlaylistNameAZ.storageKey
-
-        playlistPreferencesRepository.replaceAllPlaylists(playlists)
-        playlistPreferencesRepository.setPlaylistSongOrderModes(playlistSongOrderModes)
-        playlistPreferencesRepository.setPlaylistsSortOption(playlistsSortOption)
-        userPreferencesRepository.clearLegacyUserPlaylists()
-    }
-
-    // ---- Data classes ----
-
-    /** Song metadata stored alongside playlists for cross-device matching. */
-    data class SongMetadataEntry(
-        val title: String,
-        val artist: String,
-        val album: String,
-        val duration: Long
-    )
-
-    private data class PlaylistsBackupPayload(
-        val playlists: List<Playlist>? = null,
-        val playlistSongOrderModes: Map<String, String>? = null,
-        val playlistsSortOption: String? = null,
-        /** Song metadata for cross-device matching. Key = songId from backup. Null in legacy/snapshot payloads. */
-        val songMetadata: Map<String, SongMetadataEntry>? = null,
-        /** Base64-encoded cover images. Key = playlist ID. Null if no custom covers. */
-        val coverImages: Map<String, String>? = null
-    )
 
     companion object {
         private const val TAG = "PlaylistsModuleHandler"
-        private const val DURATION_TOLERANCE_MS = 2000L
-
-        /** Playlist sources that are backed up. Cloud-sourced playlists are excluded. */
+        private const val MAX_COVER_BYTES = 2L * 1024 * 1024
         private val LOCAL_SOURCES = setOf("LOCAL", "AI")
 
         const val LEGACY_USER_PLAYLISTS_KEY = "user_playlists_json_v1"

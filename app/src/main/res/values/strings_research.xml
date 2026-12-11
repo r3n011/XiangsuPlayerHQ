@@ -8,7 +8,7 @@
     <string name="research_not_participating_note">Everything works fine without joining.</string>
     <string name="research_collecting_title">Preparing your listening history</string>
     <string name="research_collecting_progress_fmt">Collected %1$d / %2$d plays</string>
-    <string name="research_ready_title">Ready — upload to get 300K Tokens</string>
+    <string name="research_ready_title">Upload once to get 300K Tokens</string>
     <string name="research_active_quota_fmt">This period %1$s / %2$s Tokens</string>
     <string name="research_active_quota_left_fmt">%1$s left</string>
     <string name="research_expires_fmt">Quota ends in %1$s</string>
@@ -103,6 +103,87 @@
     <string name="research_state_pending">Pending first upload</string>
     <string name="research_state_expired">Expired</string>
     <string name="research_state_disabled">Revoked</string>
+
+    <!-- Key card: full key + status tag -->
+    <string name="research_key_status_pending">Pending activation</string>
+    <string name="research_key_status_active">Active</string>
+    <string name="research_key_status_revoked">Revoked</string>
+    <string name="research_key_status_expired">Expired</string>
+    <string name="research_key_show">Show</string>
+    <string name="research_key_hide">Hide</string>
+    <string name="research_key_copy">Copy</string>
+    <string name="research_key_copied">License key copied</string>
+
+    <!-- Quota balance -->
+    <string name="research_section_quota">AI quota</string>
+    <string name="research_balance_fmt">%1$s left of %2$s Tokens</string>
+    <string name="research_quota_reset_fmt">Resets %1$s</string>
+    <string name="research_quota_reset_none">Reset date unavailable</string>
+    <string name="research_valid_until_fmt">Valid until %1$s</string>
+    <string name="research_expired_value">Expired</string>
+    <string name="research_none_value">—</string>
+    <string name="research_next_upload_fmt">Next auto upload %1$s</string>
+    <string name="research_next_upload_anytime">Auto upload available any time</string>
+    <string name="research_pending_events_fmt">%1$d plays waiting to upload</string>
+    <string name="research_pending_events_none">No plays waiting to upload</string>
+    <string name="research_upload_ready_note">Uploads are available any time — no minimum play count.</string>
+
+    <!-- Device name -->
+    <string name="research_device_name_label">Device name</string>
+    <string name="research_device_name_edit">Edit</string>
+    <string name="research_device_name_save">Save</string>
+    <string name="research_device_name_saved">Device name updated</string>
+    <string name="research_device_name_failed">Couldn\'t update the device name</string>
+    <string name="research_device_name_invalid">Device name must be 1–40 characters</string>
+
+    <!-- Join: captcha -->
+    <string name="research_captcha_title">Security check</string>
+    <string name="research_captcha_question_label">Answer this question</string>
+    <string name="research_captcha_answer_label">Your answer</string>
+    <string name="research_captcha_continue">Continue</string>
+    <string name="research_captcha_required">Complete the security check to continue</string>
+    <string name="research_captcha_required_action">Verify and continue</string>
+    <string name="research_captcha_invalid">Wrong answer — please try again</string>
+    <string name="research_captcha_expired">The check expired — please request a new one</string>
+    <string name="research_captcha_load_failed">Couldn\'t load the security check</string>
+    <string name="research_captcha_retry">Reload</string>
+    <string name="research_captcha_loading">Loading…</string>
+    <string name="research_captcha_expires_fmt">Valid until %1$s</string>
+
+    <!-- Withdrawn / unfreeze -->
+    <string name="research_withdrawn_title">Exited the program</string>
+    <string name="research_withdrawn_at_fmt">Exited on %1$s</string>
+    <string name="research_cooldown_until_fmt">Cooldown ends %1$s</string>
+    <string name="research_cooldown_until_none">Cooldown end date unavailable</string>
+    <string name="research_unfreeze_entry">Enter unfreeze code</string>
+    <string name="research_unfreeze_title">Unfreeze this device</string>
+    <string name="research_unfreeze_hint">Enter the unfreeze code provided by the program admin to restore participation.</string>
+    <string name="research_unfreeze_code_label">Unfreeze code</string>
+    <string name="research_unfreeze_confirm">Unfreeze</string>
+    <string name="research_unfreeze_success">Device unfrozen — you can join again</string>
+    <string name="research_unfreeze_failed">Couldn\'t unfreeze this device</string>
+    <string name="research_unfreeze_code_invalid">Invalid unfreeze code</string>
+    <string name="research_unfreeze_code_expired">Unfreeze code expired</string>
+    <string name="research_unfreeze_not_withdrawn">This device hasn\'t exited the program</string>
+    <string name="research_network_error">Network unavailable — try again later</string>
+
+    <!-- Key recovery / contact email -->
+    <string name="research_recover_entry">Already have a key? Recover with the last 4 digits</string>
+    <string name="research_recover_title">Recover license key</string>
+    <string name="research_recover_body">Enter the last 4 characters of your license key. Recovering generates a new signing key on this device and older installs stop working. Up to 6 lookups per hour.</string>
+    <string name="research_recover_suffix_label">Last 4 characters</string>
+    <string name="research_recover_email_label">Contact email (optional)</string>
+    <string name="research_recover_found_fmt">Found key %1$s</string>
+    <string name="research_recover_query">Look up key</string>
+    <string name="research_recover_apply">Restore to this device</string>
+    <string name="research_recover_failed">Recovery failed — try again later</string>
+    <string name="research_recover_not_found">No matching key found</string>
+    <string name="research_email_title">Contact email</string>
+    <string name="research_email_body">Optional. Only used to verify identity when recovering a key. No verification codes or marketing emails.</string>
+    <string name="research_email_row_label">Contact email (optional)</string>
+    <string name="research_email_not_set">Not set</string>
+    <string name="research_email_row_note">Only for key recovery verification. No codes or marketing emails.</string>
+    <string name="research_email_save_failed">Couldn\'t save the email</string>
 
     <!-- AI quota bar -->
     <string name="research_quota_bar_label">This period AI quota</string>

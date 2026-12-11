@@ -482,6 +482,15 @@ fun UnifiedPlayerSheetV2(
     }
 
     val castSheetState = rememberCastSheetState()
+    // Bit 请求：打开投送设备面板。
+    LaunchedEffect(playerViewModel) {
+        playerViewModel.openCastSheetRequest.collect { requestId ->
+            if (requestId > 0L) {
+                castSheetState.openCastSheet()
+                playerViewModel.consumeOpenCastSheetRequest()
+            }
+        }
+    }
     val sheetBackAndDragState = rememberSheetBackAndDragState(
         showPlayerContentArea = showPlayerContentArea,
         currentSheetContentState = currentSheetContentState

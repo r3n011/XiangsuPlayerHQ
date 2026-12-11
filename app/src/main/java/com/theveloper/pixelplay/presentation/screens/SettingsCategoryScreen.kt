@@ -6,6 +6,10 @@ import com.theveloper.pixelplay.utils.AppLocaleManager
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.components.PixelAlertDialog
 import com.theveloper.pixelplay.presentation.components.BackupModuleSelectionDialog
+import com.theveloper.pixelplay.presentation.components.BackupRestoreModeSelector
+import com.theveloper.pixelplay.presentation.components.BackupSensitiveWarningCard
+import com.theveloper.pixelplay.presentation.components.BackupSectionGroupedSelectionList
+import com.theveloper.pixelplay.presentation.components.RestoreResultDialog
 import com.theveloper.pixelplay.presentation.components.TranscodeCacheListDialog
 import com.theveloper.pixelplay.utils.TranscodeCacheManager
 import com.theveloper.pixelplay.utils.KuromojiEngine
@@ -251,7 +255,7 @@ import com.theveloper.pixelplay.data.backup.model.BackupOperationType
 import com.theveloper.pixelplay.data.backup.model.BackupSection
 import com.theveloper.pixelplay.data.backup.model.BackupFormat
 import com.theveloper.pixelplay.data.backup.model.BackupTransferProgressUpdate
-import com.theveloper.pixelplay.data.backup.model.ModuleRestoreDetail
+import com.theveloper.pixelplay.data.backup.model.RestoreMode
 import com.theveloper.pixelplay.data.backup.model.RestorePlan
 import com.theveloper.pixelplay.data.preferences.AppLanguage
 import com.theveloper.pixelplay.data.preferences.AppThemeMode
@@ -286,6 +290,7 @@ import com.theveloper.pixelplay.presentation.components.PlayerProgressStyle
 import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.model.SettingsCategory
 import com.theveloper.pixelplay.presentation.navigation.Screen
+import com.theveloper.pixelplay.presentation.bit.BitSettingsEntryCard
 import com.theveloper.pixelplay.presentation.viewmodel.LyricsRefreshProgress
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.SettingsViewModel
@@ -377,6 +382,11 @@ fun SettingsCategoryScreen(
     var exportSections by remember { mutableStateOf(BackupSection.defaultSelection) }
     var exportFormat by remember { mutableStateOf<BackupFormat>(BackupFormat.PXPL) }
     var importFileUri by remember { mutableStateOf<Uri?>(null) }
+    // 导出敏感数据前确认（credentials 已勾选时）
+    var showExportSensitiveConfirm by remember { mutableStateOf(false) }
+    // 恢复前二次确认（覆盖模式额外警示）
+    var showRestoreConfirm by remember { mutableStateOf(false) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var minSongDurationDraft by remember(uiState.minSongDuration) {
         mutableStateOf(uiState.minSongDuration.toFloat())
     }
@@ -591,6 +601,11 @@ fun SettingsCategoryScreen(
                ) {
                     when (category) {
                         SettingsCategory.AI_INTEGRATION -> {
+                            BitSettingsEntryCard(
+                                onClick = {
+                                    navController.navigateSafely(Screen.BitSettings.route)
+                                }
+                            )
                             AiIntegrationSettingsContent(settingsViewModel = settingsViewModel)
                         }
                         SettingsCategory.RESEARCH -> {
@@ -2370,6 +2385,13 @@ fun SettingsCategoryScreen(
                             }
 
                             SettingsSubsection(title = stringResource(R.string.setcat_queue_transitions)) {
+                                SettingsItem(
+                                    title = stringResource(R.string.transition_settings_title),
+                                    subtitle = stringResource(R.string.transition_entry_subtitle),
+                                    leadingIcon = { Icon(Icons.Rounded.SwapVert, null, tint = MaterialTheme.colorScheme.secondary) },
+                                    trailingIcon = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = { navController.navigateSafely(Screen.TransitionSettings.route) }
+                                )
                                 ThemeSelectorItem(
                                     label = stringResource(R.string.setcat_crossfade_label),
                                     description = stringResource(R.string.setcat_crossfade_desc),
@@ -2622,7 +2644,11 @@ fun SettingsCategoryScreen(
                                         )
                                     },
                                     primaryActionLabel = stringResource(R.string.setcat_select_export),
-                                    onPrimaryAction = { showExportDataDialog = true },
+                                    onPrimaryAction = {
+                                        // 预估全部模块的条目数，后续勾选变化也能立即显示。
+                                        settingsViewModel.refreshBackupEntryEstimates()
+                                        showExportDataDialog = true
+                                    },
                                     enabled = !uiState.isDataTransferInProgress
                                 )
                             }
@@ -3456,6 +3482,7 @@ fun SettingsCategoryScreen(
             title = stringResource(R.string.setcat_export_backup_title),
             supportingText = stringResource(R.string.backup_dialog_supporting_export),
             selectedSections = exportSections,
+            entryCounts = uiState.backupEntryEstimates,
             confirmLabel = stringResource(R.string.backup_confirm_export_pxpl),
             inProgress = uiState.isDataTransferInProgress,
             onDismiss = { showExportDataDialog = false },
@@ -3512,6 +3539,45 @@ fun SettingsCategoryScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showExportFormatDialog = false
+                    if (BackupSection.CREDENTIALS in exportSections) {
+                        // 勾选账号与凭据时，落盘前再确认一次。
+                        showExportSensitiveConfirm = true
+                    } else {
+                        val fileName = if (exportFormat == BackupFormat.EXTERNAL_PXPDAT) {
+                            "XiangsuPlayer_${System.currentTimeMillis()}.pxpbak"
+                        } else {
+                            backupFileNameFormat.format(System.currentTimeMillis())
+                        }
+                        exportLauncher.launch(fileName)
+                    }
+                }) {
+                    Text(stringResource(R.string.backup_confirm_export_pxpl))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExportFormatDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (showExportSensitiveConfirm) {
+        PixelAlertDialog(
+            icon = { Icon(painterResource(R.drawable.rounded_key_vertical_24), null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(stringResource(R.string.backup_sensitive_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.backup_sensitive_confirm_body,
+                        stringResource(R.string.backup_sensitive_items)
+                    )
+                )
+            },
+            onDismissRequest = { showExportSensitiveConfirm = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExportSensitiveConfirm = false
                     val fileName = if (exportFormat == BackupFormat.EXTERNAL_PXPDAT) {
                         "XiangsuPlayer_${System.currentTimeMillis()}.pxpbak"
                     } else {
@@ -3523,7 +3589,7 @@ fun SettingsCategoryScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showExportFormatDialog = false }) {
+                TextButton(onClick = { showExportSensitiveConfirm = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -3537,6 +3603,8 @@ fun SettingsCategoryScreen(
             ImportModuleSelectionDialog(
                 plan = restorePlan,
                 inProgress = uiState.isDataTransferInProgress,
+                restoreMode = restorePlan.restoreMode,
+                onRestoreModeChange = { settingsViewModel.setRestoreMode(it) },
                 onDismiss = {
                     showImportFlow = false
                     importFileUri = null
@@ -3548,9 +3616,11 @@ fun SettingsCategoryScreen(
                 },
                 onSelectionChanged = { settingsViewModel.updateRestorePlanSelection(it) },
                 onConfirm = {
-                    settingsViewModel.restoreFromPlan(importFileUri!!)
-                    showImportFlow = false
+                    // 不立即恢复：先二次确认（覆盖模式额外警示）
+                    pendingRestoreUri = importFileUri
                     importFileUri = null
+                    showImportFlow = false
+                    showRestoreConfirm = true
                 }
             )
         } else {
@@ -3572,6 +3642,77 @@ fun SettingsCategoryScreen(
                 onRemoveHistoryEntry = { settingsViewModel.removeBackupHistoryEntry(it) }
             )
         }
+    }
+
+    val pendingRestorePlan = uiState.restorePlan
+    if (showRestoreConfirm && pendingRestorePlan != null) {
+        val isOverwrite = pendingRestorePlan.restoreMode == RestoreMode.OVERWRITE
+        PixelAlertDialog(
+            icon = {
+                Icon(
+                    painter = painterResource(R.drawable.rounded_upload_file_24),
+                    contentDescription = null,
+                    tint = if (isOverwrite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text(stringResource(R.string.backup_restore_confirm_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.backup_restore_confirm_body,
+                            pendingRestorePlan.selectedModules.size,
+                            stringResource(
+                                if (isOverwrite) {
+                                    R.string.backup_restore_mode_overwrite_short
+                                } else {
+                                    R.string.backup_restore_mode_merge_short
+                                }
+                            )
+                        )
+                    )
+                    if (isOverwrite) {
+                        Text(
+                            text = stringResource(R.string.backup_restore_confirm_overwrite_warning),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            onDismissRequest = {
+                showRestoreConfirm = false
+                pendingRestoreUri = null
+                settingsViewModel.clearRestorePlan()
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val uri = pendingRestoreUri
+                    showRestoreConfirm = false
+                    pendingRestoreUri = null
+                    if (uri != null) {
+                        settingsViewModel.restoreFromPlan(uri)
+                    }
+                }) {
+                    Text(stringResource(R.string.backup_restore_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showRestoreConfirm = false
+                    pendingRestoreUri = null
+                    settingsViewModel.clearRestorePlan()
+                }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    uiState.restoreResult?.let { result ->
+        RestoreResultDialog(
+            result = result,
+            onDismiss = { settingsViewModel.dismissRestoreResult() }
+        )
     }
 
     // USB 设备选择对话框
@@ -3605,10 +3746,6 @@ private fun buildBackupSelectionSummary(context: Context, selected: Set<BackupSe
     } else {
         context.getString(R.string.backup_summary_partial, selected.size, total)
     }
-}
-
-private fun backupSectionIconRes(section: BackupSection): Int {
-    return section.iconRes
 }
 
 @Composable
@@ -3676,13 +3813,13 @@ private fun BackupSectionSelectionDialog(
     title: String,
     supportingText: String,
     selectedSections: Set<BackupSection>,
+    entryCounts: Map<BackupSection, Int>,
     confirmLabel: String,
     inProgress: Boolean,
     onDismiss: () -> Unit,
     onSelectionChanged: (Set<BackupSection>) -> Unit,
     onConfirm: () -> Unit
 ) {
-    val listState = rememberLazyListState()
     val selectedCount = selectedSections.size
     val totalCount = BackupSection.entries.size
     val transitionState = remember { MutableTransitionState(false) }
@@ -3905,157 +4042,29 @@ private fun BackupSectionSelectionDialog(
                                 }
                             }
 
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(BackupSection.entries, key = { it.key }) { section ->
-                                    val isSelected = section in selectedSections
-                                    BackupSectionSelectableCard(
-                                        section = section,
-                                        selected = isSelected,
-                                        enabled = !inProgress,
-                                        onToggle = {
-                                            onSelectionChanged(
-                                                if (isSelected) selectedSections - section else selectedSections + section
-                                            )
-                                        }
-                                    )
-                                }
+                            if (BackupSection.CREDENTIALS in selectedSections) {
+                                BackupSensitiveWarningCard()
                             }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-@Composable
-private fun BackupSectionSelectableCard(
-    section: BackupSection,
-    selected: Boolean,
-    enabled: Boolean,
-    detail: ModuleRestoreDetail? = null,
-    onToggle: () -> Unit
-) {
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-        } else {
-            Color.Transparent
-        },
-        label = "backup_section_border"
-    )
-    val borderWidth by animateDpAsState(
-        targetValue = if (selected) 2.5.dp else 1.dp,
-        label = "backup_section_border_width"
-    )
-    val iconContainerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        },
-        label = "backup_section_icon_bg"
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        label = "backup_section_icon_tint"
-    )
 
-    Surface(
-        onClick = onToggle,
-        enabled = enabled,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(width = borderWidth, color = borderColor),
-        tonalElevation = if (selected) 2.dp else 0.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    color = iconContainerColor,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(backupSectionIconRes(section)),
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = section.label,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = LocalAppFontFamily.current
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = section.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (detail != null && detail.entryCount > 0) {
-                        Text(
-                            text = stringResource(R.string.backup_entries_will_replace, detail.entryCount),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                }
-
-                Switch(
-                    checked = selected,
-                    onCheckedChange = { onToggle() },
-                    enabled = enabled,
-                    thumbContent = {
-                        AnimatedContent(
-                            targetState = selected,
-                            transitionSpec = { fadeIn(tween(100)) togetherWith fadeOut(tween(100)) },
-                            label = "switch_thumb_icon"
-                        ) { isSelected ->
-                            Icon(
-                                imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.Close,
-                                contentDescription = null,
-                                modifier = Modifier.size(SwitchDefaults.IconSize)
+                            BackupSectionGroupedSelectionList(
+                                availableSections = BackupSection.entries.toSet(),
+                                selectedSections = selectedSections,
+                                enabled = !inProgress,
+                                entryCounts = entryCounts,
+                                countText = { _, count ->
+                                    stringResource(R.string.backup_entries_estimated, count)
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(
+                                    bottom = MiniPlayerHeight +
+                                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                                        18.dp
+                                ),
+                                onSelectionChanged = onSelectionChanged
                             )
                         }
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary,
-                        checkedIconColor = MaterialTheme.colorScheme.primary,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                )
+                    }
+                }
             }
         }
     }
@@ -4605,6 +4614,8 @@ private fun BackupHistoryCard(
 private fun ImportModuleSelectionDialog(
     plan: RestorePlan,
     inProgress: Boolean,
+    restoreMode: RestoreMode,
+    onRestoreModeChange: (RestoreMode) -> Unit,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onSelectionChanged: (Set<BackupSection>) -> Unit,
@@ -4613,6 +4624,8 @@ private fun ImportModuleSelectionDialog(
     BackupModuleSelectionDialog(
         plan = plan,
         inProgress = inProgress,
+        restoreMode = restoreMode,
+        onRestoreModeChange = onRestoreModeChange,
         onDismiss = onDismiss,
         onBack = onBack,
         onSelectionChanged = onSelectionChanged,

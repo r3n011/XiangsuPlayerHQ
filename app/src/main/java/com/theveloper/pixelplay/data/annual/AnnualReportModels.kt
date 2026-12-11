@@ -133,6 +133,16 @@ data class AnnualReportSongMood(
     val imagery: String
 )
 
+/** 供 AI 歌词/情绪分析使用的歌曲引用（与 iOS AnnualReportSongRef 对齐，不进 HTML） */
+data class AnnualReportSongRef(
+    val songId: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val plays: Int,
+    val seconds: Double
+)
+
 /** 引擎输入：一条播放记录（与 iOS AnnualReportRecord 对齐） */
 data class AnnualReportRecord(
     val songId: String,

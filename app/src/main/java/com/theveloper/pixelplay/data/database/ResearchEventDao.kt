@@ -31,6 +31,13 @@ interface ResearchEventDao {
     @Query("DELETE FROM listen_events WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
+    /**
+     * 清掉没有明文曲目字段的旧事件：服务端 v1 会以 PLAINTEXT_REQUIRED 拒收整批，
+     * 这些行既无法补全也不该卡住队首。
+     */
+    @Query("DELETE FROM listen_events WHERE plain_title IS NULL OR plain_title = ''")
+    suspend fun deleteWithoutPlaintext(): Int
+
     /** 失败批次重试前，解除占用（换新 batchId 或清空标记） */
     @Query("UPDATE listen_events SET batch_id = NULL WHERE batch_id = :batchId")
     suspend fun clearBatchId(batchId: String)

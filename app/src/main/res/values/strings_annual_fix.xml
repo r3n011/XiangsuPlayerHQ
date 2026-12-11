@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="annual_empty_title">No listening records for %1$d yet</string>
+    <string name="annual_empty_subtitle">Listen a little more and come back at the end of the year.</string>
+    <string name="annual_back">Back</string>
+    <string name="annual_save_success">Poster saved to gallery</string>
+    <string name="annual_save_failed">Couldn\'t save the poster</string>
+    <string name="annual_share_failed">Couldn\'t share the report</string>
+    <string name="annual_share_chooser">Share annual report</string>
+    <string name="annual_share_uploading">Creating share link…</string>
+    <string name="annual_share_text">My %1$d annual music report · Xiangsu Player\n%2$s</string>
+</resources>

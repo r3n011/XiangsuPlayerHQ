@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transition_settings_title">Smart Transition</string>
+    <string name="transition_back">Back</string>
+    <string name="transition_entry_subtitle">BPM-aware seams, style and mix toggles</string>
+
+    <string name="transition_status_enabled">Enabled</string>
+    <string name="transition_status_disabled">Disabled</string>
+    <string name="transition_status_summary">Mode: %1$s · %2$d/12 effects on</string>
+
+    <string name="transition_enable_section">Switch</string>
+    <string name="transition_enable_title">Enable smart transition</string>
+    <string name="transition_enable_subtitle">When off, playback falls back to plain track switching with no overlap.</string>
+
+    <string name="transition_mode_section">Transition</string>
+    <string name="transition_mode_off">Off</string>
+    <string name="transition_mode_fixed">By duration</string>
+    <string name="transition_mode_smart">Smart</string>
+    <string name="transition_duration">Overlap duration</string>
+    <string name="transition_duration_value">%1$.1f s</string>
+    <string name="transition_mode_footer">By duration uses a fixed overlap. Smart finds a seam from silence, sustained low energy or a confirmed energy decline, then picks BEAT, FILTER, CUT or AMBIENT from BPM and energy.</string>
+
+    <string name="transition_mixing_section">Mixing</string>
+    <string name="transition_effects_section">Effects</string>
+
+    <string name="transition_bass_swap_title">Bass swap</string>
+    <string name="transition_bass_swap_subtitle">Hand the low band from the outgoing track to the next one.</string>
+    <string name="transition_loudness_match_title">Loudness match</string>
+    <string name="transition_loudness_match_subtitle">Level the two tracks within plus or minus 3 dB.</string>
+    <string name="transition_limiter_title">Soft limiter</string>
+    <string name="transition_limiter_subtitle">Catch peaks at -1 dBFS to avoid clipping.</string>
+    <string name="transition_beat_sync_title">Beat sync</string>
+    <string name="transition_beat_sync_subtitle">Align the next track first beat to the bar grid.</string>
+    <string name="transition_spectral_blend_title">Spectral blend</string>
+    <string name="transition_spectral_blend_subtitle">Cross high, mid and low bands in stages.</string>
+    <string name="transition_voice_hold_title">Voice hold</string>
+    <string name="transition_voice_hold_subtitle">Keep the outgoing vocal until its phrase ends.</string>
+    <string name="transition_vocal_duck_title">Vocal duck</string>
+    <string name="transition_vocal_duck_subtitle">Lower the incoming mid band while the vocal is active.</string>
+
+    <string name="transition_dj_fx_title">DJ effects</string>
+    <string name="transition_dj_fx_subtitle">Enable filter, echo and gate style handoff effects.</string>
+    <string name="transition_beat_repeat_title">Beat repeat</string>
+    <string name="transition_beat_repeat_subtitle">Loop the last half beat before the handoff.</string>
+    <string name="transition_echo_out_title">Echo out</string>
+    <string name="transition_echo_out_subtitle">Add a tail echo on the outgoing track.</string>
+    <string name="transition_filter_sweep_title">Filter sweep</string>
+    <string name="transition_filter_sweep_subtitle">Muffle the outgoing track with a low-pass sweep.</string>
+    <string name="transition_dsp_title">Realtime DSP</string>
+    <string name="transition_dsp_subtitle">Apply the mix chain in realtime. Disable if audio glitches.</string>
+
+    <string name="transition_footer">Analysis runs offline for local files only. Online streams fall back to a short fixed overlap when no BPM is available.</string>
+
+    <string name="settings_search_keyword_transition">smart transition</string>
+</resources>

@@ -11,6 +11,7 @@ import com.theveloper.pixelplay.data.model.TransitionResolution
 import com.theveloper.pixelplay.data.model.TransitionSource
 import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
 import com.theveloper.pixelplay.data.repository.TransitionRepository
+import com.theveloper.pixelplay.data.service.transition.TransitionMixEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +38,7 @@ class TransitionController @Inject constructor(
     private val engine: DualPlayerEngine,
     private val transitionRepository: TransitionRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
+    private val mixEngine: TransitionMixEngine,
 ) {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var transitionListener: Player.Listener? = null
@@ -126,6 +128,9 @@ class TransitionController @Inject constructor(
         currentObservedPlayer = engine.masterPlayer
         currentObservedPlayer?.addListener(transitionListener!!)
         engine.addPlayerSwapListener(swapListener)
+
+        // 智能过渡混音引擎接管「有分析数据」的曲目；这里只启动它的进度订阅。
+        mixEngine.start()
     }
 
     private fun scheduleTransitionFor(currentMediaItem: MediaItem) {
@@ -144,6 +149,13 @@ class TransitionController @Inject constructor(
 
             // Debounce preparing the next track during rapid skips
             delay(1500)
+
+            // 智能混音接管：避免旧的简单交叉淡入与 60Hz 双轨混音同时改写音量。
+            // 不要 cancelNext()：混音引擎可能已经为本曲预载了副播放器。
+            if (mixEngine.shouldHandleTrack(currentMediaItem.mediaId)) {
+                engine.setPauseAtEndOfMediaItems(shouldPause = false)
+                return@launch
+            }
 
             val player = engine.masterPlayer
             val repeatMode = player.repeatMode
@@ -350,6 +362,7 @@ class TransitionController @Inject constructor(
      */
     fun release() {
         Timber.tag("TransitionDebug").d("Releasing controller.")
+        mixEngine.stop()
         transitionSchedulerJob?.cancel()
         engine.removePlayerSwapListener(swapListener)
         transitionListener?.let { currentObservedPlayer?.removeListener(it) }
