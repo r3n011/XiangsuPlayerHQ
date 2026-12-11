@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +56,18 @@ data class TransitionMixState(
 object TransitionMixMath {
     /** 两路增益之和的近似上限：-1 dBFS。 */
     const val LIMIT_SUM = 0.891f
+
+    /** 判定「向后 seek」的容差：位置回退超过该值即视为用户 seek。 */
+    const val SEEK_BACK_TOLERANCE_MS = 1_500L
+
+    /** 判定「向前跳变」的容差：300ms 采样一次，2× 倍速下正常推进也仅 ~600ms。 */
+    const val SEEK_FORWARD_TOLERANCE_MS = 3_000L
+
+    /** 混音墙钟时长的下限：极短过渡也至少给足一帧以上的斜坡。 */
+    const val MIN_MIX_WALL_MS = 300L
+
+    /** 混音墙钟时长的上限：防御异常计划值把一次交叉拖到几十秒。 */
+    const val MAX_MIX_WALL_MS = 60_000L
 
     fun smoothstep(value: Float): Float {
         val t = value.coerceIn(0f, 1f)
@@ -88,6 +102,42 @@ object TransitionMixMath {
         if (end <= start) return if (progress >= end) 1f else 0f
         return smoothstep((progress - start) / (end - start))
     }
+
+    /**
+     * 混音墙钟时长：按播放速度把「音频时长」折算成真实时间。
+     *
+     * 倍速播放时 8s 的过渡只占用 8/speed 秒墙钟，否则进度曲线会比音频慢/快，
+     * 导致出场轨已经播完而增益还没走完。
+     */
+    fun mixWallDurationMs(fadeDurationMs: Long, speed: Float): Long {
+        val safeSpeed = if (speed.isFinite()) speed.coerceIn(0.5f, 2f) else 1f
+        return (fadeDurationMs / safeSpeed).toLong().coerceIn(MIN_MIX_WALL_MS, MAX_MIX_WALL_MS)
+    }
+
+    /** 帧进度：按墙钟推进并夹到 [0,1]；时长非法（0 / 负数）时直接视为完成。 */
+    fun mixProgress(elapsedMs: Long, wallDurationMs: Long): Float {
+        if (wallDurationMs <= 0L) return 1f
+        if (elapsedMs <= 0L) return 0f
+        return (elapsedMs.toFloat() / wallDurationMs).coerceIn(0f, 1f)
+    }
+
+    /** 进度只允许单调前进：状态条不能因为采样抖动回跳。 */
+    fun monotonicProgress(previous: Float, next: Float): Float =
+        next.coerceAtLeast(previous.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+
+    /** 相对上一次采样是否向后 seek。 */
+    fun isBackwardSeek(
+        positionMs: Long,
+        lastPositionMs: Long,
+        toleranceMs: Long = SEEK_BACK_TOLERANCE_MS,
+    ): Boolean = positionMs + toleranceMs < lastPositionMs
+
+    /** 相对上一次采样是否向前跳变（seek 到后面 / 定位进过渡区间）。 */
+    fun isForwardJump(
+        positionMs: Long,
+        lastPositionMs: Long,
+        toleranceMs: Long = SEEK_FORWARD_TOLERANCE_MS,
+    ): Boolean = positionMs - lastPositionMs > toleranceMs
 }
 
 /**
@@ -117,7 +167,6 @@ class TransitionMixEngine @Inject constructor(
         private const val NO_PRELOAD_BEFORE_END_MS = 3_000L
         private const val PRELOAD_TIMEOUT_MS = 12_000L
         private const val AUX_BUFFER_FREEZE_MS = 2_500L
-        private const val SEEK_BACK_TOLERANCE_MS = 1_500L
         private const val MAX_MIX_OVERRUN_MS = 2_000L
         private const val VOCAL_DUCK_GAIN = 0.355f
         /** 接管后 watchdog 时间点（累计 ms）。 */
@@ -142,6 +191,18 @@ class TransitionMixEngine @Inject constructor(
     private var mixJob: Job? = null
     private var watchdogJob: Job? = null
 
+    /**
+     * 混音世代号：每次 startMix / reset 自增。
+     *
+     * 协程取消只是打标记，旧的混音协程可能还会跑到下一个挂起点。所有对播放器音量、
+     * DSP 与 [state] 的写入都必须校验世代号，否则「stop / abort 之后旧任务仍写状态」，
+     * 表现为复位完成后又被拉回 mixing，或主路音量被旧帧写成 0。
+     */
+    private var mixGeneration = 0
+
+    /** startMix 挂起窗口内的互斥标记：避免 tick 与外部调用重复启动同一次混音。 */
+    private var mixStarting = false
+
     private var prefs = TransitionPreferences()
     private var preparedTargetId: String? = null
     private var preparedAtMs = 0L
@@ -150,8 +211,6 @@ class TransitionMixEngine @Inject constructor(
     private var lastMasterId: String? = null
     private var lastMasterPositionMs = 0L
     private var mixFromId: String? = null
-    private var mixToId: String? = null
-    private var mixWallDurationMs = 0L
     private var auxBufferingSinceMs = 0L
     private var midFreezeProgress: Float? = null
     private var lastBeatIndex = -1
@@ -255,7 +314,14 @@ class TransitionMixEngine @Inject constructor(
         ensureAnalysis(mediaId)
 
         if (_state.value.mixing) {
-            monitorMix(player)
+            // 兜底：混音协程已经不在跑但状态仍是 mixing（协程异常 / 被外部取消），
+            // 必须立刻复位，否则丝带永远停在混音中、之后再也不会触发下一次过渡。
+            val loopAlive = mixJob?.isActive == true
+            if (loopAlive && engine.isManagedOverlapRunning()) {
+                monitorMix(player)
+            } else {
+                reset("mix state lost")
+            }
             return
         }
         // 旧简单交叉淡入正在跑：让给它，避免双套混音同时改音量。
@@ -276,10 +342,19 @@ class TransitionMixEngine @Inject constructor(
         if (duration == C.TIME_UNSET || duration <= 0L) return
         val position = player.currentPosition
 
-        if (position + SEEK_BACK_TOLERANCE_MS < lastMasterPositionMs) {
+        val jumpedBack = TransitionMixMath.isBackwardSeek(position, lastMasterPositionMs)
+        val jumpedForward = !jumpedBack &&
+            TransitionMixMath.isForwardJump(position, lastMasterPositionMs)
+        // ⚡ 位置跳变后必须先更新采样基准再决定是否清预载：旧实现只清预载不更新
+        //    lastMasterPositionMs，导致一次 seek 之后每个 tick 都判定为「向后 seek」，
+        //    预载被反复清掉又重建（副播放器反复 stop/prepare）。
+        lastMasterPositionMs = position
+        if (jumpedBack || jumpedForward) {
             clearPreload("seek")
-        } else {
-            lastMasterPositionMs = position
+            if (jumpedBack) {
+                publishIdleState()
+                return
+            }
         }
 
         // 单曲循环不预载（repeat one 需要从 0 重播，预载没有意义）。
@@ -366,7 +441,7 @@ class TransitionMixEngine @Inject constructor(
         }
     }
 
-    /** 混音期间的中断监控：手动暂停 / 切歌 / 回退 seek / B 缓冲冻结。 */
+    /** 混音期间的中断监控：手动暂停 / 切歌 / seek 跳变 / B 缓冲冻结。 */
     private fun monitorMix(player: Player) {
         val now = SystemClock.elapsedRealtime()
         if (!player.playWhenReady || player.playbackState == Player.STATE_IDLE) {
@@ -378,7 +453,11 @@ class TransitionMixEngine @Inject constructor(
             return
         }
         val position = player.currentPosition
-        if (position + SEEK_BACK_TOLERANCE_MS < lastMasterPositionMs) {
+        if (TransitionMixMath.isBackwardSeek(position, lastMasterPositionMs) ||
+            TransitionMixMath.isForwardJump(position, lastMasterPositionMs)
+        ) {
+            // 混音进度按墙钟推进，位置跳变后曲线与音频已错位，直接复位由下一次 tick 重新规划。
+            lastMasterPositionMs = position
             reset("seek")
             return
         }
@@ -402,160 +481,233 @@ class TransitionMixEngine @Inject constructor(
         fromItem: MediaItem,
         toItem: MediaItem,
     ): Boolean {
-        if (_state.value.mixing) return false
+        // mixStarting 覆盖 startManagedOverlap 的挂起窗口：tick 与外部 startTransition
+        // 若在同一窗口内各调一次，第二次会拿到 startManagedOverlap=false，
+        // 旧实现随即 clearPreload() —— 把第一次刚起好的混音副播放器清掉。
+        if (_state.value.mixing || mixStarting) return false
         if (engine.isManagedOverlapRunning()) return false
-        val started = withContext(Dispatchers.Main) { engine.startManagedOverlap() }
-        if (!started) {
-            Timber.tag("TransitionMix").w("startManagedOverlap rejected; falling back to native switch")
-            clearPreload("start rejected")
-            return false
-        }
-
-        mixFromId = fromItem.mediaId
-        mixToId = toItem.mediaId
-        val speed = engine.desiredPlaybackSpeed.coerceIn(0.5f, 2f)
-        mixWallDurationMs = (plan.fadeDurationMs / speed).toLong().coerceAtLeast(300L)
-        auxBufferingSinceMs = 0L
-        midFreezeProgress = null
-        lastBeatIndex = -1
-
-        val fromTitle = titleOf(fromItem)
-        val toTitle = titleOf(toItem)
-        _state.value = TransitionMixState(
-            mixing = true,
-            fromTitle = fromTitle,
-            toTitle = toTitle,
-            progress = 0f,
-            style = plan.style,
-            preloadedReady = true,
-            preloadedTitle = toTitle,
-            smart = prefs.mode == TransitionPreferences.MODE_SMART,
-        )
-
-        // CUT 是重拍交接；其它风格在 slam 中段触发（见循环内）。
-        if (plan.style == TransitionStyle.CUT) vibrateBeat(28)
-
-        mixJob?.cancel()
-        mixJob = scope.launch {
-            try {
-                runMixLoop(plan, toTitle)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                Timber.tag("TransitionMix").e(error, "mix loop failed")
-                reset("mix error")
+        mixStarting = true
+        val generation = ++mixGeneration
+        try {
+            val started = withContext(Dispatchers.Main.immediate) { engine.startManagedOverlap() }
+            if (!started) {
+                Timber.tag("TransitionMix").w("startManagedOverlap rejected; falling back to native switch")
+                if (generation == mixGeneration) clearPreload("start rejected")
+                return false
             }
+            if (generation != mixGeneration) {
+                // 挂起期间被 reset / 服务销毁：本次混音作废，否则会留下「副播放器已起播
+                // 但没有任何循环驱动」的僵尸接管（mixing 永远 true、双路抢音频）。
+                withContext(NonCancellable + Dispatchers.Main.immediate) {
+                    runCatching { engine.abortManagedOverlap("start superseded") }
+                }
+                return false
+            }
+
+            val fromId = fromItem.mediaId
+            val toId = toItem.mediaId
+            val speed = engine.desiredPlaybackSpeed.coerceIn(0.5f, 2f)
+            val wallDurationMs = TransitionMixMath.mixWallDurationMs(plan.fadeDurationMs, speed)
+            mixFromId = fromId
+            auxBufferingSinceMs = 0L
+            midFreezeProgress = null
+            lastBeatIndex = -1
+
+            val fromTitle = titleOf(fromItem)
+            val toTitle = titleOf(toItem)
+            _state.value = TransitionMixState(
+                mixing = true,
+                fromTitle = fromTitle,
+                toTitle = toTitle,
+                progress = 0f,
+                style = plan.style,
+                preloadedReady = true,
+                preloadedTitle = toTitle,
+                smart = prefs.mode == TransitionPreferences.MODE_SMART,
+            )
+
+            // CUT 是重拍交接；其它风格在 slam 中段触发（见循环内）。
+            if (plan.style == TransitionStyle.CUT) vibrateBeat(28)
+
+            mixJob?.cancel()
+            val job = scope.launch {
+                try {
+                    runMixLoop(plan, generation, fromId, toId, wallDurationMs)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    Timber.tag("TransitionMix").e(error, "mix loop failed")
+                    if (generation == mixGeneration) reset("mix error")
+                }
+            }
+            mixJob = job
+            return true
+        } finally {
+            mixStarting = false
         }
-        return true
     }
+
+    /** 当前世代号仍是本次混音、且状态未被复位。 */
+    private fun isCurrentMix(generation: Int): Boolean =
+        generation == mixGeneration && _state.value.mixing
 
     private suspend fun runMixLoop(
         plan: TransitionPlan,
-        toTitle: String,
+        generation: Int,
+        fromId: String,
+        toId: String,
+        duration: Long,
     ) {
-        val fromAnalysis = mixFromId?.let { analyses[it] }
-        val toAnalysis = mixToId?.let { analyses[it] }
-        val duration = mixWallDurationMs
-
-        // 精确起播：副播放器已在目标点前 0.45s 启动并静音预热，
-        // 这里等主播放器真正到达规划起点（fadeStartMs）再开始增益斜坡。
-        val preRollStart = SystemClock.elapsedRealtime()
-        while (engine.masterPlayer.currentPosition < plan.fadeStartMs &&
-            SystemClock.elapsedRealtime() - preRollStart < START_PREROLL_MS + 1_500L
-        ) {
-            if (!engine.isManagedOverlapRunning()) return
-            if (!engine.masterPlayer.playWhenReady) {
-                reset("paused during preroll")
-                return
-            }
-            withContext(Dispatchers.Main.immediate) { engine.applyManagedMixVolumes(1f, 0f) }
-            delay(FRAME_INTERVAL_MS)
-        }
-
-        val startedAt = SystemClock.elapsedRealtime()
+        val fromAnalysis = analyses[fromId]
+        val toAnalysis = analyses[toId]
         var finished = false
 
-        while (true) {
-            val elapsed = SystemClock.elapsedRealtime() - startedAt
-            val progress = if (duration <= 0L) 1f else (elapsed.toFloat() / duration).coerceIn(0f, 1f)
-
-            if (!engine.isManagedOverlapRunning()) return
-            val master = engine.masterPlayer
-            if (!master.playWhenReady) {
-                reset("paused during mix")
-                return
-            }
-            if (master.currentMediaItem?.mediaId != mixFromId) {
-                reset("manual skip")
-                return
-            }
-            if (elapsed > duration + MAX_MIX_OVERRUN_MS) {
-                reset("mix overrun")
-                return
-            }
-
-            val positionMs = master.currentPosition
-            val inVocal = plan.useVocalDuck &&
-                isVocalActive(fromAnalysis, positionMs) &&
-                prefs.vocalDuck
-            // 人声保持：句子进行中冻结中频交接进度。
-            if (plan.useVocalDuck && prefs.voiceHold && isVocalActive(fromAnalysis, positionMs)) {
-                if (midFreezeProgress == null) midFreezeProgress = TransitionMixMath.smoothstep(progress)
-            } else {
-                midFreezeProgress = null
+        try {
+            // 精确起播：副播放器已在目标点前 0.45s 启动并静音预热，
+            // 这里等主播放器真正到达规划起点（fadeStartMs）再开始增益斜坡。
+            val preRollStart = SystemClock.elapsedRealtime()
+            while (engine.masterPlayer.currentPosition < plan.fadeStartMs &&
+                SystemClock.elapsedRealtime() - preRollStart < START_PREROLL_MS + 1_500L
+            ) {
+                if (!isCurrentMix(generation)) return
+                if (!engine.isManagedOverlapRunning()) {
+                    // 副播放器/接管已被外部结束：必须复位，不能裸 return 留下 mixing=true。
+                    reset("overlap lost during preroll")
+                    return
+                }
+                if (!engine.masterPlayer.playWhenReady) {
+                    reset("paused during preroll")
+                    return
+                }
+                withContext(Dispatchers.Main.immediate) { engine.applyManagedMixVolumes(1f, 0f) }
+                delay(FRAME_INTERVAL_MS)
             }
 
-            val beatMs = fromAnalysis?.beatIntervalMs?.takeIf { it > 1.0 } ?: 0.0
-            val frame = withContext(Dispatchers.Default) {
-                computeFrame(
-                    plan = plan,
-                    progress = progress,
-                    fromAnalysis = fromAnalysis,
-                    toAnalysis = toAnalysis,
-                    positionMs = positionMs,
-                    midFreeze = midFreezeProgress,
-                    inVocal = inVocal,
-                    beatMs = beatMs,
-                )
-            }
+            val startedAt = SystemClock.elapsedRealtime()
 
-            withContext(Dispatchers.Main.immediate) {
-                engine.applyManagedMixVolumes(frame.masterGain, frame.auxGain)
-                engine.setManagedTransitionDspFrom(frame.fromDsp)
-                engine.setManagedTransitionDspTo(frame.toDsp)
-            }
-            _state.value = _state.value.copy(mixing = true, progress = progress)
+            while (true) {
+                if (!isCurrentMix(generation)) return
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
+                val progress = TransitionMixMath.mixProgress(elapsed, duration)
 
-            // 拍点触感：CUT 在起播/接管各一次；SLAM 窗口按拍点触发。
-            if (beatMs > 0.0 || plan.style == TransitionStyle.CUT) {
-                val beatIndex = if (beatMs > 0.0) (positionMs / beatMs).toInt() else -1
-                if (beatIndex != lastBeatIndex && beatIndex >= 0) {
-                    lastBeatIndex = beatIndex
-                    if (plan.style == TransitionStyle.CUT || (prefs.djFx && prefs.dspEnabled)) {
-                        vibrateBeat(18)
+                if (!engine.isManagedOverlapRunning()) {
+                    reset("overlap lost during mix")
+                    return
+                }
+                if (!engine.auxiliaryHasItems()) {
+                    // 副播放器被外部清空（队列变更 / cancelNext）：没有 B 可混，直接复位。
+                    reset("aux cleared during mix")
+                    return
+                }
+                val master = engine.masterPlayer
+                if (master.currentMediaItem?.mediaId != fromId) {
+                    reset("manual skip")
+                    return
+                }
+                // ⚡ 出场轨在过渡中提前播完（用户 seek 到末尾 / 曲长不足 / pauseAtEnd 生效）：
+                //    此时不能 abort —— abort 会清掉副播放器，播放停在曲尾不再前进。
+                //    直接把已经就绪的 B 接管过来，等同于「快速完成」这次交叉。
+                if (master.playbackState == Player.STATE_ENDED) {
+                    Timber.tag("TransitionMix").w("master ended during mix; taking over")
+                    finished = true
+                    break
+                }
+                if (!master.playWhenReady) {
+                    reset("paused during mix")
+                    return
+                }
+                if (elapsed > duration + MAX_MIX_OVERRUN_MS) {
+                    // 主线程卡顿导致进度越过终点：斜坡已经走完，完成接管而不是中止。
+                    finished = true
+                    break
+                }
+
+                val positionMs = master.currentPosition
+                val inVocal = plan.useVocalDuck &&
+                    isVocalActive(fromAnalysis, positionMs) &&
+                    prefs.vocalDuck
+                // 人声保持：句子进行中冻结中频交接进度。
+                if (plan.useVocalDuck && prefs.voiceHold && isVocalActive(fromAnalysis, positionMs)) {
+                    if (midFreezeProgress == null) midFreezeProgress = TransitionMixMath.smoothstep(progress)
+                } else {
+                    midFreezeProgress = null
+                }
+
+                val beatMs = fromAnalysis?.beatIntervalMs?.takeIf { it > 1.0 } ?: 0.0
+                val frame = withContext(Dispatchers.Default) {
+                    computeFrame(
+                        plan = plan,
+                        progress = progress,
+                        fromAnalysis = fromAnalysis,
+                        toAnalysis = toAnalysis,
+                        positionMs = positionMs,
+                        midFreeze = midFreezeProgress,
+                        inVocal = inVocal,
+                        beatMs = beatMs,
+                    )
+                }
+                // 计算期间可能已被 reset / 新混音取代：过期帧不允许再写播放器与状态。
+                if (!isCurrentMix(generation)) return
+
+                withContext(Dispatchers.Main.immediate) {
+                    engine.applyManagedMixVolumes(frame.masterGain, frame.auxGain)
+                    engine.setManagedTransitionDspFrom(frame.fromDsp)
+                    engine.setManagedTransitionDspTo(frame.toDsp)
+                }
+                _state.update { current ->
+                    if (!current.mixing) {
+                        current
+                    } else {
+                        current.copy(
+                            progress = TransitionMixMath.monotonicProgress(current.progress, progress),
+                        )
                     }
                 }
-            }
 
-            if (progress >= 1f) {
-                finished = true
-                break
+                // 拍点触感：CUT 在起播/接管各一次；SLAM 窗口按拍点触发。
+                if (beatMs > 0.0 || plan.style == TransitionStyle.CUT) {
+                    val beatIndex = if (beatMs > 0.0) (positionMs / beatMs).toInt() else -1
+                    if (beatIndex != lastBeatIndex && beatIndex >= 0) {
+                        lastBeatIndex = beatIndex
+                        if (plan.style == TransitionStyle.CUT || (prefs.djFx && prefs.dspEnabled)) {
+                            vibrateBeat(18)
+                        }
+                    }
+                }
+
+                if (progress >= 1f) {
+                    finished = true
+                    break
+                }
+                delay(FRAME_INTERVAL_MS)
             }
-            delay(FRAME_INTERVAL_MS)
+        } finally {
+            // NonCancellable：被 reset / 服务销毁取消时也要把播放器从「半混音」里拖回来，
+            // 但只在世代号仍新鲜时写 —— 过期协程绝不能覆盖新一轮过渡的状态与音量。
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                if (isCurrentMix(generation)) completeMix(finished)
+            }
         }
 
-        if (finished) {
-            withContext(Dispatchers.Main.immediate) { engine.completeManagedOverlap() }
+        // 注意：watchdog 比对的是曲目 id，之前误传了标题，导致它从未真正生效。
+        if (finished) scheduleTakeoverWatchdog(toId)
+    }
+
+    /** 混音收尾：完成接管或回滚，并复位所有混音期状态（只允许当前世代调用）。 */
+    private fun completeMix(finished: Boolean) {
+        val completed = finished &&
+            runCatching { engine.completeManagedOverlap() }.isSuccess &&
+            !engine.isManagedOverlapRunning()
+        if (!completed) {
+            runCatching { engine.abortManagedOverlap("mix aborted") }
         }
-        withContext(Dispatchers.Main.immediate) { engine.clearManagedTransitionDsp() }
-        _state.value = TransitionMixState()
+        runCatching { engine.clearManagedTransitionDsp() }
         preparedTargetId = null
         auxBufferingSinceMs = 0L
         midFreezeProgress = null
         mixFromId = null
-        mixToId = null
-        mixWallDurationMs = 0L
-        if (finished) runTakeoverWatchdog(toTitle)
+        lastBeatIndex = -1
+        _state.value = TransitionMixState()
     }
 
     private data class MixFrame(
@@ -680,26 +832,34 @@ class TransitionMixEngine @Inject constructor(
         return (beatMs * ROLL_BEAT_FRACTION * 44.1).toInt().coerceIn(64, 8_192)
     }
 
-    /** 接管后的音量 / 状态看护：0.6 / 1.2 / 2.0 / 3.0s 各修正一次。 */
-    private suspend fun runTakeoverWatchdog(expectedMediaId: String) {
+    /**
+     * 接管后的音量看护：0.6 / 1.2 / 2.0 / 3.0s 各校正一次。
+     *
+     * 不能 join：watchdog 原本挂在上一个混音协程里，导致该协程额外存活 3s，
+     * reset / 新混音都要先取消它，取消窗口里旧协程仍可能写状态。现在只登记 Job。
+     */
+    private fun scheduleTakeoverWatchdog(expectedMediaId: String) {
         watchdogJob?.cancel()
-        val job = scope.launch {
+        watchdogJob = scope.launch {
             var previous = 0L
             for (mark in TAKEOVER_WATCHDOG_MS) {
                 delay(mark - previous)
                 previous = mark
                 val player = runCatching { engine.masterPlayer }.getOrNull() ?: return@launch
                 if (player.currentMediaItem?.mediaId != expectedMediaId) return@launch
-                engine.normalizeVolumesAfterManagedTakeover()
+                // 下一轮混音已经接管音量：watchdog 再写就会把交叉曲线拉回满音量。
+                if (_state.value.mixing || engine.isManagedOverlapRunning()) return@launch
+                runCatching { engine.normalizeVolumesAfterManagedTakeover() }
             }
         }
-        watchdogJob = job
-        job.join()
     }
 
     // ─── 复位 / 预载清理 ────────────────────────────────────────────────────
 
     private fun reset(reason: String) {
+        // 先作废世代号：任何在飞的混音协程此后都不允许再写音量 / 状态。
+        mixGeneration++
+        mixStarting = false
         if (_state.value.mixing) Timber.tag("TransitionMix").w("reset: %s", reason)
         mixJob?.cancel()
         mixJob = null
@@ -715,8 +875,6 @@ class TransitionMixEngine @Inject constructor(
         preparedTargetId = null
         preloadTimedOutFor = null
         mixFromId = null
-        mixToId = null
-        mixWallDurationMs = 0L
         auxBufferingSinceMs = 0L
         midFreezeProgress = null
         lastBeatIndex = -1
@@ -729,29 +887,39 @@ class TransitionMixEngine @Inject constructor(
         Timber.tag("TransitionMix").d("clear preload: %s", reason)
         preparedTargetId = null
         engine.cancelNext()
-        _state.value = _state.value.copy(preloadedReady = false, preloadedTitle = null)
+        _state.update { it.copy(preloadedReady = false, preloadedTitle = null) }
     }
 
     // ─── 状态发布 ───────────────────────────────────────────────────────────
 
     private fun publishIdleState() {
-        if (_state.value.mixing) return
-        _state.value = _state.value.copy(
-            preloadedReady = false,
-            preloadedTitle = null,
-            smart = prefs.mode == TransitionPreferences.MODE_SMART,
-        )
+        _state.update { current ->
+            if (current.mixing) {
+                current
+            } else {
+                current.copy(
+                    preloadedReady = false,
+                    preloadedTitle = null,
+                    smart = prefs.mode == TransitionPreferences.MODE_SMART,
+                )
+            }
+        }
     }
 
     private fun publishState(plan: TransitionPlan, target: DualPlayerEngine.TransitionTarget?) {
-        if (_state.value.mixing) return
         val ready = target != null && engine.isAuxiliaryPrepared()
-        _state.value = _state.value.copy(
-            preloadedReady = ready,
-            preloadedTitle = if (ready) titleOf(target?.mediaItem) else null,
-            style = plan.style,
-            smart = prefs.mode == TransitionPreferences.MODE_SMART,
-        )
+        _state.update { current ->
+            if (current.mixing) {
+                current
+            } else {
+                current.copy(
+                    preloadedReady = ready,
+                    preloadedTitle = if (ready) titleOf(target?.mediaItem) else null,
+                    style = plan.style,
+                    smart = prefs.mode == TransitionPreferences.MODE_SMART,
+                )
+            }
+        }
     }
 
     // ─── 分析 ───────────────────────────────────────────────────────────────

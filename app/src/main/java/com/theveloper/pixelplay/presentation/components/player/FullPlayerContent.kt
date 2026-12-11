@@ -268,6 +268,7 @@ import java.util.Locale
 import kotlin.math.roundToLong
 import com.theveloper.pixelplay.presentation.components.PlayerProgressStyle
 import com.theveloper.pixelplay.presentation.components.PlayerThumbStyle
+import com.theveloper.pixelplay.presentation.components.FullPlayerTransitionBar
 import com.theveloper.pixelplay.presentation.components.StyledPlayerSeekBar
 import com.theveloper.pixelplay.presentation.components.ToggleSegmentButton
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -1025,49 +1026,57 @@ fun FullPlayerContent(
     }
 
     val playerProgressSection: @Composable () -> Unit = {
-        if (isRadioPlayback) {
-            // 广播电台为实时流：无可拖动进度，显示热门电台推荐（可快速切换）
-            RadioRecommendationSection(
-                currentSongId = song.id,
-                onBaseColor = playerOnBaseColor,
-                baseColor = LocalMaterialTheme.current.primaryContainer,
-                isLandscape = isLandscape,
-                onStationClick = { station ->
-                    playerViewModel.playUrl(
-                        url = station.streamUrl,
-                        title = station.name,
-                        artist = station.country.ifBlank { "Radio" },
-                        cover = station.favicon,
-                        songId = "radio://${station.stationUuid}"
-                    )
-                }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // ⚡ 智能过渡：交叉混音期间在进度条上方显示实时进度（仅 mixing 时出现，
+            //    纵向 expand/shrink 占位，出现/消失不会造成突跳）
+            FullPlayerTransitionBar(
+                stateFlow = playerViewModel.transitionMixState,
+                onBaseColor = playerOnBaseColor
             )
-        } else {
-            FullPlayerProgressSection(
-                song = song,
-                playbackMetadataMediaId = playbackAudioMetadata.mediaId,
-                playbackMetadataMimeType = playbackAudioMetadata.mimeType,
-                playbackMetadataBitrate = playbackAudioMetadata.bitrate,
-                playbackMetadataSampleRate = playbackAudioMetadata.sampleRate,
-                playbackMetadataBitDepth = playbackAudioMetadata.bitDepth,
-                playbackMetadataDisplayLabel = playbackAudioMetadata.displayLabel,
-                currentPositionProvider = currentPositionProvider,
-                totalDurationValue = totalDurationValue,
-                showPlayerFileInfo = showPlayerFileInfo,
-                onSeek = onSeek,
-                expansionFractionProvider = expansionFractionProvider,
-                isPlayingProvider = isPlayingProvider,
-                currentSheetState = currentSheetState,
-                progressActiveColor = progressActiveColor,
-                playerOnBaseColor = playerOnBaseColor,
-                allowRealtimeUpdates = allowRealtimeUpdates,
-                isSheetDragGestureActive = isSheetDragGestureActive,
-                loadingTweaks = loadingTweaks,
-                progressStyle = PlayerProgressStyle.fromStorage(progressStyleRaw),
-                progressThumbStyle = PlayerThumbStyle.fromStorage(progressThumbStyleRaw),
-                rotateThumbWhenPlaying = progressThumbRotate,
-                waveformPeaks = waveformPeaks
-            )
+            if (isRadioPlayback) {
+                // 广播电台为实时流：无可拖动进度，显示热门电台推荐（可快速切换）
+                RadioRecommendationSection(
+                    currentSongId = song.id,
+                    onBaseColor = playerOnBaseColor,
+                    baseColor = LocalMaterialTheme.current.primaryContainer,
+                    isLandscape = isLandscape,
+                    onStationClick = { station ->
+                        playerViewModel.playUrl(
+                            url = station.streamUrl,
+                            title = station.name,
+                            artist = station.country.ifBlank { "Radio" },
+                            cover = station.favicon,
+                            songId = "radio://${station.stationUuid}"
+                        )
+                    }
+                )
+            } else {
+                FullPlayerProgressSection(
+                    song = song,
+                    playbackMetadataMediaId = playbackAudioMetadata.mediaId,
+                    playbackMetadataMimeType = playbackAudioMetadata.mimeType,
+                    playbackMetadataBitrate = playbackAudioMetadata.bitrate,
+                    playbackMetadataSampleRate = playbackAudioMetadata.sampleRate,
+                    playbackMetadataBitDepth = playbackAudioMetadata.bitDepth,
+                    playbackMetadataDisplayLabel = playbackAudioMetadata.displayLabel,
+                    currentPositionProvider = currentPositionProvider,
+                    totalDurationValue = totalDurationValue,
+                    showPlayerFileInfo = showPlayerFileInfo,
+                    onSeek = onSeek,
+                    expansionFractionProvider = expansionFractionProvider,
+                    isPlayingProvider = isPlayingProvider,
+                    currentSheetState = currentSheetState,
+                    progressActiveColor = progressActiveColor,
+                    playerOnBaseColor = playerOnBaseColor,
+                    allowRealtimeUpdates = allowRealtimeUpdates,
+                    isSheetDragGestureActive = isSheetDragGestureActive,
+                    loadingTweaks = loadingTweaks,
+                    progressStyle = PlayerProgressStyle.fromStorage(progressStyleRaw),
+                    progressThumbStyle = PlayerThumbStyle.fromStorage(progressThumbStyleRaw),
+                    rotateThumbWhenPlaying = progressThumbRotate,
+                    waveformPeaks = waveformPeaks
+                )
+            }
         }
     }
 

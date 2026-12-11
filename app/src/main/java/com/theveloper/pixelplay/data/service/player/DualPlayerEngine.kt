@@ -355,6 +355,12 @@ class DualPlayerEngine @Inject constructor(
     /** 智能过渡接管时 master 的混音增益（用户调音量时据此重算）。 */
     @Volatile
     private var managedMasterGain = 1f
+    /**
+     * 智能过渡接管时 master 的基准音量：出场轨真实音量去掉焦点闪避，
+     * 保留用户音量与 ReplayGain。每帧音量 = 该基准 × 混音增益 × 焦点闪避。
+     */
+    @Volatile
+    private var managedMasterBaseVolume = 1f
     /** 接管完成时新 master 的最终音量，供 watchdog 重复校正。 */
     @Volatile
     private var postTakeoverVolume = 1f
@@ -1157,12 +1163,21 @@ class DualPlayerEngine @Inject constructor(
         get() = companionBaseVolume
 
     fun setVolume(volume: Float) {
+        val previousVolume = companionBaseVolume
         companionBaseVolume = volume.coerceIn(0f, 1f)
         if (companionBaseVolume > 0.001f) lastAudibleVolume = companionBaseVolume
         if (::playerA.isInitialized) {
-            // 智能过渡进行中：master 音量 = 用户音量 × 当前混音增益，避免用户拖动音量把交叉曲线抹掉。
-            val base = if (managedOverlapActive) companionBaseVolume * managedMasterGain else companionBaseVolume
-            setPlayerVolume(playerA, base)
+            if (managedOverlapActive) {
+                // 智能过渡进行中：按用户音量的相对变化缩放混音基准（保留 ReplayGain），
+                // 再叠加当前混音增益，避免用户拖动音量把交叉曲线抹掉。
+                if (previousVolume > 0.001f) {
+                    managedMasterBaseVolume = (managedMasterBaseVolume *
+                        companionBaseVolume / previousVolume).coerceIn(0f, 1f)
+                }
+                setPlayerVolume(playerA, managedMasterBaseVolume * managedMasterGain)
+            } else {
+                setPlayerVolume(playerA, companionBaseVolume)
+            }
         }
     }
 
@@ -3369,6 +3384,10 @@ class DualPlayerEngine @Inject constructor(
         transitionRunning = false
         transitionSourceMediaId = null
         transitionSwapped = false
+        // ⚡ 手动混音也可能是被打断的这一方：managedOverlapActive 若不清零，
+        //    isManagedOverlapRunning() 会一直为 true，之后 startMix 永远被拒绝（状态机卡死）。
+        managedOverlapActive = false
+        managedMasterGain = 1f
         resetPreparedWindowState()
         playerB?.takeIf { it.mediaItemCount > 0 }?.let { auxiliaryPlayer ->
             try {
@@ -3492,6 +3511,14 @@ class DualPlayerEngine @Inject constructor(
         // ⚡ 淡入斜坡即将开始改写 playerA.volume，先把此刻的音量快照下来，供中途被打断时
         //    还原（restoreMasterVolumeAfterAbortedTransition）。
         preTransitionMasterVolume = outgoingStartVolume
+        // 混音增益的基准：出场轨此刻的真实音量（含 ReplayGain、用户音量），但去掉焦点闪避
+        // ——每帧写入时会再乘一次 focusDuckScale。不这样做的话，交叉一开始 master 就被写成
+        // 「用户音量」，ReplayGain 归一化在过渡瞬间丢失（安静曲突然变大 / 响亮曲突然变小）。
+        managedMasterBaseVolume = if (focusDuckScale > 0f) {
+            (outgoingStartVolume / focusDuckScale).coerceIn(0f, 1f)
+        } else {
+            outgoingStartVolume
+        }
         auxiliaryPlayer.volume = 0f
         if (!playerA.isPlaying && playerA.playbackState == Player.STATE_READY) playerA.play()
         auxiliaryPlayer.playWhenReady = true
@@ -3534,6 +3561,7 @@ class DualPlayerEngine @Inject constructor(
         transitionSwapped = true
         managedOverlapActive = false
         managedMasterGain = 1f
+        managedMasterBaseVolume = companionBaseVolume
         activeWindowStartIndex = preparedWindowStartIndex
         activePlayerUsesWindowedQueue = preparedPlayerUsesWindowedQueue
         resetPreparedWindowState()
@@ -3658,7 +3686,7 @@ class DualPlayerEngine @Inject constructor(
     fun applyManagedMixVolumes(masterGain: Float, auxiliaryGain: Float) {
         if (!::playerA.isInitialized) return
         managedMasterGain = masterGain.coerceIn(0f, 1f)
-        setPlayerVolume(playerA, companionBaseVolume * managedMasterGain)
+        setPlayerVolume(playerA, managedMasterBaseVolume * managedMasterGain)
         // 副播放器沿用 ReplayGain 目标（若已算出）与用户音量，保证接管后电平连续。
         val incomingGain = (incomingTrackReplayGainVolume ?: 1f) * companionBaseVolume
         playerB?.volume = (auxiliaryGain * incomingGain * focusDuckScale).coerceIn(0f, 1f)
@@ -3680,6 +3708,13 @@ class DualPlayerEngine @Inject constructor(
     /** 完成接管：对调主/备并触发过渡结束回调。 */
     fun completeManagedOverlap() {
         if (!managedOverlapActive) return
+        // ⚡ 备机在收尾前被外部清空（队列变更 / cancelNext）：直接对调会把空队列换到 master，
+        //    表现为接管瞬间"没有下一首、播放停止"。这种情况必须回滚。
+        val auxiliary = playerB
+        if (auxiliary == null || auxiliary.mediaItemCount == 0) {
+            abortManagedOverlap("aux cleared before completion")
+            return
+        }
         finishOverlapTakeover()
 
         if (!transitionSwapped) {
@@ -3689,6 +3724,7 @@ class DualPlayerEngine @Inject constructor(
             transitionRunning = false
             transitionSourceMediaId = null
             auxTransitionStopAndClear()
+            clearManagedTransitionDsp()
             restoreMasterVolumeAfterAbortedTransition()
             setPauseAtEndOfMediaItems(false)
             onTransitionFinishedListeners.forEach { it() }
@@ -3723,6 +3759,8 @@ class DualPlayerEngine @Inject constructor(
         managedOverlapActive = false
         managedMasterGain = 1f
         auxTransitionStopAndClear()
+        // 中止后必须清掉两路 DSP：否则残留的 active=true 会把 master 继续按半程分频/闷化处理。
+        clearManagedTransitionDsp()
         restoreMasterVolumeAfterAbortedTransition()
         transitionRunning = false
         transitionSourceMediaId = null
@@ -3734,11 +3772,18 @@ class DualPlayerEngine @Inject constructor(
         onTransitionFinishedListeners.forEach { it() }
     }
 
-    /** 接管后 watchdog 用：把 master 音量归一到接管完成值、备机静音。 */
+    /**
+     * 接管后 watchdog 用：备机静音，master 被压成静音时按接管值兜底恢复。
+     *
+     * 不无条件写回 postTakeoverVolume：接管后 3s 内用户拖音量、焦点闪避、
+     * ReplayGain 都可能改写 master 音量，强行覆盖会把用户音量弹回接管瞬间的值。
+     */
     fun normalizeVolumesAfterManagedTakeover() {
         if (!::playerA.isInitialized) return
         managedMasterGain = 1f
-        playerA.volume = postTakeoverVolume.coerceIn(0f, 1f)
+        if (playerA.volume <= 0.001f) {
+            playerA.volume = postTakeoverVolume.coerceIn(0f, 1f)
+        }
         playerB?.volume = 0f
     }
 
