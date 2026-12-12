@@ -34,7 +34,8 @@ class BannerViewModel @Inject constructor(
      */
     fun refresh() {
         viewModelScope.launch {
-            _banners.value = repository.fetch()
+            // 双保险：任何网络异常都折叠成空列表，Banner 整块隐藏，不让首页崩。
+            _banners.value = runCatching { repository.fetch() }.getOrDefault(emptyList())
         }
     }
 }

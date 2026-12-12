@@ -110,6 +110,13 @@ class TransitionPreferencesRepository @Inject constructor(
         private val KEY_DSP_ENABLED = booleanPreferencesKey("dsp_enabled")
 
         private val KEY_MIGRATED = booleanPreferencesKey("transition_migrated_v1")
+        /**
+         * ⚡ v2 迁移：早期版本把默认 `mode = SMART` 持久化进 DataStore，
+         * 升级后「关闭 / 普通交叉淡化」的意图被残留值覆盖 —— 表现为智能过渡
+         * 依旧默认接管、旧渐入渐出被跳过。这里一次性按「旧交叉淡化开关」
+         * 重新推导；之后的显式选择（setMode）不再被覆盖。
+         */
+        private val KEY_MIGRATED_V2 = booleanPreferencesKey("transition_migrated_v2")
         private val KEY_LEGACY_CROSSFADE = booleanPreferencesKey("is_crossfade_enabled")
         private val KEY_LEGACY_DURATION = intPreferencesKey("crossfade_duration")
 
@@ -150,6 +157,7 @@ class TransitionPreferencesRepository @Inject constructor(
             prefs[KEY_MODE] = normalized
             prefs[PLUGIN_ENABLED_KEY] = normalized != TransitionPreferences.MODE_OFF
             prefs[KEY_MIGRATED] = true
+            prefs[KEY_MIGRATED_V2] = true
         }
     }
 
@@ -174,6 +182,25 @@ class TransitionPreferencesRepository @Inject constructor(
 
     private suspend fun migrateIfNeeded() {
         dataStore.edit { prefs ->
+            // ⚡ v2 迁移：无条件按「旧交叉淡化开关」重推导一次，覆盖早期版本
+            //    误持久化的 mode=SMART。执行过本迁移（或用户此后手动 setMode）
+            //    就不再动用户的选择。
+            if (prefs[KEY_MIGRATED_V2] != true) {
+                val legacyEnabled = prefs[KEY_LEGACY_CROSSFADE] ?: false
+                val derivedMode = if (legacyEnabled) {
+                    TransitionPreferences.MODE_FIXED
+                } else {
+                    TransitionPreferences.MODE_OFF
+                }
+                prefs[KEY_MODE] = derivedMode
+                if (!legacyEnabled && prefs[KEY_DURATION] == null) {
+                    prefs[KEY_DURATION] = normalizeDuration(TransitionPreferences.DEFAULT_DURATION_SECONDS)
+                }
+                prefs[PLUGIN_ENABLED_KEY] = derivedMode != TransitionPreferences.MODE_OFF
+                prefs[KEY_MIGRATED_V2] = true
+                prefs[KEY_MIGRATED] = true
+                return@edit
+            }
             if (prefs[KEY_MIGRATED] == true) return@edit
             val legacyEnabled = prefs[KEY_LEGACY_CROSSFADE] ?: false
             val legacyDurationMs = prefs[KEY_LEGACY_DURATION] ?: 2000

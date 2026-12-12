@@ -35,7 +35,13 @@ class BannerRepository @Inject constructor(
             .header("User-Agent", "XiangsuPlayer/${BuildConfig.VERSION_NAME}")
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
+        // ⚡ 网络异常（SSL 握手失败 / 读超时 / DNS 等）不能让 Banner 崩掉首页：
+        //    公开接口拉不到就整块隐藏，返回空列表即可。
+        val response = runCatching { client.newCall(request).execute() }.getOrElse { error ->
+            Timber.w(error, "BannerRepository: request failed")
+            return@withContext emptyList()
+        }
+        response.use { response ->
             if (!response.isSuccessful) {
                 Timber.w("BannerRepository: HTTP ${response.code}")
                 return@withContext emptyList()

@@ -525,6 +525,31 @@ fun UnifiedPlayerSheetV2(
         sheetCollapsedTargetY = sheetCollapsedTargetY
     )
 
+    // ⚡ 防卡死兜底：展开/折叠动画与锚点微调共用一把 MutatorMutex。若一次动画在
+    //    竞争中被两边同时取消（例如导航栏 inset 在收起途中变化触发 syncToExpansion），
+    //    sheet 会停在半路且没有任何程序在跑——表现为「收起动画卡一半」。
+    //    这里每 800ms 巡检一次：目标状态与实际位置不符、且没有动画/拖拽在跑 → 续跑到位。
+    LaunchedEffect(currentSheetContentState, sheetCollapsedTargetY, showPlayerContentArea) {
+        while (true) {
+            delay(800L)
+            if (isSheetAnimating) continue
+            if (sheetBackAndDragState.isDraggingPlayerArea) continue
+            val targetExpanded = showPlayerContentArea &&
+                currentSheetContentState == PlayerSheetState.EXPANDED
+            val targetY = if (targetExpanded) 0f else sheetCollapsedTargetY
+            val translation = currentSheetTranslationY
+            if (!translation.isRunning &&
+                kotlin.math.abs(translation.value - targetY) > 1f
+            ) {
+                sheetMotionController.animateTo(
+                    targetExpanded = targetExpanded,
+                    canExpand = showPlayerContentArea,
+                    collapsedY = sheetCollapsedTargetY
+                )
+            }
+        }
+    }
+
     val hapticFeedback = LocalHapticFeedback.current
     val miniDismissGestureHandler = rememberMiniPlayerDismissGestureHandler(
         scope = scope,

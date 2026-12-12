@@ -268,7 +268,7 @@ class TransitionMixEngine @Inject constructor(
      * 本曲是否由混音引擎接管。
      *
      * - 智能模式：总是接管（无分析时规划器会给出「无分析」短交叉）；
-     * - 按时长模式：只有拿到本地分析数据才接管，否则保留旧简单交叉淡入作为降级路径。
+     * - 按时长模式：不接管，交给旧交叉淡入（用户熟悉且稳定的路径）。
      *
      * 说明：Android 端目前没有 SyncAudio 同步播放通路（全工程无 SyncAudio 实现），
      * 因此「同步播放强制硬切」分支无落点；若后续接入同步播放，应在这里返回 false，
@@ -283,9 +283,9 @@ class TransitionMixEngine @Inject constructor(
     fun shouldHandleTrack(mediaId: String): Boolean {
         val current = preferencesRepository.preferences.value
         if (!current.enabled) return false
-        if (current.mode == TransitionPreferences.MODE_SMART) return true
-        val analysis = analyses[mediaId] ?: return false
-        return analysis.isLocal && (analysis.bpm != null || analysis.energyCurve.isNotEmpty())
+        // ⚡ 只有「智能」模式才接管。旧「按时长」模式一律走原交叉淡入路径：
+        //    混音引擎在真机上仍不稳定，不能再把它插在用户设置的普通渐入渐出前面。
+        return current.mode == TransitionPreferences.MODE_SMART
     }
 
     // ─── TransitionConnector ────────────────────────────────────────────────
