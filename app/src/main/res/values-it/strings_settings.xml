@@ -1324,6 +1324,21 @@
     <string name="setcat_startup_style_emerge">Emergi</string>
     <string name="setcat_startup_style_none">Disattivato</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">Pulsanti lettore</string>
+    <string name="setcat_classic_play_corner_label">Raggio degli angoli del pulsante riproduzione</string>
+    <string name="setcat_flat_play_background_title">Sfondo colorato sul pulsante riproduzione</string>
+    <string name="setcat_flat_play_background_desc">Si applica solo con lo stile senza blocchi: ridà lo sfondo d'accento alla capsula di riproduzione. Off = trasparente.</string>
+    <string name="setcat_flat_icon_row_title">Riga funzioni solo icone</string>
+    <string name="setcat_flat_icon_row_desc">Si applica solo con lo stile senza blocchi: la riga preferiti/casuale/ripeti perde lo sfondo capsula e mostra solo icone. Off = aspetto attuale.</string>
+
+    <string name="setcat_manual_skip_fade_title">Dissolvenza al cambio brano</string>
+    <string name="setcat_manual_skip_fade_desc">Cambiando brano manualmente, il volume sfuma (~0,3 s), il brano cambia e poi torna su: niente tagli bruschi. Vale per i pulsanti del lettore, la notifica e il Bluetooth.</string>
+    <string name="playback_pitch_title">Tonalità (semitoni)</string>
+    <string name="playback_pitch_st_format">%1$s semitoni</string>
+    <string name="playback_pitch_following_speed">Segue la velocità</string>
+
     <string name="custom_icon_section_title">Icona personalizzata</string>
     <string name="custom_icon_preview_title">Icona personalizzata</string>
     <string name="custom_icon_preview_desc">Si applica solo alle scorciatoie create qui sotto; l’icona nell’elenco app resta invariata.</string>

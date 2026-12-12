@@ -1318,6 +1318,21 @@
     <string name="setcat_startup_style_emerge">Auftauchen</string>
     <string name="setcat_startup_style_none">Aus</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">Wiedergabe-Buttons</string>
+    <string name="setcat_classic_play_corner_label">Eckenradius der Wiedergabe-Taste</string>
+    <string name="setcat_flat_play_background_title">Farbiger Hintergrund der Wiedergabe-Taste</string>
+    <string name="setcat_flat_play_background_desc">Gilt nur bei aktivem Flat-Stil: gibt der Wiedergabe-Kapsel den Akzentfarben-Hintergrund zurück. Aus = voll transparent.</string>
+    <string name="setcat_flat_icon_row_title">Funktionsleiste nur mit Symbolen</string>
+    <string name="setcat_flat_icon_row_desc">Gilt nur bei aktivem Flat-Stil: die Zeile Favorit/Zufall/Wiederholen verliert den Kapsel-Hintergrund und zeigt nur Symbole. Aus = wie bisher.</string>
+
+    <string name="setcat_manual_skip_fade_title">Überblendung beim Wechseln</string>
+    <string name="setcat_manual_skip_fade_desc">Beim manuellen Wechseln wird die Lautstärke sanft ausgeblendet (~0,3 s), gewechselt und wieder eingeblendet – keine harten Schnitte mehr. Gilt für Spieler-Buttons, Benachrichtigung und Bluetooth.</string>
+    <string name="playback_pitch_title">Tonhöhe (Halbtöne)</string>
+    <string name="playback_pitch_st_format">%1$s Halbtöne</string>
+    <string name="playback_pitch_following_speed">Folgt der Wiedergabegeschwindigkeit</string>
+
     <string name="custom_icon_section_title">Benutzerdefiniertes Symbol</string>
     <string name="custom_icon_preview_title">Benutzerdefiniertes Symbol</string>
     <string name="custom_icon_preview_desc">Gilt nur für unten erstellte Verknüpfungen; das Symbol in der App-Liste bleibt unverändert.</string>

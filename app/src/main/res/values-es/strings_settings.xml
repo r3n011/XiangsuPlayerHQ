@@ -1346,6 +1346,21 @@
     <string name="setcat_startup_style_emerge">Emerger</string>
     <string name="setcat_startup_style_none">Desactivado</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">Botones del reproductor</string>
+    <string name="setcat_classic_play_corner_label">Radio de esquina del botón de reproducción</string>
+    <string name="setcat_flat_play_background_title">Fondo de color en el botón de reproducción</string>
+    <string name="setcat_flat_play_background_desc">Solo se aplica con el estilo sin bloques activado: devuelve el fondo de acento a la cápsula de reproducción. Desactivado la mantiene transparente.</string>
+    <string name="setcat_flat_icon_row_title">Fila de funciones solo con iconos</string>
+    <string name="setcat_flat_icon_row_desc">Solo se aplica con el estilo sin bloques: la fila favorito/aleatorio/repetir pierde el fondo de cápsula y muestra solo iconos. Desactivado mantiene el aspecto actual.</string>
+
+    <string name="setcat_manual_skip_fade_title">Fundido al cambiar de canción</string>
+    <string name="setcat_manual_skip_fade_desc">Al cambiar de canción manualmente, el volumen baja suavemente (~0,3 s), cambia y vuelve a subir: sin cortes bruscos. Se aplica a los botones del reproductor, la notificación y Bluetooth.</string>
+    <string name="playback_pitch_title">Tono (semitonos)</string>
+    <string name="playback_pitch_st_format">%1$s semitonos</string>
+    <string name="playback_pitch_following_speed">Siguiendo la velocidad</string>
+
     <string name="custom_icon_section_title">Icono personalizado</string>
     <string name="custom_icon_preview_title">Icono personalizado</string>
     <string name="custom_icon_preview_desc">Solo afecta a los accesos directos creados abajo; el icono de la lista de apps no cambia.</string>

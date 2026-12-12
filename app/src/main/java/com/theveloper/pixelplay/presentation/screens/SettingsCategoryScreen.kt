@@ -114,6 +114,9 @@ import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
@@ -1737,6 +1740,51 @@ fun SettingsCategoryScreen(
                             // 只影响这里创建的快捷方式，应用列表图标保持不变。
                             CustomIconSettingsSection()
 
+                            // ⚡ 播放器按钮外观：经典大胶囊圆角 + 无色块样式扩展两项。
+                            val playerButtonsScope = rememberCoroutineScope()
+                            val classicPlayCornerPercent by remember {
+                                context.dataStore.data.map { prefs ->
+                                    (prefs[com.theveloper.pixelplay.data.preferences.UserPreferencesRepository.PREF_KEY_CLASSIC_PLAY_CORNER]
+                                        ?: 100).coerceIn(0, 100)
+                                }
+                            }.collectAsStateWithLifecycle(initialValue = 100)
+                            val transportFlatEnabled by playerViewModel.transportControlsFlatStyle.collectAsStateWithLifecycle()
+                            val flatPlayBackground by playerViewModel.flatPlayButtonBackground.collectAsStateWithLifecycle()
+                            val flatIconRowOnly by playerViewModel.flatFunctionRowIconOnly.collectAsStateWithLifecycle()
+                            SettingsSubsection(title = stringResource(R.string.setcat_player_buttons_section)) {
+                                SliderSettingsItem(
+                                    label = stringResource(R.string.setcat_classic_play_corner_label),
+                                    value = classicPlayCornerPercent.toFloat(),
+                                    valueRange = 0f..100f,
+                                    steps = 0,
+                                    onValueChange = { value ->
+                                        playerButtonsScope.launch {
+                                            context.dataStore.edit { prefs ->
+                                                prefs[com.theveloper.pixelplay.data.preferences.UserPreferencesRepository.PREF_KEY_CLASSIC_PLAY_CORNER] =
+                                                    value.roundToInt().coerceIn(0, 100)
+                                            }
+                                        }
+                                    },
+                                    valueText = { value -> "${value.roundToInt()}%" }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_flat_play_background_title),
+                                    subtitle = stringResource(R.string.setcat_flat_play_background_desc),
+                                    checked = flatPlayBackground,
+                                    onCheckedChange = playerViewModel::setFlatPlayButtonBackground,
+                                    enabled = transportFlatEnabled,
+                                    leadingIcon = { Icon(Icons.Rounded.PlayCircle, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_flat_icon_row_title),
+                                    subtitle = stringResource(R.string.setcat_flat_icon_row_desc),
+                                    checked = flatIconRowOnly,
+                                    onCheckedChange = playerViewModel::setFlatFunctionRowIconOnly,
+                                    enabled = transportFlatEnabled,
+                                    leadingIcon = { Icon(Icons.Rounded.ThumbUp, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                            }
+
                             SettingsSubsection(title = stringResource(R.string.setcat_global_theme)) {
                                 ThemeSelectorItem(
                                     label = stringResource(R.string.setcat_language_label),
@@ -2402,6 +2450,28 @@ fun SettingsCategoryScreen(
                                     selectedKey = if (uiState.isCrossfadeEnabled) "true" else "false",
                                     onSelectionChanged = { settingsViewModel.setCrossfadeEnabled(it.toBoolean()) },
                                     leadingIcon = { Icon(painterResource(R.drawable.rounded_align_justify_space_even_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                // ⚡ 手动切歌短淡入淡出：下一曲/上一曲（UI、通知栏、蓝牙）
+                                //    先 ~280ms 淡出再切歌后淡入，避免硬切突兀；默认开启。
+                                val manualSkipFadeScope = rememberCoroutineScope()
+                                val manualSkipFadeEnabled by remember {
+                                    context.dataStore.data.map { prefs ->
+                                        prefs[com.theveloper.pixelplay.data.preferences.MANUAL_SKIP_FADE_PREF_KEY]
+                                            ?: true
+                                    }
+                                }.collectAsStateWithLifecycle(initialValue = true)
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_manual_skip_fade_title),
+                                    subtitle = stringResource(R.string.setcat_manual_skip_fade_desc),
+                                    checked = manualSkipFadeEnabled,
+                                    onCheckedChange = { enabled ->
+                                        manualSkipFadeScope.launch {
+                                            context.dataStore.edit { prefs ->
+                                                prefs[com.theveloper.pixelplay.data.preferences.MANUAL_SKIP_FADE_PREF_KEY] = enabled
+                                            }
+                                        }
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
                                 if (uiState.isCrossfadeEnabled) {
                                     SliderSettingsItem(

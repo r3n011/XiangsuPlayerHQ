@@ -227,10 +227,27 @@ class MusicService : MediaLibraryService() {
             replayGainManager = replayGainManager,
             scope = serviceScope,
             currentSessionMediaItem = { mediaSession?.player?.currentMediaItem },
-        )
+        ).also { processor ->
+            // ⚡ 手动切歌淡入淡出期间 RG 的音量写入被抑制，淡入结束后按新曲重放。
+            engine.onManualSkipFadeFinished = {
+                processor.reapplyLastAppliedVolume(engine.masterPlayer)
+            }
+        }
     }
 
     private var favoriteSongIds = emptySet<String>()
+
+    /** ⚡ 外部控制器（通知栏/蓝牙/Auto）切歌是否做短淡入淡出（缓存自偏好 Flow）。 */
+    @Volatile
+    private var manualSkipFadeCache = true
+
+    private fun manualSkipFadeWanted(player: Player): Boolean =
+        manualSkipFadeCache &&
+            player.playWhenReady &&
+            player.playbackState == Player.STATE_READY &&
+            !engine.isTransitionRunning() &&
+            !engine.isManagedOverlapRunning() &&
+            !engine.isManualSkipFading()
     private var mediaSession: MediaLibrarySession? = null
     private val controllerLastBrowsedParent = mutableMapOf<String, String>()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -565,6 +582,13 @@ class MusicService : MediaLibraryService() {
             }
         }
 
+        // ⚡ 手动切歌淡入淡出开关缓存（外部控制器切歌路径用）
+        serviceScope.launch {
+            userPreferencesRepository.manualSkipFadeEnabledFlow.collect { enabled ->
+                manualSkipFadeCache = enabled
+            }
+        }
+
         serviceScope.launch {
             userPreferencesRepository.hiFiModeEnabledFlow.collect { enabled ->
                 engine.setHiFiMode(enabled)
@@ -714,6 +738,33 @@ class MusicService : MediaLibraryService() {
             override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
                 clearLastBrowsedParent(controller)
                 super.onDisconnected(session, controller)
+            }
+
+            // ⚡ 手动切歌短淡入淡出：通知栏 / 蓝牙 / Android Auto 等外部控制器的
+            //    上一曲/下一曲命令在这里拦截，先做短淡出再执行切歌；设置关闭或
+            //    引擎忙（交叉淡化/混音/已在淡出）时走默认路径（直接切）。
+            //    本版 Media3 的 onPlayerCommandRequest 返回 Int 结果码。
+            override fun onPlayerCommandRequest(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                playerCommand: Int,
+            ): Int {
+                if (manualSkipFadeWanted(session.player)) {
+                    val player = session.player
+                    when (playerCommand) {
+                        Player.COMMAND_SEEK_TO_NEXT,
+                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
+                            engine.performManualSkipFade { player.seekToNext() }
+                            return SessionResult.RESULT_INFO_SKIPPED
+                        }
+                        Player.COMMAND_SEEK_TO_PREVIOUS,
+                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
+                            engine.performManualSkipFade { player.seekToPrevious() }
+                            return SessionResult.RESULT_INFO_SKIPPED
+                        }
+                    }
+                }
+                return super.onPlayerCommandRequest(session, controller, playerCommand)
             }
 
             override fun onCustomCommand(

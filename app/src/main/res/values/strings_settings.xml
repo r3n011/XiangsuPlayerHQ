@@ -1202,6 +1202,21 @@
     <string name="setcat_startup_style_scale">Scale</string>
     <string name="setcat_startup_style_none">Off</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">Player buttons</string>
+    <string name="setcat_classic_play_corner_label">Play button corner radius</string>
+    <string name="setcat_flat_play_background_title">Colored background on play button</string>
+    <string name="setcat_flat_play_background_desc">Only applies when the flat (no-block) control style is enabled: gives the middle play/pause capsule its accent background back. Off keeps it fully transparent.</string>
+    <string name="setcat_flat_icon_row_title">Icon-only function row</string>
+    <string name="setcat_flat_icon_row_desc">Only applies when the flat (no-block) control style is enabled: the favorite/shuffle/repeat row drops its pill card background and shows bare icons. Off keeps the current look.</string>
+
+    <string name="setcat_manual_skip_fade_title">Skip fade in/out</string>
+    <string name="setcat_manual_skip_fade_desc">Manually skipping tracks fades the volume out (~0.3s), switches, then fades back in — no more abrupt cuts. Applies to the player buttons, notification and Bluetooth controls.</string>
+    <string name="playback_pitch_title">Pitch (semitones)</string>
+    <string name="playback_pitch_st_format">%1$s st</string>
+    <string name="playback_pitch_following_speed">Following playback speed</string>
+
     <string name="custom_icon_section_title">Custom icon</string>
     <string name="custom_icon_preview_title">Custom icon</string>
     <string name="custom_icon_preview_desc">Only applies to shortcuts created below; the app list icon stays unchanged.</string>

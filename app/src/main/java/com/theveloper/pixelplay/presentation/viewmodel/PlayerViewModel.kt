@@ -1069,15 +1069,47 @@ class PlayerViewModel @Inject constructor(
             initialValue = true
         )
 
+    /** ⚡ 手动切歌短淡入淡出：开关（默认开），避免切歌硬切突兀。 */
+    val manualSkipFadeEnabled: StateFlow<Boolean> = userPreferencesRepository.manualSkipFadeEnabledFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true
+        )
+
     /** 切换倍速变调开关，并立即按当前倍速重新应用音高。 */
     fun setPitchFollowSpeed(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setPitchFollowSpeed(enabled)
             // 直接用入参计算音高，避免依赖 StateFlow 异步更新造成的延迟
-            val pitch = if (enabled) _playbackSpeed.value else 1f
+            // ⚡ 关闭联动时保留用户独立设置的音调（不再强制回 1f）
+            val pitch = if (enabled) _playbackSpeed.value else _playbackPitch.value
             try {
                 dualPlayerEngine.setPlaybackSpeed(_playbackSpeed.value, pitch)
             } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * ⚡ 独立变调：直接设置 PlaybackParameters.pitch（不变速）。
+     * 联动开关开启时由 [setPlaybackSpeed] 接管音高，这里的设置会被联动覆盖。
+     */
+    fun setPlaybackPitch(pitch: Float) {
+        val clamped = pitch.coerceIn(0.5f, 2f)
+        _playbackPitch.value = clamped
+        try {
+            dualPlayerEngine.setPlaybackSpeed(_playbackSpeed.value, clamped)
+        } catch (_: Exception) {}
+        // 同步到 MediaSession（通知/蓝牙倍速显示）
+        mediaController?.let { controller ->
+            val args = Bundle().apply {
+                putFloat(MusicNotificationProvider.EXTRA_PLAYBACK_SPEED, _playbackSpeed.value)
+                putFloat(MusicNotificationProvider.EXTRA_PLAYBACK_PITCH, clamped)
+            }
+            controller.sendCustomCommand(
+                SessionCommand(MusicNotificationProvider.CUSTOM_COMMAND_SET_PLAYBACK_SPEED, Bundle.EMPTY),
+                args
+            )
         }
     }
 
@@ -1356,6 +1388,42 @@ class PlayerViewModel @Inject constructor(
                 started = SharingStarted.WhileSubscribed(5000),
                 initialValue = false
             )
+
+    /** ⚡ 经典模式大播放/暂停胶囊圆角（按钮半高的百分比，100 = 完整胶囊旧行为）。 */
+    val classicPlayButtonCornerPercent: StateFlow<Int> =
+        userPreferencesRepository.classicPlayButtonCornerPercentFlow
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = 100
+            )
+    fun setClassicPlayButtonCornerPercent(percent: Int) {
+        viewModelScope.launch { userPreferencesRepository.setClassicPlayButtonCornerPercent(percent) }
+    }
+
+    /** ⚡ 无色块样式：中间播放/暂停胶囊恢复强调色背景（默认关 = 透明无色块）。 */
+    val flatPlayButtonBackground: StateFlow<Boolean> =
+        userPreferencesRepository.flatPlayButtonBackgroundFlow
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = false
+            )
+    fun setFlatPlayButtonBackground(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setFlatPlayButtonBackground(enabled) }
+    }
+
+    /** ⚡ 无色块样式：下方喜欢/随机一排改为纯图标（默认关 = 保持原状）。 */
+    val flatFunctionRowIconOnly: StateFlow<Boolean> =
+        userPreferencesRepository.flatFunctionRowIconOnlyFlow
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = false
+            )
+    fun setFlatFunctionRowIconOnly(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setFlatFunctionRowIconOnly(enabled) }
+    }
 
     /** ⚡ 请求打开播放列表（队列）界面：在线歌单点击后入队播放时触发 */
     private val _openQueueRequest = MutableStateFlow(0L)
@@ -6826,6 +6894,10 @@ class PlayerViewModel @Inject constructor(
     private val _playbackSpeed = MutableStateFlow(1f)
     val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
 
+    /** ⚡ 独立变调（PlaybackParameters.pitch，1f = 原调）；联动开关开启时跟随倍速。 */
+    private val _playbackPitch = MutableStateFlow(1f)
+    val playbackPitch: StateFlow<Float> = _playbackPitch.asStateFlow()
+
     /** 快速切换预设倍速 */
     fun cyclePlaybackSpeed() {
         val speeds = listOf(0.5f, 0.8f, 1f, 1.2f, 1.5f)
@@ -6839,8 +6911,9 @@ class PlayerViewModel @Inject constructor(
         val clamped = speed.coerceIn(0.5f, 2f)
         val previousSpeed = _playbackSpeed.value
         _playbackSpeed.value = clamped
-        // 变调开关开启时音高跟随倍速（pitch == speed），关闭时保持原调
-        val pitch = if (pitchFollowSpeed.value) clamped else 1f
+        // ⚡ 变速归变速、变调归变调：联动开启时音高跟随倍速；关闭时保留用户
+        //    独立设置的音调（此前关闭联动会强制回到原调，独立变调会被吃掉）。
+        val pitch = if (pitchFollowSpeed.value) clamped else _playbackPitch.value
         // 直接作用于播放引擎（记住倍速并在在线流就绪时自动恢复）
         try {
             dualPlayerEngine.setPlaybackSpeed(clamped, pitch)
@@ -9433,70 +9506,90 @@ class PlayerViewModel @Inject constructor(
         // ⚡ 提前开启切歌锁定期：覆盖 seekToNext → onMediaItemTransition 之间的
         // 陈旧读取窗口，避免 currentSong 被回跳到上一曲（见 beginSongTransitionLock 注释）。
         beginSongTransitionLock()
-        if (_isRoamingMode.value) {
-            val currentQueue = _playerUiState.value.currentPlaybackQueue
-            val currentSongId = stablePlayerState.value.currentSong?.id
-            val currentIndex = currentQueue.indexOfFirst { it.id == currentSongId }
-            val remaining = if (currentIndex >= 0) currentQueue.size - currentIndex - 1 else currentQueue.size
+        fun skipNext() {
+            if (_isRoamingMode.value) {
+                val currentQueue = _playerUiState.value.currentPlaybackQueue
+                val currentSongId = stablePlayerState.value.currentSong?.id
+                val currentIndex = currentQueue.indexOfFirst { it.id == currentSongId }
+                val remaining = if (currentIndex >= 0) currentQueue.size - currentIndex - 1 else currentQueue.size
 
-            // 如果队列快耗尽了，触发后台加载更多
-            if (remaining <= ROAMING_REFRESH_THRESHOLD) {
-                loadMoreRoamingSongs()
-            }
+                // 如果队列快耗尽了，触发后台加载更多
+                if (remaining <= ROAMING_REFRESH_THRESHOLD) {
+                    loadMoreRoamingSongs()
+                }
 
-            // ⚡ 关键修复：检查下一首是否与当前歌曲相同（标题+歌手），相同则自动跳过
-            if (currentIndex >= 0 && currentIndex + 1 < currentQueue.size) {
-                val currentSong = currentQueue[currentIndex]
-                val currentKey = "${currentSong.title.trim().lowercase()}|${currentSong.displayArtist.trim().lowercase()}"
+                // ⚡ 关键修复：检查下一首是否与当前歌曲相同（标题+歌手），相同则自动跳过
+                if (currentIndex >= 0 && currentIndex + 1 < currentQueue.size) {
+                    val currentSong = currentQueue[currentIndex]
+                    val currentKey = "${currentSong.title.trim().lowercase()}|${currentSong.displayArtist.trim().lowercase()}"
 
-                // 检查最多后面 3 首，找到第一首不同的歌曲
-                val player = dualPlayerEngine.masterPlayer
-                val playerIndex = player.currentMediaItemIndex
-                var nextIndexToPlay = playerIndex + 1
-                var skipCount = 0
-                val maxSkip = 3
-                while (skipCount < maxSkip && nextIndexToPlay < player.mediaItemCount) {
-                    val nextMediaItem = player.getMediaItemAt(nextIndexToPlay)
-                    val nextSong = currentQueue.find { it.id == nextMediaItem.mediaId }
-                    if (nextSong != null) {
-                        val nextKey = "${nextSong.title.trim().lowercase()}|${nextSong.displayArtist.trim().lowercase()}"
-                        if (nextKey != currentKey) {
-                            break // 找到不同的歌曲
+                    // 检查最多后面 3 首，找到第一首不同的歌曲
+                    val player = dualPlayerEngine.masterPlayer
+                    val playerIndex = player.currentMediaItemIndex
+                    var nextIndexToPlay = playerIndex + 1
+                    var skipCount = 0
+                    val maxSkip = 3
+                    while (skipCount < maxSkip && nextIndexToPlay < player.mediaItemCount) {
+                        val nextMediaItem = player.getMediaItemAt(nextIndexToPlay)
+                        val nextSong = currentQueue.find { it.id == nextMediaItem.mediaId }
+                        if (nextSong != null) {
+                            val nextKey = "${nextSong.title.trim().lowercase()}|${nextSong.displayArtist.trim().lowercase()}"
+                            if (nextKey != currentKey) {
+                                break // 找到不同的歌曲
+                            } else {
+                                Timber.d("nextSong: Skipping duplicate song '${nextSong.title}' by '${nextSong.displayArtist}'")
+                                nextIndexToPlay++
+                                skipCount++
+                            }
                         } else {
-                            Timber.d("nextSong: Skipping duplicate song '${nextSong.title}' by '${nextSong.displayArtist}'")
-                            nextIndexToPlay++
-                            skipCount++
+                            break
                         }
-                    } else {
-                        break
+                    }
+
+                    // 如果需要跳过，则直接跳到找到的位置
+                    if (skipCount > 0 && nextIndexToPlay < player.mediaItemCount) {
+                        player.seekToDefaultPosition(nextIndexToPlay)
+                        if (!player.isPlaying) player.play()
+                        return
                     }
                 }
 
-                // 如果需要跳过，则直接跳到找到的位置
-                if (skipCount > 0 && nextIndexToPlay < player.mediaItemCount) {
-                    player.seekToDefaultPosition(nextIndexToPlay)
-                    if (!player.isPlaying) player.play()
-                    return
-                }
+                // 直接用 playbackStateHolder 切歌（队列内切歌，无缝）
+                playbackStateHolder.nextSong()
+            } else {
+                // ⚡ 上下曲失灵自愈：全库后台队列回填失败/未完成时，播放器时间线可能仍只有
+                //    单曲而 UI 队列已显示多首 —— seekToNext 会因「无下一窗口」被 Media3 静默
+                //    忽略，表现为点击下一曲无反应（媒体库偶发问题）。检测到失步即以 UI 队列
+                //    重建播放器并直接跳到目标曲。
+                if (repairQueueIfNeededAndSkip(forward = true)) return
+                playbackStateHolder.nextSong()
             }
-
-            // 直接用 playbackStateHolder 切歌（队列内切歌，无缝）
-            playbackStateHolder.nextSong()
-        } else {
-            // ⚡ 上下曲失灵自愈：全库后台队列回填失败/未完成时，播放器时间线可能仍只有
-            //    单曲而 UI 队列已显示多首 —— seekToNext 会因「无下一窗口」被 Media3 静默
-            //    忽略，表现为点击下一曲无反应（媒体库偶发问题）。检测到失步即以 UI 队列
-            //    重建播放器并直接跳到目标曲。
-            if (repairQueueIfNeededAndSkip(forward = true)) return
-            playbackStateHolder.nextSong()
         }
+        performManualSkipFadeIfNeeded { skipNext() }
     }
 
     fun previousSong() {
         beginSongTransitionLock()
-        // ⚡ 同 nextSong：时间线与 UI 队列失步时自愈（见 repairQueueIfNeededAndSkip 注释）
-        if (repairQueueIfNeededAndSkip(forward = false)) return
-        playbackStateHolder.previousSong()
+        fun skipPrevious() {
+            // ⚡ 同 nextSong：时间线与 UI 队列失步时自愈（见 repairQueueIfNeededAndSkip 注释）
+            if (!repairQueueIfNeededAndSkip(forward = false)) {
+                playbackStateHolder.previousSong()
+            }
+        }
+        performManualSkipFadeIfNeeded { skipPrevious() }
+    }
+
+    /**
+     * ⚡ 手动切歌短淡入淡出：开关开启且引擎空闲时，把切歌包进 ~280ms 的半余弦
+     * 淡出/淡入，避免硬切突兀。引擎忙（旧交叉淡入 / 智能混音 / 已在淡出）或
+     * 没在播放时，引擎会直接执行 [skipAction]，行为与关闭开关一致。
+     */
+    private fun performManualSkipFadeIfNeeded(skipAction: () -> Unit) {
+        if (manualSkipFadeEnabled.value) {
+            dualPlayerEngine.performManualSkipFade(skipAction)
+        } else {
+            skipAction()
+        }
     }
 
     /**

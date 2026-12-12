@@ -1294,6 +1294,8 @@ class MainActivity : ComponentActivity() {
                 // 插件中心：整屏页面，隐藏底部导航栏
                 Screen.PluginCenter.route,
                 Screen.EditTransition.route,
+                // ⚡ 智能过渡设置页：整屏设置页，隐藏底部导航栏（与过渡规则编辑页一致）
+                Screen.TransitionSettings.route,
                 Screen.Experimental.route,
                 Screen.ArtistSettings.route,
                 Screen.SettingsCategory.route,

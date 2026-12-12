@@ -1294,6 +1294,21 @@
     <string name="setcat_startup_style_emerge">Belir</string>
     <string name="setcat_startup_style_none">Kapalı</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">Oynatıcı düğmeleri</string>
+    <string name="setcat_classic_play_corner_label">Oynat düğmesi köşe yarıçapı</string>
+    <string name="setcat_flat_play_background_title">Oynat düğmesine renkli arka plan</string>
+    <string name="setcat_flat_play_background_desc">Yalnızca bloksuz stil açıkken geçerlidir: ortadaki oynat/duraklat kapsülüne vurgu rengi arka planını geri verir. Kapalıyken tamamen şeffaf kalır.</string>
+    <string name="setcat_flat_icon_row_title">İşlev satırı yalnızca simge</string>
+    <string name="setcat_flat_icon_row_desc">Yalnızca bloksuz stil açıkken geçerlidir: favori/rastgele/tekrar satırı kapsül arka planını bırakır, yalnızca simge gösterir. Kapalıyken mevcut görünüm korunur.</string>
+
+    <string name="setcat_manual_skip_fade_title">Şarkı geçişinde fade</string>
+    <string name="setcat_manual_skip_fade_desc">Şarkıyı elle değiştirirken ses seviyesi kısılır (~0,3 sn), şarkı değişir ve tekrar açılır — sert geçiş olmaz. Oynatıcı düğmeleri, bildirim ve Bluetooth için geçerlidir.</string>
+    <string name="playback_pitch_title">Perde (yarım ses)</string>
+    <string name="playback_pitch_st_format">%1$s yarım ses</string>
+    <string name="playback_pitch_following_speed">Hızı takip ediyor</string>
+
     <string name="custom_icon_section_title">Özel simge</string>
     <string name="custom_icon_preview_title">Özel simge</string>
     <string name="custom_icon_preview_desc">Yalnızca aşağıda oluşturulan kısayolları etkiler; uygulama listesindeki simge değişmez.</string>

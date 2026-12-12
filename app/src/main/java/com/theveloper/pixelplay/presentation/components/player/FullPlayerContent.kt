@@ -265,7 +265,9 @@ import kotlinx.coroutines.launch
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import timber.log.Timber
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlin.math.pow
 import com.theveloper.pixelplay.presentation.components.PlayerProgressStyle
 import com.theveloper.pixelplay.presentation.components.PlayerThumbStyle
 import com.theveloper.pixelplay.presentation.components.FullPlayerTransitionBar
@@ -512,6 +514,12 @@ fun FullPlayerContent(
     val playbackSpeed by playerViewModel.playbackSpeed.collectAsStateWithLifecycle()
     val showPlaybackSpeedButton by playerViewModel.showPlaybackSpeedButton.collectAsStateWithLifecycle()
     val pitchFollowSpeed by playerViewModel.pitchFollowSpeed.collectAsStateWithLifecycle()
+    // ⚡ 独立变调：变速/变调分离，倍速弹窗里单独调节（联动开关开启时跟随倍速）
+    val playbackPitch by playerViewModel.playbackPitch.collectAsStateWithLifecycle()
+    // ⚡ 经典大播放胶囊圆角（半高百分比，100 = 完整胶囊）+ 无色块扩展两项
+    val classicPlayCornerPercent by playerViewModel.classicPlayButtonCornerPercent.collectAsStateWithLifecycle()
+    val flatPlayButtonBackground by playerViewModel.flatPlayButtonBackground.collectAsStateWithLifecycle()
+    val flatFunctionRowIconOnly by playerViewModel.flatFunctionRowIconOnly.collectAsStateWithLifecycle()
     // ⚡ 自定义播放进度条：轨道样式 / 滑块样式 / 播放时滑块旋转（对齐 Rhythm）
     val progressStyleRaw by playerViewModel.playerProgressStyle.collectAsStateWithLifecycle()
     val progressThumbStyleRaw by playerViewModel.playerProgressThumbStyle.collectAsStateWithLifecycle()
@@ -1173,6 +1181,9 @@ fun FullPlayerContent(
             showSpeedButton = showPlaybackSpeedButton,
             pitchFollowSpeed = pitchFollowSpeed,
             onPitchFollowSpeedToggle = playerViewModel::setPitchFollowSpeed,
+            // ⚡ 独立变调：变速/变调分离（联动开启时音调跟随倍速，滑杆禁用）
+            playbackPitch = playbackPitch,
+            onPitchSet = playerViewModel::setPlaybackPitch,
         )
     }
 
@@ -1733,6 +1744,13 @@ fun FullPlayerContent(
                         onSpeedSet = onSpeedSet,
                         pitchFollowSpeed = pitchFollowSpeed,
                         onPitchFollowSpeedToggle = playerViewModel::setPitchFollowSpeed,
+                        // ⚡ 独立变调：变速/变调分离
+                        playbackPitch = playbackPitch,
+                        onPitchSet = playerViewModel::setPlaybackPitch,
+                        // ⚡ 经典大胶囊圆角 + 无色块扩展
+                        classicPlayCornerPercent = classicPlayCornerPercent,
+                        flatPlayButtonBackground = flatPlayButtonBackground,
+                        flatFunctionRowIconOnly = flatFunctionRowIconOnly,
                         showLyricsButton = showLyricsButton,
                         isOnlineSong = isOnlineSong,
                         onDownloadClick = onDownloadClick,
@@ -2499,6 +2517,9 @@ private fun FullPlayerControlsSection(
     // ⚡ 倍速变调：开启后音高随倍速自动变调
     pitchFollowSpeed: Boolean = true,
     onPitchFollowSpeedToggle: (Boolean) -> Unit = {},
+    // ⚡ 独立变调：变速/变调分离（联动开启时跟随倍速）
+    playbackPitch: Float = 1f,
+    onPitchSet: (Float) -> Unit = {},
     // ⚡ 播放器控键透明度：0..1 alpha（100% = 完全不透明，应用到所有控制按钮）
     controlsOpacity: Float = 1f,
 ) {
@@ -2630,6 +2651,9 @@ private fun FullPlayerControlsSection(
                 //    弹窗内开关点击无效（「关不了」）
                 pitchFollowSpeed = pitchFollowSpeed,
                 onPitchFollowSpeedToggle = onPitchFollowSpeedToggle,
+                // ⚡ 独立变调透传（BottomToggleRow 默认空回调会导致弹窗滑杆无效）
+                playbackPitch = playbackPitch,
+                onPitchSet = onPitchSet,
             )
         }
     }
@@ -3050,6 +3074,14 @@ private fun FullPlayerExpressiveContent(
     onSpeedSet: (Float) -> Unit = {},
     pitchFollowSpeed: Boolean = true,
     onPitchFollowSpeedToggle: (Boolean) -> Unit = {},
+    // ⚡ 独立变调：变速/变调分离（联动开启时跟随倍速）
+    playbackPitch: Float = 1f,
+    onPitchSet: (Float) -> Unit = {},
+    // ⚡ 经典大播放胶囊圆角（按钮半高的百分比，100 = 完整胶囊旧行为）
+    classicPlayCornerPercent: Int = 100,
+    // ⚡ 无色块扩展：播放胶囊恢复强调色背景 / 功能排图标化
+    flatPlayButtonBackground: Boolean = false,
+    flatFunctionRowIconOnly: Boolean = false,
     // ⚡ 平行布局下右侧已是歌词面板，此处隐藏歌词按钮（与平行布局的 metadata 处理一致）
     showLyricsButton: Boolean = true,
     // ⚡ 下载按钮：与经典控制栏一致（仅在线歌曲显示，含进度/完成/失败三态）
@@ -3104,8 +3136,17 @@ private fun FullPlayerExpressiveContent(
 
     val artistLabel = songArtists.firstOrNull()?.name?.takeIf { it.isNotBlank() } ?: song.artist
 
-    val playContainer = if (transportFlatStyle) Color.Transparent else playerAccentColor
-    val playContent = if (transportFlatStyle) playerOnBaseColor else playerOnAccentColor
+    // ⚡ 无色块样式下可让播放/暂停胶囊恢复强调色背景（设置开关）
+    val playContainer = when {
+        !transportFlatStyle -> playerAccentColor
+        flatPlayButtonBackground -> playerAccentColor
+        else -> Color.Transparent
+    }
+    val playContent = if (transportFlatStyle && !flatPlayButtonBackground) {
+        playerOnBaseColor
+    } else {
+        playerOnAccentColor
+    }
     val skipContainer = if (transportFlatStyle) {
         Color.Transparent
     } else if (playerAccentBackground) {
@@ -3481,7 +3522,14 @@ private fun FullPlayerExpressiveContent(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(controlButtonSize)
-                                    .clip(RoundedCornerShape((controlButtonSize / 2) - playCornerCut))
+                                    // ⚡ 圆角可调（设置 → 外观 → 播放器按钮）：100% = 完整胶囊
+                                    //（旧行为），0% = 方角；按下形变（playCornerCut）叠加其上。
+                                    .clip(
+                                        RoundedCornerShape(
+                                            (((controlButtonSize / 2) * (classicPlayCornerPercent / 100f)) -
+                                                playCornerCut).coerceAtLeast(0.dp)
+                                        )
+                                    )
                                     .background(playContainer)
                                     .clickable(
                                         interactionSource = playInteraction,
@@ -3561,12 +3609,14 @@ private fun FullPlayerExpressiveContent(
                     Spacer(Modifier.height(12.dp))
 
                     // 底部功能胶囊（Rhythm：grouped pill，外圆角 22dp = 高度/2）
+                    // ⚡ 无色块样式扩展：图标化选项把整条胶囊卡背景去掉，只留一排图标
+                    val functionRowIconOnly = transportFlatStyle && flatFunctionRowIconOnly
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = effectiveCardColor,
+                        color = if (functionRowIconOnly) Color.Transparent else effectiveCardColor,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(glassModifier)
+                            .then(if (functionRowIconOnly) Modifier else glassModifier)
                     ) {
                         functionPillRow()
                     }
@@ -3582,6 +3632,8 @@ private fun FullPlayerExpressiveContent(
             onSpeedSet = onSpeedSet,
             pitchFollowSpeed = pitchFollowSpeed,
             onPitchFollowSpeedToggle = onPitchFollowSpeedToggle,
+            playbackPitch = playbackPitch,
+            onPitchSet = onPitchSet,
             onDismiss = { showSpeedSheet = false }
         )
     }
@@ -5297,6 +5349,9 @@ private fun BottomToggleRow(
     // ⚡ 倍速变调：开启后音高随倍速自动变调
     pitchFollowSpeed: Boolean = true,
     onPitchFollowSpeedToggle: (Boolean) -> Unit = {},
+    // ⚡ 独立变调：变速/变调分离（联动开启时跟随倍速）
+    playbackPitch: Float = 1f,
+    onPitchSet: (Float) -> Unit = {},
     // ⚡ 玻璃质感：容器底色 / 背景模糊（hazeEffect） / 点击水波纹高光
     containerColor: Color = surfaceContainerLowest.copy(alpha = 0.7f),
     containerModifier: Modifier = Modifier,
@@ -5463,6 +5518,8 @@ private fun BottomToggleRow(
             onSpeedSet = onSpeedSet,
             pitchFollowSpeed = pitchFollowSpeed,
             onPitchFollowSpeedToggle = onPitchFollowSpeedToggle,
+            playbackPitch = playbackPitch,
+            onPitchSet = onPitchSet,
             onDismiss = { showSpeedSheet = false }
         )
     }
@@ -5479,6 +5536,8 @@ private fun PlaybackSpeedSheet(
     onSpeedSet: (Float) -> Unit,
     pitchFollowSpeed: Boolean,
     onPitchFollowSpeedToggle: (Boolean) -> Unit,
+    playbackPitch: Float = 1f,
+    onPitchSet: (Float) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     AppBottomSheet(
@@ -5601,6 +5660,102 @@ private fun PlaybackSpeedSheet(
                     onCheckedChange = null
                 )
             }
+
+            // ⚡ 独立变调（变速归变速、变调归变调）：联动关闭时可用半音滑杆单独调音调；
+            //    联动开启时音调跟随倍速，滑杆禁用并提示。
+            var pitchSemitones by remember(playbackPitch, pitchFollowSpeed) {
+                mutableStateOf(playbackPitchRatioToSemitones(playbackPitch).toFloat())
+            }
+            val pitchSliderValue = pitchSemitones.coerceIn(-6f, 6f)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.playback_pitch_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (pitchFollowSpeed) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    Text(
+                        text = if (pitchFollowSpeed) {
+                            stringResource(R.string.playback_pitch_following_speed)
+                        } else {
+                            stringResource(
+                                R.string.playback_pitch_st_format,
+                                formatPitchSemitones(pitchSliderValue.roundToInt())
+                            )
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (pitchFollowSpeed) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                }
+                Slider(
+                    value = pitchSliderValue,
+                    onValueChange = { pitchSemitones = it },
+                    onValueChangeFinished = {
+                        if (!pitchFollowSpeed) {
+                            onPitchSet(playbackPitchSemitonesToRatio(pitchSliderValue.roundToInt()))
+                        }
+                    },
+                    valueRange = -6f..6f,
+                    steps = 11,
+                    enabled = !pitchFollowSpeed
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(-6, -3, 0, 3, 6).forEach { preset ->
+                        val isSelected = !pitchFollowSpeed && pitchSliderValue.roundToInt() == preset
+                        FilledTonalButton(
+                            onClick = {
+                                pitchSemitones = preset.toFloat()
+                                if (!pitchFollowSpeed) {
+                                    onPitchSet(playbackPitchSemitonesToRatio(preset))
+                                }
+                            },
+                            enabled = !pitchFollowSpeed,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (isSelected)
+                                    MaterialTheme.colorScheme.primaryContainer
+                                else
+                                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = if (isSelected)
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                else
+                                    MaterialTheme.colorScheme.onSurface
+                            ),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = formatPitchSemitones(preset),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
@@ -5616,6 +5771,23 @@ private fun formatPlaybackSpeed(speed: Float): String {
         .trimEnd('0')
         .trimEnd('.')
     return "${text}x"
+}
+
+/** ⚡ 独立变调：倍率 → 半音（ratio = 2^(semi/12)）。 */
+internal fun playbackPitchRatioToSemitones(ratio: Float): Int =
+    (kotlin.math.ln(kotlin.math.abs(ratio).coerceAtLeast(1e-6f).toDouble()) /
+        kotlin.math.ln(2.0) * 12.0)
+        .roundToInt()
+        .coerceIn(-6, 6)
+
+/** ⚡ 独立变调：半音 → 倍率（ratio = 2^(semi/12)）。 */
+internal fun playbackPitchSemitonesToRatio(semitones: Int): Float =
+    2.0.pow(semitones.coerceIn(-6, 6) / 12.0).toFloat()
+
+/** 半音文案：0 → "0"，正数带 "+"（如 "+3"）。 */
+internal fun formatPitchSemitones(semitones: Int): String = when {
+    semitones > 0 -> "+$semitones"
+    else -> "$semitones"
 }
 
 /**

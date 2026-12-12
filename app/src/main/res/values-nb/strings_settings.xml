@@ -1322,6 +1322,21 @@
     <string name="setcat_startup_style_emerge">Fremtoning</string>
     <string name="setcat_startup_style_none">Av</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">Spillerknapper</string>
+    <string name="setcat_classic_play_corner_label">Hjørneradius på avspillingsknappen</string>
+    <string name="setcat_flat_play_background_title">Farget bakgrunn på avspillingsknappen</string>
+    <string name="setcat_flat_play_background_desc">Gjelder bare når flat stil er på: gir avspillingskapselen aksentfargebakgrunnen tilbake. Av = helt gjennomsiktig.</string>
+    <string name="setcat_flat_icon_row_title">Funksjonsrad med bare ikoner</string>
+    <string name="setcat_flat_icon_row_desc">Gjelder bare når flat stil er på: favoritt/tilfeldig/gjenta-rad mister kapselbakgrunnen og viser bare ikoner. Av = nåværende utseende.</string>
+
+    <string name="setcat_manual_skip_fade_title">Inn- og uttoning ved bytte</string>
+    <string name="setcat_manual_skip_fade_desc">Ved manuell bytting toner volumet ned (~0,3 s), bytter spor og toner opp igjen — ingen brå kutt. Gjelder spillerknapper, varsel og Bluetooth.</string>
+    <string name="playback_pitch_title">Tonehøyde (halvtoner)</string>
+    <string name="playback_pitch_st_format">%1$s halvtoner</string>
+    <string name="playback_pitch_following_speed">Følger avspillingshastigheten</string>
+
     <string name="custom_icon_section_title">Egendefinert ikon</string>
     <string name="custom_icon_preview_title">Egendefinert ikon</string>
     <string name="custom_icon_preview_desc">Gjelder bare snarveier som opprettes nedenfor; ikonet i applisten endres ikke.</string>

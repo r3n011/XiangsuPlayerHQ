@@ -1328,6 +1328,21 @@
     <string name="setcat_startup_style_emerge">Muncul</string>
     <string name="setcat_startup_style_none">Mati</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">Tombol pemutar</string>
+    <string name="setcat_classic_play_corner_label">Radius sudut tombol putar</string>
+    <string name="setcat_flat_play_background_title">Latar belakang warna tombol putar</string>
+    <string name="setcat_flat_play_background_desc">Hanya berlaku saat gaya tanpa blok aktif: memberi kapsul putar/jeda latar belakang aksen lagi. Nonaktif = transparan penuh.</string>
+    <string name="setcat_flat_icon_row_title">Baris fungsi hanya ikon</string>
+    <string name="setcat_flat_icon_row_desc">Hanya berlaku saat gaya tanpa blok aktif: baris favorit/acak/ulang kehilangan latar kapsul dan hanya menampilkan ikon. Nonaktif = tampilan lama.</string>
+
+    <string name="setcat_manual_skip_fade_title">Fade saat ganti lagu</string>
+    <string name="setcat_manual_skip_fade_desc">Saat mengganti lagu secara manual, volume memudar (~0,3 detik), lagu berganti, lalu volume naik lagi — tidak ada perubahan yang memotong tiba-tiba. Berlaku untuk tombol pemutar, notifikasi, dan Bluetooth.</string>
+    <string name="playback_pitch_title">Nada (semitone)</string>
+    <string name="playback_pitch_st_format">%1$s semitone</string>
+    <string name="playback_pitch_following_speed">Mengikuti kecepatan putar</string>
+
     <string name="custom_icon_section_title">Ikon khusus</string>
     <string name="custom_icon_preview_title">Ikon khusus</string>
     <string name="custom_icon_preview_desc">Hanya berlaku untuk pintasan yang dibuat di bawah; ikon di daftar aplikasi tidak berubah.</string>

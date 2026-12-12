@@ -1105,6 +1105,21 @@
     <string name="setcat_startup_style_scale">缩放</string>
     <string name="setcat_startup_style_none">关闭</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">播放器按钮</string>
+    <string name="setcat_classic_play_corner_label">播放按钮圆角大小</string>
+    <string name="setcat_flat_play_background_title">播放按钮加圆形色块</string>
+    <string name="setcat_flat_play_background_desc">仅在「无色块」控制样式开启时生效：给中间播放/暂停胶囊恢复强调色背景；关闭时保持完全透明。</string>
+    <string name="setcat_flat_icon_row_title">喜欢/随机一排改为纯图标</string>
+    <string name="setcat_flat_icon_row_desc">仅在「无色块」控制样式开启时生效：喜欢/随机/循环一排去掉胶囊卡背景，只显示图标；关闭时保持原状。</string>
+
+    <string name="setcat_manual_skip_fade_title">切歌淡入淡出</string>
+    <string name="setcat_manual_skip_fade_desc">手动切歌时先把音量淡出（约 0.3 秒），切歌后再淡入，避免硬切突兀。作用于播放器按钮、通知栏与蓝牙控制。</string>
+    <string name="playback_pitch_title">音调（半音）</string>
+    <string name="playback_pitch_st_format">%1$s 半音</string>
+    <string name="playback_pitch_following_speed">跟随倍速</string>
+
     <string name="custom_icon_section_title">自定义图标</string>
     <string name="custom_icon_preview_title">自定义图标</string>
     <string name="custom_icon_preview_desc">只影响下方创建的桌面快捷方式，应用列表里的图标保持不变。</string>

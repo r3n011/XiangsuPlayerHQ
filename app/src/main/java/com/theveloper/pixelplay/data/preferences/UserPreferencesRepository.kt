@@ -233,6 +233,12 @@ enum class BackgroundStyle {
     }
 }
 
+/**
+ * ⚡ 手动切歌短淡入淡出的 DataStore key（公开给设置页直接读写，
+ * 与 [UserPreferencesRepository] 内部的 [PreferencesKeys] 同名同值）。
+ */
+val MANUAL_SKIP_FADE_PREF_KEY = booleanPreferencesKey("manual_skip_fade_enabled")
+
 @Singleton
 class UserPreferencesRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
@@ -314,6 +320,9 @@ class UserPreferencesRepository @Inject constructor(
         val USE_SMOOTH_CORNERS = booleanPreferencesKey("use_smooth_corners")
         val KEEP_PLAYING_IN_BACKGROUND = booleanPreferencesKey("keep_playing_in_background")
         val IS_CROSSFADE_ENABLED = booleanPreferencesKey("is_crossfade_enabled")
+        /** ⚡ 手动切歌短淡入淡出的 DataStore key（公开给设置页直接读写，
+         * 与 [PreferencesKeys.MANUAL_SKIP_FADE_ENABLED] 同名同值）。 */
+        val MANUAL_SKIP_FADE_ENABLED = MANUAL_SKIP_FADE_PREF_KEY
         val HI_FI_MODE_ENABLED = booleanPreferencesKey("hi_fi_mode_enabled")
         val HOME_TOP_LIST_ENABLED = booleanPreferencesKey("home_top_list_enabled")
         val MUSIC_QUALITY = stringPreferencesKey("music_quality")
@@ -479,6 +488,11 @@ class UserPreferencesRepository @Inject constructor(
             intPreferencesKey("floating_lyrics_background_alpha")
         // 播放器控制按钮无色块样式：上一曲/播放/下一曲显示为纯图标（无色块背景）
         val TRANSPORT_CONTROLS_FLAT_STYLE = booleanPreferencesKey("transport_controls_flat_style")
+        // 经典模式大播放胶囊圆角（相对按钮半高的百分比，0 = 方角，100 = 完整胶囊）
+        val CLASSIC_PLAY_BUTTON_CORNER_PERCENT = intPreferencesKey("classic_play_button_corner_percent")
+        // 无色块样式扩展：播放胶囊恢复强调色背景 / 功能排图标化
+        val FLAT_PLAY_BUTTON_BACKGROUND = booleanPreferencesKey("flat_play_button_background")
+        val FLAT_FUNCTION_ROW_ICON_ONLY = booleanPreferencesKey("flat_function_row_icon_only")
         // View preferences
         val IS_GENRE_GRID_VIEW = booleanPreferencesKey("is_genre_grid_view")
         val IS_ALBUMS_LIST_VIEW = booleanPreferencesKey("is_albums_list_view")
@@ -833,6 +847,14 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setCrossfadeDuration(duration: Int) {
         dataStore.edit { it[PreferencesKeys.CROSSFADE_DURATION] = duration.coerceIn(1000, 12000) }
+    }
+
+    /** ⚡ 手动切歌短淡入淡出：默认开启（280ms 半余弦淡出/淡入），可关闭恢复硬切。 */
+    val manualSkipFadeEnabledFlow: Flow<Boolean> =
+        pref { it[PreferencesKeys.MANUAL_SKIP_FADE_ENABLED] ?: true }
+
+    suspend fun setManualSkipFadeEnabled(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.MANUAL_SKIP_FADE_ENABLED] = enabled }
     }
 
     val hiFiModeEnabledFlow: Flow<Boolean> =
@@ -2245,6 +2267,47 @@ suspend fun markDirectoryRulesVersionApplied(version: Int) {
         }
     }
 
+    // ─── 播放器按钮外观（经典大胶囊 + 无色块样式扩展） ─────────────────────────
+    //
+    // 经典模式大播放/暂停胶囊的圆角：存「相对按钮半高的百分比」（0 = 方角，
+    // 100 = 完整胶囊，与旧行为一致）。存百分比而不是 dp，按钮尺寸随屏宽
+    // 自适应时圆角等比缩放，视觉不变。
+    val classicPlayButtonCornerPercentFlow: Flow<Int> = dataStore.data
+        .map { preferences ->
+            (preferences[PreferencesKeys.CLASSIC_PLAY_BUTTON_CORNER_PERCENT] ?: 100).coerceIn(0, 100)
+        }
+
+    suspend fun setClassicPlayButtonCornerPercent(percent: Int) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.CLASSIC_PLAY_BUTTON_CORNER_PERCENT] =
+                percent.coerceIn(0, 100)
+        }
+    }
+
+    /** ⚡ 无色块样式下，中间播放/暂停胶囊恢复强调色背景（默认关 = 保持透明无色块）。 */
+    val flatPlayButtonBackgroundFlow: Flow<Boolean> = dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.FLAT_PLAY_BUTTON_BACKGROUND] ?: false
+        }
+
+    suspend fun setFlatPlayButtonBackground(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FLAT_PLAY_BUTTON_BACKGROUND] = enabled
+        }
+    }
+
+    /** ⚡ 无色块样式下，下方喜欢/随机/循环一排改为纯图标（去掉整条胶囊卡背景）。 */
+    val flatFunctionRowIconOnlyFlow: Flow<Boolean> = dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.FLAT_FUNCTION_ROW_ICON_ONLY] ?: false
+        }
+
+    suspend fun setFlatFunctionRowIconOnly(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FLAT_FUNCTION_ROW_ICON_ONLY] = enabled
+        }
+    }
+
     // ─── NavBar Blur ──────────────────────────────────────────────────────────────
     val navBarBlurEnabledFlow: Flow<Boolean> = dataStore.data
         .map { preferences ->
@@ -2842,6 +2905,9 @@ suspend fun markDirectoryRulesVersionApplied(version: Int) {
     // ─── Companion ────────────────────────────────────────────────────────────
 
     companion object {
+        /** ⚡ 经典大播放胶囊圆角 key（公开给设置页直接读写 DataStore）。 */
+        val PREF_KEY_CLASSIC_PLAY_CORNER = PreferencesKeys.CLASSIC_PLAY_BUTTON_CORNER_PERCENT
+
         /** 「软件缩放」的取值范围（百分比）与默认值。 */
         const val UI_SCALE_MIN = 70
         const val UI_SCALE_MAX = 150

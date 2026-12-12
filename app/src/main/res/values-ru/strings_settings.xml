@@ -1315,6 +1315,21 @@
     <string name="setcat_startup_style_emerge">Появление</string>
     <string name="setcat_startup_style_none">Выкл</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">Кнопки плеера</string>
+    <string name="setcat_classic_play_corner_label">Радиус углов кнопки воспроизведения</string>
+    <string name="setcat_flat_play_background_title">Цветная подложка кнопки воспроизведения</string>
+    <string name="setcat_flat_play_background_desc">Действует только при плоском стиле без блоков: возвращает капсуле воспроизведения акцентный фон. Выкл. — полностью прозрачная.</string>
+    <string name="setcat_flat_icon_row_title">Ряд функций только иконками</string>
+    <string name="setcat_flat_icon_row_desc">Действует только при плоском стиле без блоков: ряд «избранное/случайно/повтор» без фона-капсулы, только иконки. Выкл. — текущий вид.</string>
+
+    <string name="setcat_manual_skip_fade_title">Плавное переключение трека</string>
+    <string name="setcat_manual_skip_fade_desc">При ручном переключении громкость плавно затухает (~0,3 с), трек переключается и громкость плавно возвращается — без резких обрывов. Действует для кнопок плеера, уведомления и Bluetooth.</string>
+    <string name="playback_pitch_title">Тон (полутоны)</string>
+    <string name="playback_pitch_st_format">%1$s полутон(ов)</string>
+    <string name="playback_pitch_following_speed">Следует за скоростью</string>
+
     <string name="custom_icon_section_title">Своя иконка</string>
     <string name="custom_icon_preview_title">Своя иконка</string>
     <string name="custom_icon_preview_desc">Действует только для ярлыков, созданных ниже; значок в списке приложений не меняется.</string>

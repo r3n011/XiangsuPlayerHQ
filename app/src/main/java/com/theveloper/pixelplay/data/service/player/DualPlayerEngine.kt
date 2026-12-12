@@ -1094,6 +1094,85 @@ class DualPlayerEngine @Inject constructor(
 
     fun isTransitionRunning(): Boolean = transitionRunning
 
+    // ─── 手动切歌短淡入淡出 ─────────────────────────────────────────────────
+    //
+    // UI / 通知栏 / 蓝牙 / Web 远控的手动切歌先做一个半余弦短淡出（默认 280ms），
+    // 切歌后再淡回原音量，避免硬切突兀。音量快照包含当时的 ReplayGain / 焦点闪避
+    // 合成值，淡入结束后由 ReplayGainProcessor 按新曲重写，不需要这里猜。
+
+    /** 淡出/淡入时长（毫秒）。 */
+    private val MANUAL_SKIP_FADE_MS = 280L
+
+    @Volatile
+    private var manualSkipFading = false
+
+    /** 手动切歌淡入淡出进行中（ReplayGain 处理器用这个忽略音量写入，避免误判成用户调音量）。 */
+    fun isManualSkipFading(): Boolean = manualSkipFading
+
+    /** 淡入淡出结束回调：宿主（MusicService）用它让 ReplayGain 按新曲重播音量。 */
+    @Volatile
+    var onManualSkipFadeFinished: (() -> Unit)? = null
+
+    private var manualSkipFadeJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * 带短淡入淡出的手动切歌。
+     * 引擎忙（旧交叉淡入 / 智能混音 / 已在淡出）或没在播放时直接执行 [skipAction]。
+     */
+    fun performManualSkipFade(skipAction: () -> Unit) {
+        if (!::playerA.isInitialized) {
+            skipAction()
+            return
+        }
+        val player = masterPlayer
+        if (manualSkipFading || isTransitionRunning() || isManagedOverlapRunning() ||
+            !player.playWhenReady || player.playbackState != androidx.media3.common.Player.STATE_READY
+        ) {
+            skipAction()
+            return
+        }
+        val baseVolume = player.volume
+        if (baseVolume <= 0.02f) {
+            skipAction()
+            return
+        }
+        val fromId = player.currentMediaItem?.mediaId
+        manualSkipFading = true
+        manualSkipFadeJob?.cancel()
+        manualSkipFadeJob = scope.launch {
+            runCatching {
+                animatePlayerVolume(player, baseVolume, 0f, MANUAL_SKIP_FADE_MS)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    runCatching { skipAction() }
+                    // 等切换真正发生（有界）：新 item 到位或位置已回到曲头（上一曲回退重播）
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 1_500L
+                    while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                        val current = masterPlayer.currentMediaItem?.mediaId
+                        if ((fromId != null && current != fromId) || masterPlayer.currentPosition <= 300L) break
+                        delay(16)
+                    }
+                    animatePlayerVolume(masterPlayer, 0f, baseVolume, MANUAL_SKIP_FADE_MS)
+                }
+            }
+            manualSkipFading = false
+            runCatching { onManualSkipFadeFinished?.invoke() }
+        }
+    }
+
+    /** 半余弦音量斜坡（每帧 ~16ms），结束值保证精确落点。 */
+    private suspend fun animatePlayerVolume(player: Player, from: Float, to: Float, durationMs: Long) {
+        val start = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            val t = ((android.os.SystemClock.elapsedRealtime() - start) / durationMs.toFloat())
+                .coerceIn(0f, 1f)
+            val eased = ((1.0 - kotlin.math.cos(t * Math.PI)) / 2.0).toFloat()
+            player.volume = (from + (to - from) * eased).coerceIn(0f, 1f)
+            if (t >= 1f) break
+            delay(16)
+        }
+        player.volume = to.coerceIn(0f, 1f)
+    }
+
     fun isUsingWindowedQueue(): Boolean = activePlayerUsesWindowedQueue
 
     fun getFullQueue(): List<MediaItem> = ensureQueueSnapshot()

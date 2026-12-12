@@ -79,6 +79,9 @@ class ReplayGainProcessor(
      */
     fun onPlayerVolumeChanged(volume: Float) {
         if (engine.isTransitionRunning()) return
+        // ⚡ 手动切歌淡入淡出会连续写 master 音量，这些不是用户手势，不能写进
+        //    userSelectedVolume（否则淡出后用户音量被永久写成 ~0，切歌后没声音）。
+        if (engine.isManualSkipFading()) return
         val expected = expectedVolume
         if (expected != null && abs(expected - volume) < 0.001f) {
             expectedVolume = null
@@ -131,7 +134,7 @@ class ReplayGainProcessor(
 
         if (!enabled) {
             pendingVolume = null
-            if (!engine.isTransitionRunning()) {
+            if (!engine.isTransitionRunning() && !engine.isManualSkipFading()) {
                 setPlayerVolume(engine.masterPlayer, userSelectedVolume)
             }
             return
@@ -143,7 +146,7 @@ class ReplayGainProcessor(
 
         if (filePath.isNullOrBlank()) {
             Timber.tag(TAG).d("ReplayGain: No file path for track, keeping user-selected volume")
-            if (!engine.isTransitionRunning()) {
+            if (!engine.isTransitionRunning() && !engine.isManualSkipFading()) {
                 setPlayerVolume(engine.masterPlayer, userSelectedVolume)
             }
             return
@@ -153,7 +156,7 @@ class ReplayGainProcessor(
 
         // Apply the last known RG volume immediately so there is no full-volume spike
         // while the IO coroutine reads the tags for the new track.
-        if (!engine.isTransitionRunning()) {
+        if (!engine.isTransitionRunning() && !engine.isManualSkipFading()) {
             lastAppliedVolume?.let { setPlayerVolume(engine.masterPlayer, it) }
         }
 
@@ -192,7 +195,11 @@ class ReplayGainProcessor(
                 engine.incomingTrackReplayGainVolume = null
                 lastAppliedVolume = volume
                 lastMediaId = mediaId
-                setPlayerVolume(engine.masterPlayer, volume)
+                // ⚡ 手动切歌淡入淡出期间不写音量（会打断淡入斜坡），等淡入结束后
+                //    由 engine.onManualSkipFadeFinished 回调 reapplyLastAppliedVolume 重写。
+                if (!engine.isManualSkipFading()) {
+                    setPlayerVolume(engine.masterPlayer, volume)
+                }
                 Timber.tag(TAG).d("ReplayGain: Applied volume=%.2f for %s",
                     volume, mediaItem.mediaMetadata.title
                 )

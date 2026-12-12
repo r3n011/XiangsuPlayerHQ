@@ -1284,6 +1284,21 @@
     <string name="setcat_startup_style_emerge">떠오르기</string>
     <string name="setcat_startup_style_none">끔</string>
     <!-- Custom desktop shortcut icon -->
+    <!-- Manual skip fade + independent pitch -->
+    <!-- Player button appearance (corner radius + flat-style extras) -->
+    <string name="setcat_player_buttons_section">플레이어 버튼</string>
+    <string name="setcat_classic_play_corner_label">재생 버튼 모서리 둥글기</string>
+    <string name="setcat_flat_play_background_title">재생 버튼 원형 배경</string>
+    <string name="setcat_flat_play_background_desc">「색상 블록 없음」스타일이 켜져 있을 때만 적용: 가운데 재생/일시정지 캡슐에 강조색 배경을 다시 줍니다. 끄면 완전히 투명합니다.</string>
+    <string name="setcat_flat_icon_row_title">기능 줄 아이콘 전용</string>
+    <string name="setcat_flat_icon_row_desc">「색상 블록 없음」스타일이 켜져 있을 때만 적용: 즐겨찾기/랜덤/반복 줄에서 캡슐 배경을 없애고 아이콘만 표시합니다. 끄면 기존 모양 유지.</string>
+
+    <string name="setcat_manual_skip_fade_title">곡 전환 페이드</string>
+    <string name="setcat_manual_skip_fade_desc">직접 곡을 전환할 때 볼륨을 페이드아웃(약 0.3초)한 뒤 전환하고 다시 페이드인합니다. 갑작스러운 전환이 사라집니다. 플레이어 버튼, 알림, 블루투스 컨트롤에 적용됩니다.</string>
+    <string name="playback_pitch_title">음정 (반음)</string>
+    <string name="playback_pitch_st_format">%1$s 반음</string>
+    <string name="playback_pitch_following_speed">배속 따름</string>
+
     <string name="custom_icon_section_title">사용자 지정 아이콘</string>
     <string name="custom_icon_preview_title">사용자 지정 아이콘</string>
     <string name="custom_icon_preview_desc">아래에서 만드는 바로가기에만 적용되며, 앱 목록 아이콘은 그대로입니다.</string>
