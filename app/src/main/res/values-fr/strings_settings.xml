@@ -285,7 +285,7 @@
     <string name="cd_show">Afficher</string>
     <string name="cd_hide">Masquer</string>
 
-    <!-- Flux d'importation de sauvegarde et recherche -->
+    <!-- Flux d\'importation de sauvegarde et recherche -->
     <string name="import_backup_toolbar_title">Importer une sauvegarde</string>
     <string name="import_inspecting">Inspection…</string>
     <string name="import_browse_file">Parcourir les fichiers</string>
@@ -1077,12 +1077,12 @@
     <string name="setcat_player_buttons_section">Boutons du lecteur</string>
     <string name="setcat_classic_play_corner_label">Rayon des coins du bouton lecture</string>
     <string name="setcat_flat_play_background_title">Fond coloré du bouton lecture</string>
-    <string name="setcat_flat_play_background_desc">S'applique uniquement avec le style sans bloc : redonne son fond d'accent à la capsule de lecture. Désactivé : transparent.</string>
+    <string name="setcat_flat_play_background_desc">S\'applique uniquement avec le style sans bloc : redonne son fond d\'accent à la capsule de lecture. Désactivé : transparent.</string>
     <string name="setcat_flat_icon_row_title">Rangée de fonctions en icônes seules</string>
-    <string name="setcat_flat_icon_row_desc">S'applique uniquement avec le style sans bloc : la rangée favori/aléatoire/répéter perd son fond de capsule et n'affiche que des icônes. Désactivé : apparence actuelle.</string>
+    <string name="setcat_flat_icon_row_desc">S\'applique uniquement avec le style sans bloc : la rangée favori/aléatoire/répéter perd son fond de capsule et n\'affiche que des icônes. Désactivé : apparence actuelle.</string>
 
     <string name="setcat_manual_skip_fade_title">Fondu au changement de piste</string>
-    <string name="setcat_manual_skip_fade_desc">En changeant de piste manuellement, le volume baisse en fondu (~0,3 s), la piste change puis remonte — plus de coupures brutales. S'applique aux boutons du lecteur, aux notifications et au Bluetooth.</string>
+    <string name="setcat_manual_skip_fade_desc">En changeant de piste manuellement, le volume baisse en fondu (~0,3 s), la piste change puis remonte — plus de coupures brutales. S\'applique aux boutons du lecteur, aux notifications et au Bluetooth.</string>
     <string name="playback_pitch_title">Tonalité (demi-tons)</string>
     <string name="playback_pitch_st_format">%1$s demi-tons</string>
     <string name="playback_pitch_following_speed">Suit la vitesse de lecture</string>

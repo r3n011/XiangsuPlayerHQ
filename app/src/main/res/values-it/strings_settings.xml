@@ -1329,7 +1329,7 @@
     <string name="setcat_player_buttons_section">Pulsanti lettore</string>
     <string name="setcat_classic_play_corner_label">Raggio degli angoli del pulsante riproduzione</string>
     <string name="setcat_flat_play_background_title">Sfondo colorato sul pulsante riproduzione</string>
-    <string name="setcat_flat_play_background_desc">Si applica solo con lo stile senza blocchi: ridà lo sfondo d'accento alla capsula di riproduzione. Off = trasparente.</string>
+    <string name="setcat_flat_play_background_desc">Si applica solo con lo stile senza blocchi: ridà lo sfondo d\'accento alla capsula di riproduzione. Off = trasparente.</string>
     <string name="setcat_flat_icon_row_title">Riga funzioni solo icone</string>
     <string name="setcat_flat_icon_row_desc">Si applica solo con lo stile senza blocchi: la riga preferiti/casuale/ripeti perde lo sfondo capsula e mostra solo icone. Off = aspetto attuale.</string>
 
