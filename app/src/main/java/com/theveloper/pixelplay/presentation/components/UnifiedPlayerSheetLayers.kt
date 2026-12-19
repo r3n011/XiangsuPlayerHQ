@@ -194,14 +194,18 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     totalDurationProvider = { infrequentPlayerState.totalDuration },
                     expansionFractionProvider = expansionFractionProvider,
                     miniPlayerStyle = miniPlayerStyleName,
-                    miniPlayerArtShape = miniPlayerArtShape
+                    miniPlayerArtShape = miniPlayerArtShape,
+                    // ⚡ 过渡进度条改为迷你条行内 M3E 波浪组件（歌名→播放键之间）
+                    transitionMixState = transitionMixState
                 )
                 // ⚡ 过渡丝带（上方，交叉期间）+ 「下一首已就绪」18dp 状态条（下方，预载完成时）
                 TransitionRibbonHost(
                     state = transitionMixState,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .fillMaxSize()
+                        .fillMaxSize(),
+                    // 混音进度已挪到迷你条行内（M3E 波浪进度），这里只保留「下一首已就绪」
+                    showMixingRibbon = false
                 )
             }
         }

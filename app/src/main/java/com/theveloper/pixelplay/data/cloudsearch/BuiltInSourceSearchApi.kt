@@ -636,7 +636,7 @@ class BuiltInSourceSearchApi @Inject constructor(
                 return@withContext null
             }
             for (br in qualityToKwBrChain(quality)) {
-                val u = getKwPlayUrl(rid, br)
+                val u = getKwPlayUrl(rid, br, song.duration)
                 if (!u.isNullOrBlank() && isPlayable(u)) {
                     Timber.d("$TAG: kw direct URL ok source=$source song='${song.name}' br=$br")
                     return@withContext u
@@ -664,12 +664,32 @@ class BuiltInSourceSearchApi @Inject constructor(
     }
 
     /** 酷我官方直链：mobi.s convert_url_with_sign（返回 data.url，带签名） */
-    private suspend fun getKwPlayUrl(rid: String, br: String): String? {
+    private suspend fun getKwPlayUrl(rid: String, br: String, songDurationSec: Long = 0L): String? {
         val url = "$KW_MOBI_URL?f=web&source=$KW_APP_SOURCE&type=convert_url_with_sign&br=$br&rid=$rid"
         val body = httpGet(url) ?: return null
         val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
         if (root.optInt("code", -1) != 200) return null
-        return root.optJSONObject("data")?.optString("url", "")?.takeIf { it.startsWith("http") }
+        val data = root.optJSONObject("data") ?: return null
+        // ⚡ 试听/广告拦截：实测匿名端点现在对任意 rid 都返回同一段约 11 秒的
+        //    试听音频（响应特征：`duration: 11`、`bitrate: 1`、且响应的 `rid`
+        //    与请求的 rid 不一致）。以前只检查 url 非空 → 播出来就是酷我试听。
+        //    命中任一特征按不可播处理，交给上层换其它音源，绝不播放试听片段。
+        val respRid = data.optString("rid", "")
+        if (respRid.isNotBlank() && respRid != rid) {
+            Timber.d("$TAG: kw URL rejected (rid mismatch req=$rid resp=$respRid) br=$br")
+            return null
+        }
+        val duration = data.optLong("duration", 0L)
+        if (duration in 1..45) {
+            Timber.d("$TAG: kw URL rejected (trial duration=${duration}s) rid=$rid br=$br")
+            return null
+        }
+        if (songDurationSec > 90 && duration > 0 && duration < songDurationSec - 15) {
+            Timber.d("$TAG: kw URL rejected (fragment ${duration}s vs song ${songDurationSec}s) rid=$rid br=$br")
+            return null
+        }
+        val playUrl = data.optString("url", "")
+        return playUrl.takeIf { it.startsWith("http") }
     }
 
     /**

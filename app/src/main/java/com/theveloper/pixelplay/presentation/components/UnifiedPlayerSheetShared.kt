@@ -35,6 +35,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.LinearWavyProgressIndicator
+import com.theveloper.pixelplay.data.service.transition.TransitionMixState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ColorScheme
@@ -67,6 +69,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -117,7 +121,9 @@ internal fun MiniPlayerContentInternal(
     /** 迷你条样式（CLASSIC / MATERIAL / EXPRESSIVE），见 MiniPlayerStyle */
     miniPlayerStyle: String = com.theveloper.pixelplay.data.preferences.MiniPlayerStyle.CLASSIC.name,
     /** ⚡ 图形库：Expressive 迷你播放器封面形状 */
-    miniPlayerArtShape: Shape = ExpressiveShapes.MiniPlayerArt
+    miniPlayerArtShape: Shape = ExpressiveShapes.MiniPlayerArt,
+    /** ⚡ 智能过渡混音状态：mixing 时在「歌名右侧、播放键左侧」显示 M3E 波浪进度条 */
+    transitionMixState: TransitionMixState = TransitionMixState()
 ) {
     // MATERIAL = Rhythm 的 MaterialMiniPlayer（三键 + 卡片底）
     val isMaterialStyle = miniPlayerStyle ==
@@ -141,6 +147,7 @@ internal fun MiniPlayerContentInternal(
             totalDurationProvider = totalDurationProvider,
             expansionFractionProvider = expansionFractionProvider,
             artShape = miniPlayerArtShape,
+            transitionMixState = transitionMixState,
             modifier = modifier
         )
         return
@@ -334,6 +341,23 @@ internal fun MiniPlayerContentInternal(
                         canScroll = canScroll
                     )
                 }
+                // ⚡ 智能过渡进度：M3E 波浪进度条，位于歌名右侧、播放键左侧
+                //    （替代旧的在迷你条上/下方叠画的过渡丝带）
+                if (transitionMixState.mixing) {
+                    val transitProgress = transitionMixState.progress.coerceIn(0f, 1f)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    LinearWavyProgressIndicator(
+                        progress = { transitProgress },
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(14.dp)
+                            .semantics {
+                                contentDescription = "Transition progress"
+                            },
+                        color = primary,
+                        trackColor = onPrimaryContainer.copy(alpha = 0.20f)
+                    )
+                }
                 Spacer(modifier = Modifier.width(8.dp))
 
                 // 控制按钮：展开时快速淡出（移动动画已移除）
@@ -477,6 +501,7 @@ private fun ExpressiveMiniPlayerContent(
     /** ⚡ 图形库：Expressive 迷你播放器封面形状 */
     artShape: Shape = ExpressiveShapes.MiniPlayerArt,
     modifier: Modifier = Modifier,
+    transitionMixState: TransitionMixState = TransitionMixState(),
 ) {
     val scheme = LocalMaterialTheme.current
     val hapticFeedback = LocalHapticFeedback.current
@@ -597,6 +622,23 @@ private fun ExpressiveMiniPlayerContent(
                             ),
                             gradientEdgeColor = scheme.surfaceContainer,
                             canScroll = canScroll
+                        )
+                    }
+
+                    // ⚡ 智能过渡进度：M3E 波浪进度条（歌名右侧、播放键左侧）
+                    if (transitionMixState.mixing) {
+                        val transitProgress = transitionMixState.progress.coerceIn(0f, 1f)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        LinearWavyProgressIndicator(
+                            progress = { transitProgress },
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(14.dp)
+                                .semantics {
+                                    contentDescription = "Transition progress"
+                                },
+                            color = scheme.primary,
+                            trackColor = scheme.onSurface.copy(alpha = 0.20f)
                         )
                     }
 

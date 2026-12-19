@@ -82,10 +82,15 @@ private val FullTrackHeight = 4.dp
 fun TransitionRibbonHost(
     state: TransitionMixState,
     modifier: Modifier = Modifier,
+    /**
+     * ⚡ 迷你播放条已把过渡进度改为行内 M3E 波浪进度条（歌名→播放键之间），
+     *    此处不再叠画顶部丝带；只保留「下一首已就绪」状态条。
+     */
+    showMixingRibbon: Boolean = true,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         AnimatedVisibility(
-            visible = state.mixing,
+            visible = showMixingRibbon && state.mixing,
             enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 2 },
             exit = fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.TopCenter),
