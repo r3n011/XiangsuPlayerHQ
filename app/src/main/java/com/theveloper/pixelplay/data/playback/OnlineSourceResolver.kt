@@ -9,6 +9,7 @@ import com.theveloper.pixelplay.data.netease.NeteaseStreamProxy
 import com.theveloper.pixelplay.data.preferences.MusicQualityCatalog
 import com.theveloper.pixelplay.presentation.viewmodel.ConnectivityStateHolder
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
@@ -88,10 +89,14 @@ class OnlineSourceResolver @Inject constructor(
             return Outcome.Failure(FailureKind.OFFLINE, "当前网络不可用")
         }
 
-        // 冷启动时 JS 脚本可能还在加载：先等它就绪再构建音源顺序，
-        // 否则 getSources() 为空会把插件音源整条漏掉（只剩内置源）。
-        // ⚡ 并行加载后冷启动通常 <8s；这里最多再等 8s，避免点歌白等 15s。
-        runCatching { lxJsEngine.awaitReady(8_000) }
+        // ⚡ 解析提速：内置源（wy/tx/kg/kw/mg）走直连 HTTP 就能出链，
+        //    不再每次点歌都先等 JS 引擎就绪（旧实现最多白等 8s）。
+        //    JS 插件音源在 resolveFromSource 里与内置源并行竞速，不阻塞直链。
+        //    只有本身就不是内置源的歌曲（纯 JS 音源歌）才等引擎就绪。
+        val songSource = request.song.source
+        if (songSource.isBlank() || songSource !in BUILT_IN_SOURCE_ORDER) {
+            runCatching { lxJsEngine.awaitReady(8_000) }
+        }
         val sourceOrder = buildSourceOrder(request)
         if (sourceOrder.isEmpty()) {
             statusHolder.failed(request.song.name, "没有可用音源")
@@ -209,18 +214,38 @@ class OnlineSourceResolver @Inject constructor(
         quality: String,
         lxReady: Boolean,
         pluginSources: Map<String, LxSourceInfo>,
-    ): String? {
-        val pluginUrl = if (lxReady && pluginSources.containsKey(source)) {
-            runCatching { lxJsEngine.getPlayUrl(source, jsSongInfo, quality) }.getOrNull()
-        } else {
-            null
+    ): String? = kotlinx.coroutines.coroutineScope {
+        // ⚡ 解析提速：旧实现串行「插件（最多 10s）→ 内置直链」，用户配了落雪脚本时
+        //    每次都要白等插件超时。现在两路并行竞速，谁先拿到可用直链就立刻返回
+        //    （内置源 ~几百 ms，比落雪单请求还快），另一路直接取消。
+        val first = kotlinx.coroutines.CompletableDeferred<String?>()
+        val jobs = mutableListOf<kotlinx.coroutines.Job>()
+        val pending = java.util.concurrent.atomic.AtomicInteger(0)
+
+        fun launchCandidate(block: suspend () -> String?) {
+            pending.incrementAndGet()
+            jobs += launch {
+                val url = runCatching { block() }.getOrNull()?.takeIf {
+                    StreamUrlValidator.isUsable(source, it)
+                }
+                if (url != null) {
+                    first.complete(url)
+                } else if (pending.decrementAndGet() == 0) {
+                    first.complete(null)
+                }
+            }
         }
-        val builtInUrl = if (builtInSourceSearchApi.isSupported(source)) {
-            runCatching { builtInSourceSearchApi.resolvePlayUrl(source, song, quality) }.getOrNull()
-        } else {
-            null
+
+        if (lxReady && pluginSources.containsKey(source)) {
+            launchCandidate { lxJsEngine.getPlayUrl(source, jsSongInfo, quality) }
         }
-        return listOfNotNull(pluginUrl, builtInUrl).firstOrNull { StreamUrlValidator.isUsable(source, it) }
+        if (builtInSourceSearchApi.isSupported(source)) {
+            launchCandidate { builtInSourceSearchApi.resolvePlayUrl(source, song, quality) }
+        }
+        if (jobs.isEmpty()) return@coroutineScope null
+        val result = first.await()
+        jobs.forEach { it.cancel() }
+        result
     }
 
     private suspend fun resolveNeteaseProxyIfPossible(song: LxSongInfo, quality: String): String? {

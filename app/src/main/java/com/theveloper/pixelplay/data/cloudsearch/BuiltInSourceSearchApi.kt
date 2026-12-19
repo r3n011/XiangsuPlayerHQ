@@ -5,6 +5,7 @@ import com.theveloper.pixelplay.data.lx.LxPlaylistSearchResult
 import com.theveloper.pixelplay.data.lx.LxSearchResult
 import com.theveloper.pixelplay.data.lx.LxSongInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -587,18 +588,34 @@ class BuiltInSourceSearchApi @Inject constructor(
             }
 
             if (source == "kg" && song.hash.isNotBlank()) {
-                // ① ⚡ 客户端签名链路（/v5/url，trackercdn）：已登录酷狗账号时 VIP/付费歌
-                //    返回完整直链；拿不到就如实失败，不再拿「带 8 秒广告的试听片段」凑数。
-                val clientUrl = kugouAudiobookApi.fetchSongPlayUrl(song.hash, quality).getOrNull()
-                if (!clientUrl.isNullOrBlank() && isPlayable(clientUrl)) {
-                    Timber.d("$TAG: kg client /v5/url ok for '${song.name}' (quality=$quality)")
-                    return@withContext clientUrl
+                // ⚡ 解析提速：客户端签名链路（/v5/url）与旧 web 端点并行请求，
+                //    先拿到可播直链的一路立即返回（旧实现串行等 /v5/url 多次尝试 +
+                //    设备注册，匿名/未登录时一首歌要等好几秒才轮到兜底端点）。
+                //    两路都带试听/广告拦截（见 getKgPlayUrl / fetchSongPlayUrl）。
+                val kgUrl = kotlinx.coroutines.coroutineScope {
+                    val first = kotlinx.coroutines.CompletableDeferred<String?>()
+                    val jobs = mutableListOf<kotlinx.coroutines.Job>()
+                    val pending = java.util.concurrent.atomic.AtomicInteger(0)
+                    fun race(block: suspend () -> String?) {
+                        pending.incrementAndGet()
+                        jobs += launch {
+                            val candidate = runCatching { block() }.getOrNull()
+                            if (!candidate.isNullOrBlank() && isPlayable(candidate)) {
+                                first.complete(candidate)
+                            } else if (pending.decrementAndGet() == 0) {
+                                first.complete(null)
+                            }
+                        }
+                    }
+                    race { kugouAudiobookApi.fetchSongPlayUrl(song.hash, quality).getOrNull() }
+                    race { getKgPlayUrl(song.hash, qualityToKgBr(quality), song.duration) }
+                    val winner = first.await()
+                    jobs.forEach { it.cancel() }
+                    winner
                 }
-                // ② 旧 web 端点兜底（现在带试听/广告拦截，见 getKgPlayUrl）
-                val official = getKgPlayUrl(song.hash, qualityToKgBr(quality), song.duration)
-                if (!official.isNullOrBlank() && isPlayable(official)) {
-                    Timber.d("$TAG: kg official URL ok for '${song.name}' (quality=$quality)")
-                    return@withContext official
+                if (!kgUrl.isNullOrBlank()) {
+                    Timber.d("$TAG: kg URL ok for '${song.name}' (quality=$quality)")
+                    return@withContext kgUrl
                 }
             }
             // ⚡ QQ（tx）：走官方免签名 vkey 取链（对齐 lx-music），
@@ -636,10 +653,20 @@ class BuiltInSourceSearchApi @Inject constructor(
                 return@withContext null
             }
             for (br in qualityToKwBrChain(quality)) {
-                val u = getKwPlayUrl(rid, br, song.duration)
-                if (!u.isNullOrBlank() && isPlayable(u)) {
-                    Timber.d("$TAG: kw direct URL ok source=$source song='${song.name}' br=$br")
-                    return@withContext u
+                when (val r = fetchKwPlayUrl(rid, br, song.duration)) {
+                    is KwUrlResult.Ok -> {
+                        if (isPlayable(r.url)) {
+                            Timber.d("$TAG: kw direct URL ok source=$source song='${song.name}' br=$br")
+                            return@withContext r.url
+                        }
+                    }
+                    KwUrlResult.Trial -> {
+                        // ⚡ 试听短路：任意档位返回试听流，其余 br 也只会拿到同一段试听，
+                        //    直接结束整条链，不再逐档白等网络请求。
+                        Timber.d("$TAG: kw returns trial stream for '${song.name}', skip remaining brs")
+                        break
+                    }
+                    KwUrlResult.Failed -> Unit
                 }
             }
             Timber.d("$TAG: kw direct URL failed source=$source song='${song.name}' quality=$quality")
@@ -663,33 +690,40 @@ class BuiltInSourceSearchApi @Inject constructor(
         return listOf(target, "320kmp3", "128kmp3").distinct()
     }
 
+    /** 酷我直链请求结果：成功 / 明确的试听流（无需再试其它 br）/ 普通失败 */
+    private sealed interface KwUrlResult {
+        data class Ok(val url: String) : KwUrlResult
+        object Trial : KwUrlResult
+        object Failed : KwUrlResult
+    }
+
     /** 酷我官方直链：mobi.s convert_url_with_sign（返回 data.url，带签名） */
-    private suspend fun getKwPlayUrl(rid: String, br: String, songDurationSec: Long = 0L): String? {
+    private suspend fun fetchKwPlayUrl(rid: String, br: String, songDurationSec: Long = 0L): KwUrlResult {
         val url = "$KW_MOBI_URL?f=web&source=$KW_APP_SOURCE&type=convert_url_with_sign&br=$br&rid=$rid"
-        val body = httpGet(url) ?: return null
-        val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        if (root.optInt("code", -1) != 200) return null
-        val data = root.optJSONObject("data") ?: return null
+        val body = httpGet(url) ?: return KwUrlResult.Failed
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return KwUrlResult.Failed
+        if (root.optInt("code", -1) != 200) return KwUrlResult.Failed
+        val data = root.optJSONObject("data") ?: return KwUrlResult.Failed
         // ⚡ 试听/广告拦截：实测匿名端点现在对任意 rid 都返回同一段约 11 秒的
         //    试听音频（响应特征：`duration: 11`、`bitrate: 1`、且响应的 `rid`
         //    与请求的 rid 不一致）。以前只检查 url 非空 → 播出来就是酷我试听。
-        //    命中任一特征按不可播处理，交给上层换其它音源，绝不播放试听片段。
+        //    命中任一特征按试听流处理（并短路整条音质链），绝不播放试听片段。
         val respRid = data.optString("rid", "")
         if (respRid.isNotBlank() && respRid != rid) {
-            Timber.d("$TAG: kw URL rejected (rid mismatch req=$rid resp=$respRid) br=$br")
-            return null
+            Timber.d("$TAG: kw trial detected (rid mismatch req=$rid resp=$respRid) br=$br")
+            return KwUrlResult.Trial
         }
         val duration = data.optLong("duration", 0L)
         if (duration in 1..45) {
-            Timber.d("$TAG: kw URL rejected (trial duration=${duration}s) rid=$rid br=$br")
-            return null
+            Timber.d("$TAG: kw trial detected (duration=${duration}s) rid=$rid br=$br")
+            return KwUrlResult.Trial
         }
         if (songDurationSec > 90 && duration > 0 && duration < songDurationSec - 15) {
-            Timber.d("$TAG: kw URL rejected (fragment ${duration}s vs song ${songDurationSec}s) rid=$rid br=$br")
-            return null
+            Timber.d("$TAG: kw trial detected (fragment ${duration}s vs song ${songDurationSec}s) rid=$rid br=$br")
+            return KwUrlResult.Trial
         }
         val playUrl = data.optString("url", "")
-        return playUrl.takeIf { it.startsWith("http") }
+        return if (playUrl.startsWith("http")) KwUrlResult.Ok(playUrl) else KwUrlResult.Failed
     }
 
     /**

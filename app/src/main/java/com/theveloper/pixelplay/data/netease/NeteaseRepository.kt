@@ -862,14 +862,17 @@ class NeteaseRepository @Inject constructor(
                         val isPreviewUrl = hasFreeTrial || (reportedDuration > 0 && reportedDuration < 45000) ||
                                 (br > 0 && size > 0 && size < br * 30 / 8) // 简单估算：如果大小 <30秒音频，视为预览
                         if (!isPreviewUrl) {
-                            // ⚡ br 校验：返回比特率低于该音质最低期望 → 视为被服务端降级，
-                            // 不直接接受，继续下一级 / 最终交给 LxJsEngine 尝试高音质
+                            // ⚡ br 校验：返回比特率低于该音质最低期望 → 视为被服务端降级。
+                            //    解析提速：一旦发现降级，后续档位同样会被降级（同一个账号
+                            //    权限），不再逐档串行白等（旧实现最多 5 次请求才轮到落雪引擎，
+                            //    这是网易云取链慢的主因之一），直接跳出交给 LxJsEngine，
+                            //    拿不到再退回这里记下的降级 URL 至少能播。
                             val minBr = minBrForLevel[level]
                             if (minBr != null && br > 0 && br < minBr) {
-                                Timber.w("Netease songId=$songId level=$level downgraded to br=$br (<$minBr)")
+                                Timber.w("Netease songId=$songId level=$level downgraded to br=$br (<$minBr), skip remaining levels")
                                 lastFailure = "Downgraded to $br at level=$level"
                                 if (degradedUrl == null) degradedUrl = url
-                                continue
+                                break
                             }
                             // standard 且此前已发生降级：128k 也匹配但说明账号拿不到高音质，
                             // 不再直接接受，交由 LxJsEngine 尝试（音源可能提供 320k/无损）

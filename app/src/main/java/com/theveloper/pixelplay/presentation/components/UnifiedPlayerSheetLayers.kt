@@ -198,15 +198,10 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     // ⚡ 过渡进度条改为迷你条行内 M3E 波浪组件（歌名→播放键之间）
                     transitionMixState = transitionMixState
                 )
-                // ⚡ 过渡丝带（上方，交叉期间）+ 「下一首已就绪」18dp 状态条（下方，预载完成时）
-                TransitionRibbonHost(
-                    state = transitionMixState,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxSize(),
-                    // 混音进度已挪到迷你条行内（M3E 波浪进度），这里只保留「下一首已就绪」
-                    showMixingRibbon = false
-                )
+                // ⚡ 旧的叠加过渡丝带 / 「下一首已就绪」状态条已移除：
+                //    1) 混音进度改由行内 M3E 波浪进度条呈现；
+                //    2) 底部状态条叠在迷你条上会把胶囊/内容视觉上顶偏、挡住底部边缘
+                //       （用户反馈「整体有点偏上」），不再叠画。
             }
         }
     }
