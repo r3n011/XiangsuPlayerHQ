@@ -988,4 +988,6 @@
     <string name="lyrics_word_sync_badge">Parola per parola</string>
     <string name="lyrics_plain_badge">Testo semplice</string>
     <string name="ui_not_supported_yet">Non ancora supportato</string>
+    <string name="ui_platform_search_sources">Ricerca per piattaforma</string>
+    <string name="ui_search_all_sources">Tutte le fonti</string>
 </resources>

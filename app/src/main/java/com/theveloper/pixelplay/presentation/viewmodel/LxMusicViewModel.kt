@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -787,24 +788,29 @@ class LxMusicViewModel @Inject constructor(
     }
 
     /**
-     * 按所选音源搜索（模仿落雪原版单源搜索方案，支持 wy/tx/kg/mg 等内置源与落雪 JS 源）：
-     * - wy / all（默认）：网易云官方搜索 API（原版，保持不动；仅播放走落雪）
-     * - tx / kg / mg（内置源）：落雪同款官方搜索（不依赖 JS，QQ音乐/酷狗/咪咕）
-     * - 其他落雪音源：走 JS 引擎 engine.search 搜索该源，不支持搜索时返回空结果
+     * 按所选音源搜索（对齐落雪 lx-music-mobile 的 core/search/music.ts + store/search/music）：
+     * - 单源：平台官方搜索（wy/tx/kg/kw/mg，[builtInSourceSearchApi.search]）优先；
+     *   脚本声明 `musicSearch` 且平台结果为空时回退到 JS 引擎 `engine.search`；
+     *   纯 JS 音源（不在平台列表）直接走 JS 引擎搜索，未声明 `musicSearch` 返回空结果。
+     * - 全部（"all"）：**所有可用源并行搜索**（平台源 + 声明了 musicSearch 的 JS 源），
+     *   合并后按「关键词 vs 歌名+歌手」相似度排序（LX `handleSortList`），再按 id 去重。
      */
     private suspend fun searchBySource(source: String, kw: String, page: Int, pageSize: Int): LxSearchResult {
         // ⚡ 脚本是否显式声明支持搜索：lx 官方协议里自定义脚本只保证 musicUrl/lyric/pic，
-        //   没声明 musicSearch 的脚本调用必然超时——此前每次白等 30s 才回退。
+        //   没声明 musicSearch 的脚本调用必然超时
         fun supportsJsSearch(key: String): Boolean =
             engine.getSources()[key]?.actions?.contains("musicSearch") == true
 
+        if (source == "all") {
+            return searchAllSources(kw, page, pageSize)
+        }
+
         val result = when {
-            // 网易云：保持原版官方搜索，不经过 JS 引擎
-            source == "wy" || source == "all" -> searchApi.search(kw, page = page, pageSize = pageSize)
-            // 内置源：落雪同款官方搜索
+            // 网易云：官方搜索
+            source == "wy" -> searchApi.search(kw, page = page, pageSize = pageSize)
+            // 平台源（tx/kg/kw/mg）：落雪同款官方搜索；失败/空时回退 JS 引擎该源实现
             builtInSourceSearchApi.isSupported(source) -> {
                 val builtIn = builtInSourceSearchApi.search(source, kw, page, pageSize)
-                // 内置源连续失败返回空时（如 QQ 间歇限流），fallback 到 JS 引擎的该源实现（仅当脚本声明支持搜索）
                 if (builtIn.list.isEmpty() && builtIn.total == 0 && page == 1 && supportsJsSearch(source)) {
                     runCatching { engine.search(kw, source, page, pageSize) }
                         .getOrNull()
@@ -813,7 +819,7 @@ class LxMusicViewModel @Inject constructor(
                     builtIn
                 }
             }
-            // 落雪源：仅脚本声明支持搜索时走 JS 引擎，否则直接返回空（不再白等 10s 超时）
+            // 落雪 JS 音源：仅脚本声明支持搜索时走 JS 引擎，否则直接返回空
             else -> if (supportsJsSearch(source)) {
                 engine.search(kw, source, page, pageSize)
             } else {
@@ -822,6 +828,95 @@ class LxMusicViewModel @Inject constructor(
         }
         // 统一为每条结果标记音源，供播放时选对音源、UI 提示用
         return result.copy(list = result.list.map { it.copy(source = source) })
+    }
+
+    /**
+     * 「全部」搜索：对齐落雪 `setLists` —— 所有可用源并行搜、单源失败吞掉不拖整体，
+     * 合并后按相似度排序 + 按 id 去重；分页时按各源 `isEnd` 判断是否还有更多。
+     */
+    private suspend fun searchAllSources(kw: String, page: Int, pageSize: Int): LxSearchResult {
+        val jsSources = runCatching { engine.getSources() }.getOrDefault(emptyMap())
+        // 平台源（官方检索）+ 声明了 musicSearch 的 JS 源
+        val platformSources = listOf("tx", "kg", "kw", "mg")
+        val jsSearchSources = jsSources.entries
+            .filter { (key, info) ->
+                info.actions.contains("musicSearch") && key != "wy" && key !in platformSources
+            }
+            .map { it.key }
+        val allSources = (listOf("wy") + platformSources + jsSearchSources).distinct()
+        if (allSources.isEmpty()) return LxSearchResult(isEnd = true)
+
+        val perSource = coroutineScope {
+            allSources.map { src ->
+                async(Dispatchers.IO) {
+                    runCatching {
+                        when (src) {
+                            "wy" -> searchApi.search(kw, page = page, pageSize = pageSize)
+                            else -> if (src in platformSources) {
+                                val builtIn = builtInSourceSearchApi.search(src, kw, page, pageSize)
+                                if (builtIn.list.isEmpty() && builtIn.total == 0 &&
+                                    src in jsSearchSources
+                                ) {
+                                    runCatching { engine.search(kw, src, page, pageSize) }
+                                        .getOrNull()
+                                        ?.takeIf { it.list.isNotEmpty() } ?: builtIn
+                                } else builtIn
+                            } else {
+                                engine.search(kw, src, page, pageSize)
+                            }
+                        }.let { r -> src to r }
+                    }.getOrNull()
+                }
+            }.mapNotNull { it.await() }
+        }
+
+        if (perSource.isEmpty()) return LxSearchResult(list = emptyList(), isEnd = true, total = 0)
+
+        val merged = perSource.flatMap { (src, r) ->
+            r.list.map { it.copy(source = src) }
+        }
+        // 相似度排序（LX utils/common.similar：1 - levenshtein / maxLen 的近似实现）
+        val sorted = merged.sortedByDescending { songSimilarity(kw, "${it.name} ${it.singer}") }
+        // 按「source + id」去重
+        val deduped = LinkedHashSet<String>().let { seen ->
+            sorted.filter { song ->
+                val key = "${song.source}_${song.id.ifBlank { song.songmid.ifBlank { song.hash } }}"
+                if (key.isBlank() || seen.add(key)) true else false
+            }
+        }
+        val anyMore = perSource.any { (_, r) -> !r.isEnd }
+        val total = perSource.maxOfOrNull { (_, r) -> r.total } ?: deduped.size
+        return LxSearchResult(
+            isEnd = !anyMore,
+            list = deduped,
+            total = total
+        )
+    }
+
+    /**
+     * 关键词与「歌名 歌手」的相似度（对齐落雪 `similar`：1 - 编辑距离 / 较长串长度）。
+     * 串长超过 128 时截断，避免排序阶段大量字符比较拖慢搜索页。
+     */
+    private fun songSimilarity(keyword: String, target: String): Double {
+        val a = keyword.lowercase().take(128)
+        val b = target.lowercase().take(128)
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        val m = a.length
+        val n = b.length
+        val prev = IntArray(n + 1) { it }
+        val cur = IntArray(n + 1)
+        for (i in 1..m) {
+            cur[0] = i
+            val ca = a[i - 1]
+            for (j in 1..n) {
+                val cost = if (ca == b[j - 1]) 0 else 1
+                cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            }
+            System.arraycopy(cur, 0, prev, 0, n + 1)
+        }
+        val dist = prev[n]
+        val maxLen = maxOf(m, n)
+        return 1.0 - dist.toDouble() / maxLen
     }
 
     /**
@@ -927,13 +1022,12 @@ class LxMusicViewModel @Inject constructor(
             engine.getSources().keys.filter { it in listOf("wy", "tx", "kw", "kg", "mg", "qsvip") }
         }.getOrDefault(emptyList())
         // 优先用歌曲自己携带的音源（搜索结果逐条标记），避免切了音源后点播其他源的结果仍走错音源
+        // ⚡ 取链只由落雪 JS 音源提供：目标音源必须已注册脚本
         val targetSource = when {
             song.source == "wy" -> "wy"
-            song.source.isNotBlank() &&
-                (availableSources.contains(song.source) || builtInSourceSearchApi.isSupported(song.source)) -> song.source
-            selectedSource != "all" &&
-                (availableSources.contains(selectedSource) || builtInSourceSearchApi.isSupported(selectedSource)) -> selectedSource
-            else -> availableSources.firstOrNull() ?: "wy"
+            song.source.isNotBlank() && availableSources.contains(song.source) -> song.source
+            selectedSource != "all" && availableSources.contains(selectedSource) -> selectedSource
+            else -> availableSources.firstOrNull() ?: song.source.ifBlank { "wy" }
         }
         android.util.Log.d("LxPlaySong", "Target source: $targetSource")
 
@@ -1023,28 +1117,23 @@ class LxMusicViewModel @Inject constructor(
         val keyword = "${song.name} ${song.singer}".trim()
         if (keyword.isBlank()) return null
 
-        // 已装插件提供的音源优先（解析质量更好），其余内置源在后；排除当前源与网易云
-        val candidates = (availableSources + builtInSourceOrder)
+        // ⚡ 取链只由落雪 JS 音源提供：候选源限定为「已注册脚本的源」（排除当前源）
+        val candidates = availableSources
             .distinct()
-            .filter { it != excludeSource && it != "wy" }
+            .filter { it != excludeSource }
 
+        // 换源搜索：先 JS 源自身的 musicSearch，再回退平台官方搜索（只用于找候选元数据）
         for (source in candidates) {
-            val viaJs = availableSources.contains(source)
             val hits = runCatching {
-                if (viaJs) {
-                    engine.search(keyword, source, page = 1, pagesize = 5).list
-                } else {
-                    builtInSourceSearchApi.search(source, keyword, 1, 5).list
-                }
-            }.getOrDefault(emptyList())
+                engine.search(keyword, source, page = 1, pagesize = 5).list
+            }.getOrNull().orEmpty().ifEmpty {
+                runCatching { builtInSourceSearchApi.search(source, keyword, 1, 5).list }
+                    .getOrDefault(emptyList())
+            }
 
             val matched = hits.firstOrNull { isSameSong(song, it) } ?: continue
             val url = runCatching {
-                if (viaJs) {
-                    resolvePlayUrlWithQualityChain(source, matched.toInfoMap(), quality)
-                } else {
-                    builtInSourceSearchApi.resolvePlayUrl(source, matched, quality)
-                }
+                resolvePlayUrlWithQualityChain(source, matched.toInfoMap(), quality)
             }.getOrNull()
             if (!url.isNullOrBlank()) {
                 return SwitchedSource(song = matched.copy(source = source), url = url)
@@ -1121,11 +1210,9 @@ class LxMusicViewModel @Inject constructor(
             engine.getSources().keys.filter { it in listOf("wy", "tx", "kw", "kg", "mg", "qsvip") }
         }.getOrDefault(emptyList())
         return when {
-            song.source.isNotBlank() && (availableSources.contains(song.source) ||
-                builtInSourceSearchApi.isSupported(song.source)) -> song.source
-            selectedSource != "all" && (availableSources.contains(selectedSource) ||
-                builtInSourceSearchApi.isSupported(selectedSource)) -> selectedSource
-            else -> availableSources.firstOrNull() ?: "wy"
+            song.source.isNotBlank() && availableSources.contains(song.source) -> song.source
+            selectedSource != "all" && availableSources.contains(selectedSource) -> selectedSource
+            else -> availableSources.firstOrNull() ?: song.source.ifBlank { "wy" }
         }
     }
 

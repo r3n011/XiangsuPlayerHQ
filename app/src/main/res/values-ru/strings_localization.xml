@@ -988,4 +988,6 @@
     <string name="lyrics_word_sync_badge">Пословно</string>
     <string name="lyrics_plain_badge">Обычный текст</string>
     <string name="ui_not_supported_yet">Пока не поддерживается</string>
+    <string name="ui_platform_search_sources">Поиск по платформам</string>
+    <string name="ui_search_all_sources">Все источники</string>
 </resources>

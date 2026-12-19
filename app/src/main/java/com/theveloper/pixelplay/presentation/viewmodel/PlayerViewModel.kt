@@ -404,14 +404,15 @@ class PlayerViewModel @Inject constructor(
             ?.let { decodeLxSongInfoFromPlaceholderUri(it)?.source }
             ?.takeIf { it.isNotBlank() }
 
-        val ids = (listOf("wy", "tx", "kg", "kw", "mg") + pluginSources.keys)
+        // ⚡ 播放取链只由落雪 JS 音源提供：这里只列已注册脚本的源
+        val ids = pluginSources.keys
             .distinct()
             .filter { it.isNotBlank() }
         return ids.map { id ->
             OnlineSourceOption(
                 id = id,
                 displayName = sourceDisplayName(id),
-                available = builtInSourceSearchApi.isSupported(id) || pluginSources.containsKey(id),
+                available = pluginSources.containsKey(id),
                 isCurrent = id == currentSource,
             )
         }
@@ -5293,7 +5294,8 @@ class PlayerViewModel @Inject constructor(
                 Timber.w(t, "RoamingRestore: lxJsEngine failed for song=${song.title}")
                 null
             }
-            lxUrl ?: neteaseRepository.getSongUrl(neteaseId, preferredNeteaseQuality()).getOrNull()
+            // ⚡ 取链只由落雪 JS 音源提供（不再兜底官方接口）
+            lxUrl
         } catch (t: Throwable) {
             Timber.w(t, "RoamingRestore: refresh url failed for song=${song.title}")
             null
@@ -5699,7 +5701,8 @@ class PlayerViewModel @Inject constructor(
                                 ?: lxJsEngine.getPlayUrl("wy", songInfo, "320k")
                                 ?: lxJsEngine.getPlayUrl("wy", songInfo, "128k")
                         } catch (_: Throwable) { null }
-                        lxUrl ?: neteaseRepository.getSongUrl(neteaseId, preferredNeteaseQuality()).getOrNull()
+                        // ⚡ 取链只由落雪 JS 音源提供（不再兜底官方接口）
+                        lxUrl
                     } catch (_: Throwable) { null }
 
                     if (newUrl.isNullOrBlank()) {
@@ -8481,12 +8484,8 @@ class PlayerViewModel @Inject constructor(
             Timber.w("resolveDailySongUrl: lx engine not ready for ${detail.id}")
         }
 
-        // 2. 落雪失败 → 官方网易云兜底（内部自带 hires→lossless→exhigh→… 阶梯回退），
-        // 避免解析失败被链式跳歌跳过（"进入播放器后马上一首一首跳到最后一首"）
-        return runCatching {
-            neteaseRepository.getSongUrl(detail.id, "hires").getOrNull()
-                ?: neteaseRepository.getSongUrl(detail.id, "lossless").getOrNull()
-        }.getOrNull()
+        // ⚡ 取链只由落雪 JS 音源提供（不再兜底官方接口）
+        return null
     }
 
     /**

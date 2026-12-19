@@ -988,4 +988,6 @@
     <string name="lyrics_word_sync_badge">Per kata</string>
     <string name="lyrics_plain_badge">Teks biasa</string>
     <string name="ui_not_supported_yet">Belum didukung</string>
+    <string name="ui_platform_search_sources">Pencarian platform</string>
+    <string name="ui_search_all_sources">Semua sumber</string>
 </resources>

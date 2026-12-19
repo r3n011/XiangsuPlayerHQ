@@ -36,15 +36,8 @@ import javax.inject.Singleton
 class BuiltInSourceSearchApi @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val kugouRepository: com.theveloper.pixelplay.data.kugou.KugouRepository,
-    // ⚡ QQ 直链：免签名 vkey 取链（对齐 lx-music）
-    private val qqMusicRepository: com.theveloper.pixelplay.data.qqmusic.QqMusicRepository,
-    // ⚡ 网易云内置搜索：复用已有的 NCM 搜索（LxSearchApi），换源候选/内置 wy 都走它
+    // ⚡ 网易云平台搜索：复用已有的 NCM 搜索（LxSearchApi）
     private val lxSearchApi: com.theveloper.pixelplay.data.lx.LxSearchApi,
-    // ⚡ 网易云取链：官方 eapi + Lx 引擎兜底，内置 wy 源直接复用
-    private val neteaseRepository: com.theveloper.pixelplay.data.netease.NeteaseRepository,
-    // ⚡ 酷狗客户端签名取链：`/v5/url`（trackercdn），VIP 歌在已登录时拿完整直链，
-    //    取代匿名 web 端点「带 8 秒广告的试听片段」
-    private val kugouAudiobookApi: com.theveloper.pixelplay.data.kugou.KugouAudiobookApi,
 ) {
     /**
      * ⚡ 已登录酷狗账号时给**酷狗域名**带上 Cookie（token/userid/vip_token）：
@@ -63,13 +56,10 @@ class BuiltInSourceSearchApi @Inject constructor(
 
         // ─── 酷我 ───
         private const val KW_SEARCH_URL = "http://search.kuwo.cn/r.s"
-        /** findKwRid 置信校验：候选与目标时长的最大偏差（秒） */
-        private const val KW_DURATION_TOLERANCE_SEC = 3L
 
         // ─── 酷狗 ───
         private const val KG_SEARCH_URL = "https://songsearch.kugou.com/song_search_v2"
         private const val KG_PLAYLIST_SEARCH_URL = "http://msearchcdn.kugou.com/api/v3/search/special"
-        private const val KG_PLAY_URL = "http://m.kugou.com/app/i/getSongInfo.php"
 
         // ─── QQ音乐 ───
         private const val TX_SEARCH_URL = "https://u.y.qq.com/cgi-bin/musics.fcg"
@@ -112,8 +102,6 @@ class BuiltInSourceSearchApi @Inject constructor(
         private const val MG_MAX_PAGE_SIZE = 100
         private const val KW_PLAYLIST_DETAIL_URL = "http://nplserver.kuwo.cn/pl.svc"
         /** 酷我官方直链接口（落雪 kw 音源同源，br 取 320kmp3/128kmp3/2000flac） */
-        private const val KW_MOBI_URL = "http://mobi.kuwo.cn/mobi.s"
-        private const val KW_APP_SOURCE = "kwplayer_ar_5.1.0.0_B_jiakong_vh.apk"
         private const val KW_LYRIC_URL = "http://newlyric.kuwo.cn/newlyric.lrc"
         /** 落雪 kw/lyric.js 同款 XOR 密钥（请求参数与响应体共用） */
         private const val KW_LYRIC_XOR_KEY = "yeelion"
@@ -558,250 +546,11 @@ class BuiltInSourceSearchApi @Inject constructor(
         deduped
     }
 
-    /**
-     * 播放 URL 解析：
-     * - kg：酷狗官方 hash → URL（按音质传 br；付费/无版权时 url 为空，继续走酷我）
-     * - kw：酷我官方直链（mobi.s convert_url_with_sign，用歌曲自身的 rid）
-     * - tx/mg：无匿名官方直链，用 "歌名 歌手" 在酷我搜到最匹配的一首再取酷我官方直链兜底
-     *
-     * 说明：旧实现把 tx/mg/kw 全部交给第三方聚合 `oiapi.net/api/Kuwo`，它返回的是
-     * 带签名的酷我限时链（`bitrate$320`），服务端已判定失效 → HTTP 410 Gone → ExoPlayer 2004。
-     * 现改为直接用酷我官方接口，并在返回前做一次 Range 校验，避免把失效链接交给播放器。
-     *
-     * @param quality 落雪音质值："24bit" / "flac" / "320k" / "128k"
-     */
-    suspend fun resolvePlayUrl(source: String, song: LxSongInfo, quality: String = "320k"): String? = withContext(Dispatchers.IO) {
-        try {
-            if (source == "wy") {
-                val neteaseId = song.id.toLongOrNull()
-                    ?: song.songmid.toLongOrNull()
-                    ?: return@withContext null
-                if (neteaseId <= 0) return@withContext null
-                val level = com.theveloper.pixelplay.data.preferences.MusicQualityCatalog
-                    .neteaseLevelFor(quality)
-                val url = neteaseRepository.getSongUrl(neteaseId, level).getOrNull()
-                if (!url.isNullOrBlank()) {
-                    Timber.d("$TAG: wy official/JS URL ok for '${song.name}' (quality=$quality)")
-                    return@withContext url
-                }
-                return@withContext null
-            }
-
-            if (source == "kg" && song.hash.isNotBlank()) {
-                // ⚡ 解析提速：客户端签名链路（/v5/url）与旧 web 端点并行请求，
-                //    先拿到可播直链的一路立即返回（旧实现串行等 /v5/url 多次尝试 +
-                //    设备注册，匿名/未登录时一首歌要等好几秒才轮到兜底端点）。
-                //    两路都带试听/广告拦截（见 getKgPlayUrl / fetchSongPlayUrl）。
-                val kgUrl = kotlinx.coroutines.coroutineScope {
-                    val first = kotlinx.coroutines.CompletableDeferred<String?>()
-                    val jobs = mutableListOf<kotlinx.coroutines.Job>()
-                    val pending = java.util.concurrent.atomic.AtomicInteger(0)
-                    fun race(block: suspend () -> String?) {
-                        pending.incrementAndGet()
-                        jobs += launch {
-                            val candidate = runCatching { block() }.getOrNull()
-                            if (!candidate.isNullOrBlank() && isPlayable(candidate)) {
-                                first.complete(candidate)
-                            } else if (pending.decrementAndGet() == 0) {
-                                first.complete(null)
-                            }
-                        }
-                    }
-                    race { kugouAudiobookApi.fetchSongPlayUrl(song.hash, quality).getOrNull() }
-                    race { getKgPlayUrl(song.hash, qualityToKgBr(quality), song.duration) }
-                    val winner = first.await()
-                    jobs.forEach { it.cancel() }
-                    winner
-                }
-                if (!kgUrl.isNullOrBlank()) {
-                    Timber.d("$TAG: kg URL ok for '${song.name}' (quality=$quality)")
-                    return@withContext kgUrl
-                }
-            }
-            // ⚡ QQ（tx）：走官方免签名 vkey 取链（对齐 lx-music），
-            //    不再跳过去拿酷我试听流；失败则如实返回 null
-            if (source == "tx") {
-                val songMid = song.songmid.takeIf { it.isNotBlank() }
-                    ?: song.id.takeIf { it.isNotBlank() && !it.startsWith("pl.") }
-                if (songMid.isNullOrBlank()) {
-                    Timber.d("$TAG: tx songmid missing for '${song.name}'")
-                    return@withContext null
-                }
-                val url = qqMusicRepository.getSongUrl(songMid, quality).getOrNull()
-                if (!url.isNullOrBlank()) {
-                    Timber.d("$TAG: tx vkey URL ok for '${song.name}' (quality=$quality)")
-                    return@withContext url
-                }
-                Timber.d("$TAG: tx vkey URL failed for '${song.name}' songMid=$songMid")
-                return@withContext null
-            }
-
-            // ⚡ 只有酷我自己的歌才走酷我直链。
-            //    此前 tx / mg（以及 kg 官方链失败时）会用「歌名 + 歌手」去酷我搜一首再取酷我直链兜底，
-            //    而非会员账号拿到的是**带「酷我音乐已为您开启免费听歌权限」语音的试听流**——
-            //    表现就是"QQ 音源放出来全是酷我免费试听"。跨平台替换本身还会播错歌（翻唱/Live）。
-            //    因此这里不再跨平台兜底：解析不出来就返回 null，由上层继续尝试其它音源或如实报失败。
-            if (source != "kw") {
-                Timber.d("$TAG: skip cross-platform kw fallback source=$source song='${song.name}'")
-                return@withContext null
-            }
-
-            val rid = song.id.takeIf { it.matches(Regex("\\d+")) }
-                ?: findKwRid(song.name, song.singer, song.duration)
-            if (rid.isNullOrBlank()) {
-                Timber.d("$TAG: no kw rid for source=$source song='${song.name}'")
-                return@withContext null
-            }
-            for (br in qualityToKwBrChain(quality)) {
-                when (val r = fetchKwPlayUrl(rid, br, song.duration)) {
-                    is KwUrlResult.Ok -> {
-                        if (isPlayable(r.url)) {
-                            Timber.d("$TAG: kw direct URL ok source=$source song='${song.name}' br=$br")
-                            return@withContext r.url
-                        }
-                    }
-                    KwUrlResult.Trial -> {
-                        // ⚡ 试听短路：任意档位返回试听流，其余 br 也只会拿到同一段试听，
-                        //    直接结束整条链，不再逐档白等网络请求。
-                        Timber.d("$TAG: kw returns trial stream for '${song.name}', skip remaining brs")
-                        break
-                    }
-                    KwUrlResult.Failed -> Unit
-                }
-            }
-            Timber.d("$TAG: kw direct URL failed source=$source song='${song.name}' quality=$quality")
-            null
-        } catch (t: Throwable) {
-            Timber.e(t, "$TAG: resolvePlayUrl failed source=$source")
-            null
-        }
-    }
-
-    /**
-     * 音质 → 酷我 mobi.s 的 br 候选链（从高到低，逐个校验，保证最终一定能播）。
-     * 注意：酷我无损（2000flac）对部分歌曲需会员，取不到时自动降到 320k/128k mp3。
-     */
-    private fun qualityToKwBrChain(quality: String): List<String> {
-        val target = when (quality.lowercase()) {
-            "flac", "24bit", "flac24bit", "lossless", "hires", "master", "atmos" -> "2000flac"
-            "128k", "128" -> "128kmp3"
-            else -> "320kmp3"
-        }
-        return listOf(target, "320kmp3", "128kmp3").distinct()
-    }
-
-    /** 酷我直链请求结果：成功 / 明确的试听流（无需再试其它 br）/ 普通失败 */
-    private sealed interface KwUrlResult {
-        data class Ok(val url: String) : KwUrlResult
-        object Trial : KwUrlResult
-        object Failed : KwUrlResult
-    }
-
-    /** 酷我官方直链：mobi.s convert_url_with_sign（返回 data.url，带签名） */
-    private suspend fun fetchKwPlayUrl(rid: String, br: String, songDurationSec: Long = 0L): KwUrlResult {
-        val url = "$KW_MOBI_URL?f=web&source=$KW_APP_SOURCE&type=convert_url_with_sign&br=$br&rid=$rid"
-        val body = httpGet(url) ?: return KwUrlResult.Failed
-        val root = runCatching { JSONObject(body) }.getOrNull() ?: return KwUrlResult.Failed
-        if (root.optInt("code", -1) != 200) return KwUrlResult.Failed
-        val data = root.optJSONObject("data") ?: return KwUrlResult.Failed
-        // ⚡ 试听/广告拦截：实测匿名端点现在对任意 rid 都返回同一段约 11 秒的
-        //    试听音频（响应特征：`duration: 11`、`bitrate: 1`、且响应的 `rid`
-        //    与请求的 rid 不一致）。以前只检查 url 非空 → 播出来就是酷我试听。
-        //    命中任一特征按试听流处理（并短路整条音质链），绝不播放试听片段。
-        val respRid = data.optString("rid", "")
-        if (respRid.isNotBlank() && respRid != rid) {
-            Timber.d("$TAG: kw trial detected (rid mismatch req=$rid resp=$respRid) br=$br")
-            return KwUrlResult.Trial
-        }
-        val duration = data.optLong("duration", 0L)
-        if (duration in 1..45) {
-            Timber.d("$TAG: kw trial detected (duration=${duration}s) rid=$rid br=$br")
-            return KwUrlResult.Trial
-        }
-        if (songDurationSec > 90 && duration > 0 && duration < songDurationSec - 15) {
-            Timber.d("$TAG: kw trial detected (fragment ${duration}s vs song ${songDurationSec}s) rid=$rid br=$br")
-            return KwUrlResult.Trial
-        }
-        val playUrl = data.optString("url", "")
-        return if (playUrl.startsWith("http")) KwUrlResult.Ok(playUrl) else KwUrlResult.Failed
-    }
-
-    /**
-     * 用 "歌名 歌手" 在酷我搜索兜底（tx/mg 等无匿名官方直链音源）。
-     *
-     * ⚡ 此前直接取搜索第一条，翻唱/Live/同名歌会被误播（表现为"解析出不对的内容"，
-     *   搜索页保存的歌单播放时尤其明显）。现对候选结果做置信校验：
-     * - 目标时长已知：候选时长必须与目标接近（±3s），且歌手信息可用时必须有重叠；
-     * - 目标时长未知：必须歌手重叠；
-     * - 校验不过返回 null（上层跳过该兜底），宁可解析失败也不播错歌。
-     *
-     * @param targetDurationSec 目标时长（秒）。历史调用方单位不统一（部分传毫秒），
-     *   超过 10000 按毫秒处理。
-     */
-    private suspend fun findKwRid(name: String, singer: String, targetDurationSec: Long = 0L): String? {
-        val primary = "$name $singer".trim()
-        var candidates = runCatching { searchKw(primary, 1, 5).list }.getOrNull().orEmpty()
-        if (candidates.isEmpty() && primary != name.trim()) {
-            candidates = runCatching { searchKw(name.trim(), 1, 5).list }.getOrNull().orEmpty()
-        }
-        if (candidates.isEmpty()) return null
-
-        val normalizedTargetSec = if (targetDurationSec > 10_000L) targetDurationSec / 1000L else targetDurationSec
-
-        val trusted = candidates.firstOrNull { candidate ->
-            if (candidate.id.isBlank()) return@firstOrNull false
-            val durationOk = normalizedTargetSec > 0L && candidate.duration > 0L &&
-                kotlin.math.abs(candidate.duration - normalizedTargetSec) <= KW_DURATION_TOLERANCE_SEC
-            val artistOk = artistsOverlap(singer, candidate.singer)
-            when {
-                // 时长已知：时长接近，且双方歌手信息可用时必须重叠
-                normalizedTargetSec > 0L -> durationOk &&
-                    (artistOk || singer.isBlank() || candidate.singer.isBlank())
-                // 时长未知：只能依赖歌手重叠做校验，否则直接拒绝
-                else -> artistOk
-            }
-        }
-        if (trusted == null) {
-            Timber.d("$TAG: findKwRid no trusted match for '$name' (targetSec=$normalizedTargetSec)")
-            return null
-        }
-        return trusted.id
-    }
-
-    /** 歌手串是否指向同一组人：按常见分隔符拆分后做去空格包含匹配 */
-    private fun artistsOverlap(a: String, b: String): Boolean {
-        val aTokens = splitArtistNames(a)
-        val bTokens = splitArtistNames(b)
-        if (aTokens.isEmpty() || bTokens.isEmpty()) return false
-        val compactB = b.replace(" ", "").lowercase()
-        val compactA = a.replace(" ", "").lowercase()
-        return aTokens.any { compactB.contains(it.lowercase()) } ||
-            bTokens.any { compactA.contains(it.lowercase()) }
-    }
-
-    private fun splitArtistNames(raw: String): List<String> =
-        raw.split("/", "、", ",", "，", ";", "；", "&", " feat.", " ft.")
-            .map { it.replace(" ", "").trim() }
-            .filter { it.length >= 2 }
-
-    /** 校验直链真的可播（Range: bytes=0-1，接受 2xx/206），避免把 410 等失效链接交给 ExoPlayer */
-    private suspend fun isPlayable(url: String): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder()
-                .url(url)
-                .header("Range", "bytes=0-1")
-                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                .build()
-            okHttpClient.newCall(request).execute().use { resp -> resp.isSuccessful }
-        }.getOrDefault(false)
-    }
-
-    /** 音质 → 酷狗官方 br：999000(无损) / 320000 / 128000 */
-    private fun qualityToKgBr(quality: String): Int = when (quality) {
-        "flac", "24bit", "lossless", "hires" -> 999000
-        "128k", "128" -> 128000
-        else -> 320000
-    }
+    // ⚡ 取链（resolvePlayUrl / kg web / kw mobi / tx vkey）已整体移除：
+    //    播放直链只由落雪 JS 音源脚本提供（见 OnlineSourceResolver）。
+    //    本类现在只负责「平台官方搜索」与「换源候选搜索」。
+    //    原酷我试听拦截相关辅助（findKwRid / artistsOverlap / splitArtistNames /
+    //    qualityToKwBrChain / KwUrlResult / fetchKwPlayUrl）随之不再需要。
 
     // ─── 网易云（复用 LxSearchApi 的 NCM 搜索，作为内置 wy 源）────────────
 
@@ -904,32 +653,6 @@ class BuiltInSourceSearchApi @Inject constructor(
             list = list,
             total = total
         )
-    }
-
-    private suspend fun getKgPlayUrl(hash: String, br: Int = 320000, songDurationSec: Long = 0L): String? {
-        val url = "$KG_PLAY_URL?cmd=playInfo&hash=$hash&br=$br"
-        val body = httpGet(url) ?: return null
-        val root = JSONObject(body)
-        // ⚡ 试听/广告拦截（此前无人校验 is_free_part，表现就是「酷狗源解析出 8 秒广告」）：
-        //    - is_free_part=1 → 明确的试听片段，拒绝
-        //    - 返回时长过短（<45s，典型就是 8 秒广告片段）→ 拒绝
-        //    - 返回时长明显短于歌曲时长（>15s 差距）→ 疑似片段，拒绝
-        if (root.optBoolean("is_free_part", false)) {
-            Timber.d("$TAG: kg URL rejected (is_free_part=1) hash=$hash")
-            return null
-        }
-        val timeLength = root.optLong("timeLength", root.optLong("timelen", 0L))
-        if (timeLength in 1..45) {
-            Timber.d("$TAG: kg URL rejected (too short: ${timeLength}s) hash=$hash")
-            return null
-        }
-        if (songDurationSec > 90 && timeLength > 0 && timeLength < songDurationSec - 15) {
-            Timber.d("$TAG: kg URL rejected (fragment ${timeLength}s vs song ${songDurationSec}s) hash=$hash")
-            return null
-        }
-        val playUrl = root.optString("url", "")
-        if (playUrl.isNotBlank() && !playUrl.startsWith("http")) return null
-        return playUrl.takeIf { it.isNotBlank() }
     }
 
     // ─── QQ音乐（zzcSign）────────────────────────────────────────────────

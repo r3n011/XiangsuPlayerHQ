@@ -2394,8 +2394,10 @@ private fun PlatformPickerSheet(
                     selected = currentFilter == SearchFilterType.BILIBILI_MUSIC,
                     onClick = { onPick(SearchFilterType.BILIBILI_MUSIC, null) }
                 )
+                // ⚡ 对齐落雪：平台「官方搜索」组（tx/kg/kw/mg 只用于搜索结果元数据；
+                //    播放直链只由落雪 JS 音源脚本提供）
                 PlatformPickerGroupHeader(
-                    AppLocaleManager.getString(R.string.ui_built_in_sources_bdc8ae7)
+                    AppLocaleManager.getString(R.string.ui_platform_search_sources)
                 )
                 PlatformPickerRow(
                     label = AppLocaleManager.getString(R.string.ui_residue_search_filter_kuwo),
@@ -2416,6 +2418,12 @@ private fun PlatformPickerSheet(
                     label = AppLocaleManager.getString(R.string.ui_migu),
                     selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "mg",
                     onClick = { onPick(SearchFilterType.LX_MUSIC, "mg") }
+                )
+                // 「全部」：落雪 all —— 所有可用源并行搜索（平台搜索 + JS 音源搜索）
+                PlatformPickerRow(
+                    label = AppLocaleManager.getString(R.string.ui_search_all_sources),
+                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "all",
+                    onClick = { onPick(SearchFilterType.LX_MUSIC, "all") }
                 )
                 PlatformPickerGroupHeader(
                     AppLocaleManager.getString(R.string.soulseek_source_name)

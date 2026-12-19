@@ -988,4 +988,6 @@
     <string name="lyrics_word_sync_badge">단어별</string>
     <string name="lyrics_plain_badge">일반 텍스트</string>
     <string name="ui_not_supported_yet">아직 지원되지 않음</string>
+    <string name="ui_platform_search_sources">플랫폼 검색</string>
+    <string name="ui_search_all_sources">모든 소스</string>
 </resources>

@@ -988,4 +988,6 @@
     <string name="lyrics_word_sync_badge">Palabra por palabra</string>
     <string name="lyrics_plain_badge">Solo texto</string>
     <string name="ui_not_supported_yet">"Aún no compatible"</string>
+    <string name="ui_platform_search_sources">Búsqueda por plataforma</string>
+    <string name="ui_search_all_sources">Todas las fuentes</string>
 </resources>

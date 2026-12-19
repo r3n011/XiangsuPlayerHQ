@@ -23,8 +23,13 @@ class PlaybackUrlCache @Inject constructor(
         const val TAG = "PlaybackUrlCache"
         const val PREFS = "playback_url_cache_v1"
         const val KEY_ENTRIES = "entries"
-        const val DEFAULT_TTL_MS = 15 * 60 * 1000L
-        const val MAX_ENTRIES = 300
+        /**
+         * ⚡ 对齐落雪 saveMusicUrl/getMusicUrl：直链缓存不再 15 分钟就丢，改为 7 天
+         *    （落雪无 TTL）。过期签名直链由播放错误恢复（onPlayerError → 清缓存并重解析）
+         *    兜底，避免每次播放都重新请求脚本（解析提速的主因之一）。
+         */
+        const val DEFAULT_TTL_MS = 7L * 24 * 60 * 60 * 1000
+        const val MAX_ENTRIES = 500
     }
 
     private data class Entry(
@@ -88,6 +93,13 @@ class PlaybackUrlCache @Inject constructor(
 
     fun invalidate(songKey: String) = synchronized(lock) {
         val prefix = "$songKey|"
+        entries.keys.removeAll { it.startsWith(prefix) }
+        persist()
+    }
+
+    /** ⚡ 只丢弃「该歌该源」的缓存（换源/脚本变化时用；保留其它源条目避免误清）。 */
+    fun invalidateSource(songKey: String, source: String) = synchronized(lock) {
+        val prefix = "$songKey|${source.orEmpty()}|"
         entries.keys.removeAll { it.startsWith(prefix) }
         persist()
     }

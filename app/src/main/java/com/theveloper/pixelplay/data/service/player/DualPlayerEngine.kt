@@ -240,7 +240,6 @@ class DualPlayerEngine @Inject constructor(
     private val okHttpClient: okhttp3.OkHttpClient,
     private val musicRepository: MusicRepository,
     private val lxJsEngine: com.theveloper.pixelplay.data.lx.LxJsEngine,
-    private val builtInSourceSearchApi: com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi,
     // ⚡ QQ：提供 media_mid 给落雪 JS tx 源（与网易云一样：JS 取流优先）
     private val qqMusicRepository: com.theveloper.pixelplay.data.qqmusic.QqMusicRepository,
     private val kugouAudiobookApi: com.theveloper.pixelplay.data.kugou.KugouAudiobookApi,
@@ -272,9 +271,7 @@ class DualPlayerEngine @Inject constructor(
         /** 落雪音源标识（含网易云），用于识别 JS 脚本注册的可用音源。 */
         private val LX_KNOWN_SOURCES = setOf("wy", "tx", "kw", "kg", "mg", "qsvip")
         /**
-         * 无 `source` 字段时的兜底音源优先级。
-         * 插件源会排在前面（见 resolveCloudLxUriAsync），这里只列内置官方接口能处理的源。
-         * wy 放最后：没有 JS 时它会落到 neteaseStreamProxy，避免抢在其它源前面白等。
+         * 无 `source` 字段时的兜底音源优先级（仅作为已导入 JS 脚本之间的尝试顺序提示）。
          */
         private val BUILT_IN_SOURCE_PRIORITY = listOf("tx", "kg", "kw", "mg", "wy")
     }
@@ -2103,8 +2100,9 @@ class DualPlayerEngine @Inject constructor(
             if (dbSongId != null && retries < MAX_RETRIES_PER_ITEM - 1) {
                 val wasPlayingBefore = wasPlaying
                 scope.launch(Dispatchers.Main) {
-                    // 重新解析前先清掉代理 15 分钟缓存，避免拿到同一条失效直链
-                    invalidateProxyStreamCaches()
+                    // ⚡ 错误恢复（对齐落雪 isRefresh）：重新解析前清掉代理缓存 + 已解析
+                    //    URI 缓存 + 落雪直链持久化缓存，确保拿到新鲜直链而不是同一条失效 URL
+                    invalidateResolvedCaches()
                     val freshItem = withContext(Dispatchers.IO) {
                         runCatching {
                             val dbSong = musicRepository.getSong(dbSongId.toString()).first()
@@ -2316,11 +2314,8 @@ class DualPlayerEngine @Inject constructor(
                         try {
                             when (scheme) {
                                 "netease" -> {
-                                    if (neteaseStreamProxy.ensureReady(5_000L)) {
-                                        neteaseStreamProxy.resolveNeteaseUri(originalUri)
-                                            ?.takeIf { it.isNotBlank() }
-                                            ?.let { Uri.parse(it) }
-                                    } else null
+                                    // ⚡ 与 resolveCloudUri 一致：只在落雪 JS wy 源取链
+                                    resolveNeteaseUriAsync(originalUri)
                                 }
                                 "qqmusic" -> {
                                     // 与 resolveCloudUri 走同一条三级解析链（官方代理+vkey /
@@ -2981,17 +2976,16 @@ class DualPlayerEngine @Inject constructor(
                         )
                         return@withContext Uri.parse(lxUrl)
                     }
-                    android.util.Log.w("DualPlayerEngine", "resolveNeteaseUri: lx engine FAILED for $songId -> 官方兜底")
+                    android.util.Log.w("DualPlayerEngine", "resolveNeteaseUri: lx engine FAILED for $songId")
                 } else {
-                    android.util.Log.w("DualPlayerEngine", "resolveNeteaseUri: 等待落雪引擎就绪超时(15s) for $songId -> 官方兜底")
+                    android.util.Log.w("DualPlayerEngine", "resolveNeteaseUri: 等待落雪引擎就绪超时(15s) for $songId")
                 }
             } catch (t: Throwable) {
                 android.util.Log.w("DualPlayerEngine", "resolveNeteaseUri: lx engine failed for $songId: ${t.message}")
             }
         }
-        // 落雪失败 → 官方 neteaseStreamProxy 兜底
-        if (!neteaseStreamProxy.ensureReady(5_000L)) return@withContext null
-        neteaseStreamProxy.resolveNeteaseUri(uriString)?.let { Uri.parse(it) }
+        // ⚡ 取链只由落雪 JS 音源提供（不再兜底官方 neteaseStreamProxy）
+        null
     }
 
     /**
@@ -3033,19 +3027,6 @@ class DualPlayerEngine @Inject constructor(
                     available = availableQualitiesFor("tx")
                 ) + listOf("320k", "128k")
                 ).distinct()
-            // ⚡ ① 要用内置官方 vkey 兜底，需要歌曲元信息（歌名/歌手/时长）；
-            //    与 ③ 共用同一份，避免重复查库。
-            val txSong = loadSongByContentUri("qqmusic://$songMid")
-            val txSongInfo = com.theveloper.pixelplay.data.lx.LxSongInfo(
-                id = songMid,
-                songmid = songMid,
-                hash = songMid,
-                name = txSong?.title.orEmpty(),
-                singer = txSong?.artist.orEmpty(),
-                duration = txSong?.duration ?: 0L,
-                pic = txSong?.albumArtUriString.orEmpty(),
-                source = "tx",
-            )
             for (q in chain) {
                 val lxUrl = runCatching { lxJsEngine.getPlayUrl("tx", songMap, q) }.getOrNull()
                 val lxUsable = !lxUrl.isNullOrBlank() &&
@@ -3058,74 +3039,15 @@ class DualPlayerEngine @Inject constructor(
                     )
                     return@withContext Uri.parse(lxUrl)
                 }
-                // ⚡ 插件没拿到 / 只拿到 .mflac 这类**不可播**直链时，必须用内置官方 vkey
-                //    试**同一档位**（官方返回可播的 .flac / .mp3），而不是直接跳到下一档。
-                val builtIn = builtInSourceSearchApi.resolvePlayUrl("tx", txSongInfo, q)
-                if (!builtIn.isNullOrBlank() && !isEncryptedLxStream(builtIn)) {
-                    android.util.Log.d(
-                        "DualPlayerEngine",
-                        "resolveQqMusicUri: 内置官方 vkey 命中 songMid=$songMid quality=$q"
-                    )
-                    return@withContext Uri.parse(builtIn)
-                }
-                if (!lxUrl.isNullOrBlank()) {
-                    android.util.Log.w(
-                        "DualPlayerEngine",
-                        "resolveQqMusicUri: 丢弃不可播直链 quality=$q ${lxUrl.take(90)}"
-                    )
-                }
             }
             android.util.Log.w(
                 "DualPlayerEngine",
-                "resolveQqMusicUri: lx tx 未命中 songMid=$songMid -> 官方 vkey 兜底"
+                "resolveQqMusicUri: lx tx 未命中 songMid=$songMid"
             )
         } else {
             android.util.Log.w("DualPlayerEngine", "resolveQqMusicUri: 落雪引擎未就绪，跳过 lx tx 源")
         }
-
-        // ② 官方链路（代理 + vkey）兜底
-        if (qqMusicStreamProxy.ensureReady(5_000L) &&
-            !qqMusicStreamProxy.resolveAndCacheStreamUrl(songMid).isNullOrBlank()
-        ) {
-            qqMusicStreamProxy.resolveQqMusicUri(uriString)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { return@withContext Uri.parse(it) }
-        }
-        android.util.Log.w(
-            "DualPlayerEngine",
-            "resolveQqMusicUri: 官方 vkey 也不可用 (songMid=$songMid) -> 走内置源兜底"
-        )
-
-        // ③ 内置源官方接口（溯音酷我）：需要"歌名 + 歌手"，从媒体库按 contentUri 反查
-        val song = loadSongByContentUri("qqmusic://$songMid")
-        if (song != null && song.title.isNotBlank()) {
-            val lxSongInfo = com.theveloper.pixelplay.data.lx.LxSongInfo(
-                id = songMid,
-                songmid = songMid,
-                hash = songMid,
-                name = song.title,
-                singer = song.artist,
-                duration = song.duration,
-                pic = song.albumArtUriString.orEmpty(),
-                source = "tx"
-            )
-            val chain = MusicQualityCatalog.resolveChain(
-                target = musicQualityLxValue,
-                available = availableQualitiesFor("tx")
-            )
-            for (q in chain) {
-                val url = builtInSourceSearchApi.resolvePlayUrl("tx", lxSongInfo, q)
-                // ⚡ 同样必须在链内校验：flac 档返回的 .mflac 是加密容器，不可播，
-                //    丢弃后继续降到 320k/128k mp3。
-                if (!url.isNullOrBlank() && !isEncryptedLxStream(url)) {
-                    android.util.Log.d(
-                        "DualPlayerEngine",
-                        "resolveQqMusicUri: 内置源兜底命中 songMid=$songMid quality=$q"
-                    )
-                    return@withContext Uri.parse(url)
-                }
-            }
-        }
+        // ⚡ 取链只由落雪 JS 音源提供（不再兜底内置源/官方 vkey）
         android.util.Log.w("DualPlayerEngine", "resolveQqMusicUri: 所有链路均失败 songMid=$songMid")
         null
     }

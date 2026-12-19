@@ -988,4 +988,6 @@
     <string name="lyrics_word_sync_badge">Mot à mot</string>
     <string name="lyrics_plain_badge">Texte brut</string>
     <string name="ui_not_supported_yet">"Pas encore pris en charge"</string>
+    <string name="ui_platform_search_sources">Recherche par plateforme</string>
+    <string name="ui_search_all_sources">Toutes les sources</string>
 </resources>

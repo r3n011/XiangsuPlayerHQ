@@ -988,4 +988,6 @@
     <string name="lyrics_word_sync_badge">Kelime kelime</string>
     <string name="lyrics_plain_badge">Düz metin</string>
     <string name="ui_not_supported_yet">Henüz desteklenmiyor</string>
+    <string name="ui_platform_search_sources">Platform arama</string>
+    <string name="ui_search_all_sources">Tüm kaynaklar</string>
 </resources>

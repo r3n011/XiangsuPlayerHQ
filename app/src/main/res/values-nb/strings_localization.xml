@@ -988,4 +988,6 @@
     <string name="lyrics_word_sync_badge">Ord for ord</string>
     <string name="lyrics_plain_badge">Ren tekst</string>
     <string name="ui_not_supported_yet">Støttes ikke ennå</string>
+    <string name="ui_platform_search_sources">Plattformsøk</string>
+    <string name="ui_search_all_sources">Alle kilder</string>
 </resources>

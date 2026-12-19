@@ -988,4 +988,6 @@
     <string name="ui_residue_telegram_sync_now">"立即同步"</string>
     <string name="ui_residue_time_ago_just_now">"刚刚"</string>
     <string name="ui_residue_toplist_loading_failed">"加载失败，点击重试"</string>
+    <string name="ui_platform_search_sources">平台搜索</string>
+    <string name="ui_search_all_sources">全部</string>
 </resources>

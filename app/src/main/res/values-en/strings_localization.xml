@@ -1009,4 +1009,6 @@
     <string name="lyrics_prefer_synced_subtitle">"When auto-searching, wait up to 1.2 s for a version with timestamps"</string>
     <string name="lyrics_word_sync_badge">"Word-by-word"</string>
     <string name="lyrics_plain_badge">"Plain"</string>
+    <string name="ui_platform_search_sources">Platform search</string>
+    <string name="ui_search_all_sources">All sources</string>
 </resources>
