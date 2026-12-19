@@ -28,31 +28,30 @@ class BannerRepository @Inject constructor(
     }
 
     suspend fun fetch(): List<BannerItem> = withContext(Dispatchers.IO) {
-        val url = "https://xiangsudev.cn/activity/v1/banners" +
-            "?platform=android&appVersion=${BuildConfig.VERSION_NAME}"
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "XiangsuPlayer/${BuildConfig.VERSION_NAME}")
-            .get()
-            .build()
-        // ⚡ 网络异常（SSL 握手失败 / 读超时 / DNS 等）不能让 Banner 崩掉首页：
-        //    公开接口拉不到就整块隐藏，返回空列表即可。
-        val response = runCatching { client.newCall(request).execute() }.getOrElse { error ->
-            Timber.w(error, "BannerRepository: request failed")
-            return@withContext emptyList()
-        }
-        response.use { response ->
-            if (!response.isSuccessful) {
-                Timber.w("BannerRepository: HTTP ${response.code}")
-                return@withContext emptyList()
-            }
-            val raw = response.body?.string().orEmpty()
-            runCatching {
+        // ⚡ 整条拉取全链路兜底：无网络（UnknownHostException / DNS EAI_NODATA）、
+        //    SSL 握手失败、连接/读超时、请求中断、响应体读取异常、JSON 解析失败 ——
+        //    任何异常都只能让 Banner 整块隐藏（返回空列表），绝不能把首页打崩。
+        //    旧实现只包了 execute()：response.body?.string() 读取中途断开仍会抛出
+        //    UnknownHostException/IOException，且协程取消异常之外的路由会把首页拖崩。
+        runCatching {
+            val url = "https://xiangsudev.cn/activity/v1/banners" +
+                "?platform=android&appVersion=${BuildConfig.VERSION_NAME}"
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "XiangsuPlayer/${BuildConfig.VERSION_NAME}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Timber.w("BannerRepository: HTTP ${response.code}")
+                    return@runCatching emptyList()
+                }
+                val raw = response.body?.string().orEmpty()
                 json.decodeFromString(BannerResponse.serializer(), raw).banners
-            }.getOrElse { error ->
-                Timber.w(error, "BannerRepository: decode failed")
-                emptyList()
             }
+        }.getOrElse { error ->
+            Timber.w(error, "BannerRepository: fetch failed, hide banner")
+            emptyList()
         }
     }
 }

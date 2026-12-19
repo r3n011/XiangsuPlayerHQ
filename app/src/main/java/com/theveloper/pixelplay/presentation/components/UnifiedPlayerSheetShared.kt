@@ -246,7 +246,10 @@ internal fun MiniPlayerContentInternal(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(MiniPlayerHeight - 3.dp)
+                    // ⚡ 旧实现写死 MiniPlayerHeight - 3dp（给 preparing 底部进度条留 3dp），
+                    //    不 preparing 时底部就空出 3dp → 内容视觉上偏上。改为 weight(1f)
+                    //    占满剩余高度（preparing 时进度条仍占 3dp，其余情况内容真正垂直居中）。
+                    .weight(1f)
                     .padding(start = 10.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

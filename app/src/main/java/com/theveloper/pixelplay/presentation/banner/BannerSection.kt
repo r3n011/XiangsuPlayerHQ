@@ -459,43 +459,63 @@ private fun BannerWebView(
                 addJavascriptInterface(bridge, "XSBannerNative")
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
-                        view.invalidate()
-                        measureContentHeight(view)
-                        if (!scrollEnabled) {
-                            // ⚡ onPageFinished 时视口已完成布局，innerHeight 可靠（不会再是 0）。
-                            //    百分比高度在部分 Android WebView 里会算成内容高度（实测 41px），
-                            //    这里直接按视口高度给卡片和 body 写死像素高度，等价于 iOS 的撑满效果。
-                            view.evaluateJavascript(
-                                "(function(){var h=window.innerHeight||196;" +
-                                    "document.documentElement.style.height=h+'px';" +
-                                    "if(document.body)document.body.style.height=h+'px';" +
-                                    "var cards=document.querySelectorAll('.xs-glass-card,.card');" +
-                                    "for(var i=0;i<cards.length;i++){cards[i].style.height=h+'px';cards[i].style.minHeight=h+'px';}})();",
-                                null
-                            )
+                        // ⚡ 离线/网络抖动时 WebView 可能处于销毁或异常状态：所有 JS 注入
+                        //    都必须 runCatching 包住（evaluateJavascript 在 detached /
+                        //    destroy 的 WebView 上会抛 IllegalStateException → 首页直接崩）。
+                        runCatching {
+                            view.invalidate()
+                            measureContentHeight(view)
+                            if (!scrollEnabled) {
+                                // ⚡ onPageFinished 时视口已完成布局，innerHeight 可靠（不会再是 0）。
+                                //    百分比高度在部分 Android WebView 里会算成内容高度（实测 41px），
+                                //    这里直接按视口高度给卡片和 body 写死像素高度，等价于 iOS 的撑满效果。
+                                view.evaluateJavascript(
+                                    "(function(){var h=window.innerHeight||196;" +
+                                        "document.documentElement.style.height=h+'px';" +
+                                        "if(document.body)document.body.style.height=h+'px';" +
+                                        "var cards=document.querySelectorAll('.xs-glass-card,.card');" +
+                                        "for(var i=0;i<cards.length;i++){cards[i].style.height=h+'px';cards[i].style.minHeight=h+'px';}})();",
+                                    null
+                                )
+                            }
                         }
                     }
 
                     override fun onLoadResource(view: WebView, url: String?) {
-                        measureContentHeight(view)
+                        runCatching { measureContentHeight(view) }
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView,
+                        request: android.webkit.WebResourceRequest,
+                        error: android.webkit.WebResourceError
+                    ) {
+                        // 离线时外部图片/资源失败不应把页面打崩：吞掉即可（WebView 默认行为）
+                        super.onReceivedError(view, request, error)
                     }
 
                     private fun measureContentHeight(view: WebView) {
-                        view.evaluateJavascript(
-                            "(function(){var d=document.documentElement||document.body;return d?d.scrollHeight:0;})()"
-                        ) { value ->
-                            val px = value?.trim('"', ' ')?.toIntOrNull() ?: return@evaluateJavascript
-                            contentHeightRef.value(px)
+                        runCatching {
+                            view.evaluateJavascript(
+                                "(function(){var d=document.documentElement||document.body;return d?d.scrollHeight:0;})()"
+                            ) { value ->
+                                runCatching {
+                                    val px = value?.trim('"', ' ')?.toIntOrNull() ?: return@evaluateJavascript
+                                    contentHeightRef.value(px)
+                                }
+                            }
                         }
                     }
                 }
-                loadDataWithBaseURL(
-                    "https://xiangsudev.cn/",
-                    wrapBannerHtml(html, songsJson, blocksJson, coverJson, fitToHeight = !scrollEnabled),
-                    "text/html",
-                    "utf-8",
-                    null
-                )
+                runCatching {
+                    loadDataWithBaseURL(
+                        "https://xiangsudev.cn/",
+                        wrapBannerHtml(html, songsJson, blocksJson, coverJson, fitToHeight = !scrollEnabled),
+                        "text/html",
+                        "utf-8",
+                        null
+                    )
+                }
             }
         },
         update = { web ->

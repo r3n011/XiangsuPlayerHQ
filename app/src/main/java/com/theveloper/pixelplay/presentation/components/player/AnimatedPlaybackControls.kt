@@ -194,11 +194,15 @@ fun AnimatedPlaybackControls(
                 animationSpec = pressAnimationSpec,
                 label = "playWeight"
             )
-            val playCorner by animateDpAsState(
+            // ⚡ defaultSpatialDpSpec 是带过冲的弹簧：圆角调小（playCornerScale 很小）时
+            //    过冲会落到负值 → AbsoluteSmoothCornerShape 抛 "Corner size in Px can't be negative"。
+            //    clamp 到 ≥ 0，过冲只表现为「回弹到 0」而不再崩。
+            val playCornerRaw by animateDpAsState(
                 targetValue = (if (!playPauseVisualState) playPauseCornerPlaying else playPauseCornerPaused) * playCornerScale,
                 animationSpec = defaultSpatialDpSpec,
                 label = "playCorner"
             )
+            val playCorner = playCornerRaw.coerceAtLeast(0.dp)
             Box(
                 modifier = Modifier
                     .weight(playWeight)

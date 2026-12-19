@@ -1,5 +1,12 @@
 # 更新日志
 
+## v1.9.9 (2026-12-19)
+
+### 修复
+- 修复 经典布局「播放按钮圆角大小」调小后崩溃：圆角弹簧动画 `defaultSpatialDpSpec` 带过冲，圆角百分比很小时过冲落成负值 → `AbsoluteSmoothCornerShape` 抛 `Corner size in Px can't be negative`。现把动画结果 clamp 到 ≥ 0。
+- 修复 首页活动卡片（Banner）无网络时崩溃：`BannerRepository.fetch()` 现在整条链路（构造请求 / DNS 解析 UnknownHostException / SSL / 超时 / 读响应体 / JSON 解析）都 `runCatching` 兜底，任何异常都折叠为空列表整块隐藏，绝不打崩首页；同时 Banner WebView 的 `evaluateJavascript` / `loadDataWithBaseURL` 在离线、WebView 销毁或异常状态下一律 `runCatching` 保护（旧实现会在 detached WebView 上抛 IllegalStateException）。
+- 修复 mini player 内容略微偏上、底部多出约 3dp 空白：经典/Material 迷你条的行容器原来写死 `MiniPlayerHeight - 3dp`（给正在准备时的底部进度条留位），不准备时底部就空出 3dp；改为 `weight(1f)` 占满剩余高度，内容真正垂直居中（准备时进度条出现仍会占 3dp）。
+
 ## v1.9.8 (2026-12-19)
 
 ### 重构
