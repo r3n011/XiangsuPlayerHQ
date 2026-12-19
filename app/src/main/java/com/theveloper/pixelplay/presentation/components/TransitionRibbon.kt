@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -114,8 +115,28 @@ internal fun FullPlayerTransitionBar(
 ) {
     val state by stateFlow.collectAsStateWithLifecycle()
     val scheme = LocalMaterialTheme.current
-    val mixingDescription = stringResource(R.string.transition_mixing_section) +
-        " " + state.fromTitle + " → " + state.toTitle
+    // ⚡ Brush 只随 scheme 重建（此前混音期 10Hz 重组每 100ms 分配 2 个 Brush）
+    val bgBrush = remember(scheme) {
+        Brush.verticalGradient(
+            listOf(
+                scheme.surface.copy(alpha = 0.98f),
+                scheme.surface.copy(alpha = 0.88f)
+            )
+        )
+    }
+    val borderBrush = remember(scheme) {
+        Brush.horizontalGradient(
+            listOf(
+                scheme.primary.copy(alpha = 0.32f),
+                scheme.tertiary.copy(alpha = 0.18f)
+            )
+        )
+    }
+    // ⚡ 语义描述只在歌名变化时重拼（progress 每 100ms 变一次，不能绑它重组）
+    val descriptionTemplate = stringResource(R.string.transition_mixing_section)
+    val mixingDescription = remember(state.fromTitle, state.toTitle) {
+        descriptionTemplate + " " + state.fromTitle + " → " + state.toTitle
+    }
     // ⚡ 语义进度用「目标值」而不是动画值：避免动画期间每帧触发重组
     val targetProgress = state.progress.coerceIn(0f, 1f)
 
@@ -195,11 +216,31 @@ internal fun FullPlayerTransitionBar(
 @Composable
 private fun TransitionRibbon(state: TransitionMixState) {
     val scheme = LocalMaterialTheme.current
+    // ⚡ Brush 只随 scheme 重建（此前混音期 10Hz 重组每 100ms 分配 2 个 Brush）
+    val bgBrush = remember(scheme) {
+        Brush.verticalGradient(
+            listOf(
+                scheme.surface.copy(alpha = 0.98f),
+                scheme.surface.copy(alpha = 0.88f)
+            )
+        )
+    }
+    val borderBrush = remember(scheme) {
+        Brush.horizontalGradient(
+            listOf(
+                scheme.primary.copy(alpha = 0.32f),
+                scheme.tertiary.copy(alpha = 0.18f)
+            )
+        )
+    }
     val styleLabel = state.style?.label ?: "MIX"
     // ⚡ 语义进度取目标值，动画值只在 Canvas draw 阶段读取（不触发重组）
     val targetProgress = state.progress.coerceIn(0f, 1f)
-    val mixingDescription = stringResource(R.string.transition_mixing_section) +
-        " " + state.fromTitle + " → " + state.toTitle
+    // ⚡ 语义描述只在歌名变化时重拼（progress 每 100ms 变一次，不能绑它重组）
+    val descriptionTemplate = stringResource(R.string.transition_mixing_section)
+    val mixingDescription = remember(state.fromTitle, state.toTitle) {
+        descriptionTemplate + " " + state.fromTitle + " → " + state.toTitle
+    }
 
     Row(
         modifier = Modifier
@@ -207,22 +248,10 @@ private fun TransitionRibbon(state: TransitionMixState) {
             .fillMaxWidth()
             .height(34.dp)
             .clip(RibbonShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        scheme.surface.copy(alpha = 0.98f),
-                        scheme.surface.copy(alpha = 0.88f)
-                    )
-                )
-            )
+            .background(bgBrush)
             .border(
                 width = 1.dp,
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        scheme.primary.copy(alpha = 0.32f),
-                        scheme.tertiary.copy(alpha = 0.18f)
-                    )
-                ),
+                brush = borderBrush,
                 shape = RibbonShape
             )
             .semantics(mergeDescendants = true) {
@@ -281,6 +310,23 @@ private fun TransitionRibbon(state: TransitionMixState) {
 @Composable
 private fun TransitionReadyStrip(title: String?) {
     val scheme = LocalMaterialTheme.current
+    // ⚡ Brush 只随 scheme 重建（此前混音期 10Hz 重组每 100ms 分配 2 个 Brush）
+    val bgBrush = remember(scheme) {
+        Brush.verticalGradient(
+            listOf(
+                scheme.surface.copy(alpha = 0.98f),
+                scheme.surface.copy(alpha = 0.88f)
+            )
+        )
+    }
+    val borderBrush = remember(scheme) {
+        Brush.horizontalGradient(
+            listOf(
+                scheme.primary.copy(alpha = 0.32f),
+                scheme.tertiary.copy(alpha = 0.18f)
+            )
+        )
+    }
     // ⚡ 呼吸动效：只有 alpha / scale 变化（graphicsLayer 读取，不触发重组）
     val breath = rememberInfiniteTransition(label = "TransitionReadyBreath")
     val breathScale by breath.animateFloat(
@@ -360,6 +406,23 @@ private fun TransitionReadyStrip(title: String?) {
 @Composable
 private fun StyleCapsule(smart: Boolean, label: String) {
     val scheme = LocalMaterialTheme.current
+    // ⚡ Brush 只随 scheme 重建（此前混音期 10Hz 重组每 100ms 分配 2 个 Brush）
+    val bgBrush = remember(scheme) {
+        Brush.verticalGradient(
+            listOf(
+                scheme.surface.copy(alpha = 0.98f),
+                scheme.surface.copy(alpha = 0.88f)
+            )
+        )
+    }
+    val borderBrush = remember(scheme) {
+        Brush.horizontalGradient(
+            listOf(
+                scheme.primary.copy(alpha = 0.32f),
+                scheme.tertiary.copy(alpha = 0.18f)
+            )
+        )
+    }
     Box(
         modifier = Modifier
             .height(16.dp)
@@ -411,44 +474,50 @@ internal fun TransitionProgressTrack(
     }
     val headDotColor = remember(gradientEnd) { gradientEnd }
 
-    Canvas(
-        modifier = modifier.height(trackHeight)
-    ) {
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
-        val radius = h / 2f
-        // 轨道底
-        drawRoundRect(
-            color = trackColor,
-            cornerRadius = CornerRadius(radius, radius)
-        )
-        val filled = (w * animatedProgress).coerceIn(0f, w)
-        if (filled > 0f) {
-            drawRoundRect(
-                brush = Brush.horizontalGradient(
+    // ⚡ drawWithCache：Brush 随 size 缓存，动画帧不再逐帧分配 horizontalGradient
+    Spacer(
+        modifier = modifier
+            .height(trackHeight)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val fillBrush = Brush.horizontalGradient(
                     colors = gradientColors,
                     startX = 0f,
                     endX = w
-                ),
-                size = Size(width = filled.coerceAtLeast(h), height = h),
-                cornerRadius = CornerRadius(radius, radius)
-            )
-        }
-        if (showHeadDot && filled > radius) {
-            val centerX = filled.coerceIn(radius, w - radius)
-            val center = Offset(centerX, h / 2f)
-            // 光晕 → 实心点
-            drawCircle(
-                color = headDotColor.copy(alpha = 0.22f),
-                radius = radius * 3.2f,
-                center = center
-            )
-            drawCircle(
-                color = headDotColor,
-                radius = radius * 1.5f,
-                center = center
-            )
-        }
-    }
+                )
+                onDrawBehind {
+                    if (w <= 0f || h <= 0f) return@onDrawBehind
+                    val radius = h / 2f
+                    // 轨道底
+                    drawRoundRect(
+                        color = trackColor,
+                        cornerRadius = CornerRadius(radius, radius)
+                    )
+                    val filled = (w * animatedProgress).coerceIn(0f, w)
+                    if (filled > 0f) {
+                        drawRoundRect(
+                            brush = fillBrush,
+                            size = Size(width = filled.coerceAtLeast(h), height = h),
+                            cornerRadius = CornerRadius(radius, radius)
+                        )
+                    }
+                    if (showHeadDot && filled > radius) {
+                        val centerX = filled.coerceIn(radius, w - radius)
+                        val center = Offset(centerX, h / 2f)
+                        // 光晕 → 实心点
+                        drawCircle(
+                            color = headDotColor.copy(alpha = 0.22f),
+                            radius = radius * 3.2f,
+                            center = center
+                        )
+                        drawCircle(
+                            color = headDotColor,
+                            radius = radius * 1.5f,
+                            center = center
+                        )
+                    }
+                }
+            }
+    )
 }

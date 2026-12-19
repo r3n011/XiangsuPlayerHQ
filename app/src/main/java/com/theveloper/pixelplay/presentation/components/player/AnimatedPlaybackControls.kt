@@ -25,6 +25,9 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MotionScheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.theveloper.pixelplay.data.preferences.dataStore
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,6 +95,18 @@ fun AnimatedPlaybackControls(
 
     val motionScheme = remember { MotionScheme.expressive() }
     val defaultSpatialDpSpec = remember { motionScheme.defaultSpatialSpec<Dp>() }
+
+    // ⚡ 经典布局播放按钮圆角：按「设置 → 外观 → 播放器按钮」的百分比缩放
+    //    （100% = 现有 60/26dp 观感，0% = 方角）；此前该设置只作用在 Expressive
+    //    大胶囊上，经典布局的按钮圆角写死，所以调了没反应。
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val classicPlayCornerPercent by remember(context) {
+        context.dataStore.data.map { prefs ->
+            (prefs[com.theveloper.pixelplay.data.preferences.UserPreferencesRepository.PREF_KEY_CLASSIC_PLAY_CORNER]
+                ?: 100).coerceIn(0, 100)
+        }
+    }.collectAsStateWithLifecycle(initialValue = 100)
+    val playCornerScale = classicPlayCornerPercent / 100f
 
     LaunchedEffect(lastClicked, clickTrigger) {
         if (lastClicked != null) {
@@ -180,7 +195,7 @@ fun AnimatedPlaybackControls(
                 label = "playWeight"
             )
             val playCorner by animateDpAsState(
-                targetValue = if (!playPauseVisualState) playPauseCornerPlaying else playPauseCornerPaused,
+                targetValue = (if (!playPauseVisualState) playPauseCornerPlaying else playPauseCornerPaused) * playCornerScale,
                 animationSpec = defaultSpatialDpSpec,
                 label = "playCorner"
             )

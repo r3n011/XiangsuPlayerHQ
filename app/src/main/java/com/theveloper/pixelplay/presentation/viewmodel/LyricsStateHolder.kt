@@ -438,16 +438,29 @@ class LyricsStateHolder @Inject constructor(
 
             try {
                 kotlinx.coroutines.withTimeout(20000L) {
+                    // ⚡ 逐字升级标记：已显示的行级歌词是否还压在界面上
+                    //（true 时不允许被「另一个行级结果」或「失败」覆盖下去）
+                    var displayedStoredLineLevel = false
                     if (!forcePickResults) {
                         val storedLyrics = withContext(Dispatchers.IO) {
                             musicRepository.getStoredLyrics(song)
                         }
                         if (storedLyrics != null && currentTargetSongId == targetSongId) {
                             val (lyrics, rawLyrics) = storedLyrics
+                            val storedHasWords = lyrics.synced?.any { !it.words.isNullOrEmpty() } == true
+                            if (storedHasWords || sourcePreference != LyricsSourcePreference.API_FIRST) {
+                                // 已有逐字（或用户偏好本地/内嵌优先）→ 直接用存储结果
+                                _searchUiState.value = LyricsSearchUiState.Success(lyrics)
+                                _songUpdates.emit(song.withPersistedLyrics(rawLyrics, refreshedAlbumArtUri = null) to lyrics)
+                                _messageEvents.emit(contextHelper(R.string.lyrics_already_available))
+                                return@withTimeout
+                            }
+                            // ⚡ 逐字升级：已存的行级歌词先立刻显示，但不提前收口 ——
+                            //    继续走远端取词，拿到**带逐字**的结果就升级覆盖；
+                            //    远端也拿不到逐字时保持已显示的行级（不会被降级覆盖）。
                             _searchUiState.value = LyricsSearchUiState.Success(lyrics)
                             _songUpdates.emit(song.withPersistedLyrics(rawLyrics, refreshedAlbumArtUri = null) to lyrics)
-                            _messageEvents.emit(contextHelper(R.string.lyrics_already_available))
-                            return@withTimeout
+                            displayedStoredLineLevel = true
                         }
                     }
 
@@ -498,6 +511,15 @@ class LyricsStateHolder @Inject constructor(
                         musicRepository.getLyricsFromRemote(song)
                             .onSuccess { (lyrics, rawLyrics) ->
                                 if (currentTargetSongId != targetSongId) return@onSuccess
+                                if (displayedStoredLineLevel) {
+                                    val remoteHasWords =
+                                        lyrics.synced?.any { !it.words.isNullOrEmpty() } == true
+                                    if (!remoteHasWords) {
+                                        // ⚡ 远端也只是行级：保持已显示的存储结果，不覆盖、不落库
+                                        return@onSuccess
+                                    }
+                                }
+                                displayedStoredLineLevel = false
                                 _searchUiState.value = LyricsSearchUiState.Success(lyrics)
                                 val refreshedAlbumArtUri = persistLyricsToFileMetadataIfPossible(song, rawLyrics)
                                 val updatedSong = song.withPersistedLyrics(rawLyrics, refreshedAlbumArtUri)
@@ -505,6 +527,10 @@ class LyricsStateHolder @Inject constructor(
                             }
                             .onFailure { error ->
                                 if (currentTargetSongId != targetSongId) return@onFailure
+                                if (displayedStoredLineLevel) {
+                                    // ⚡ 界面上已经有（行级）歌词在显示：失败不要把页面打成错误
+                                    return@onFailure
+                                }
                                 if (error is NoLyricsFoundException) {
                                     musicRepository.searchRemoteLyrics(song)
                                         .onSuccess { (query, results) ->

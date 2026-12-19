@@ -557,6 +557,36 @@ class LyricsRepositoryImpl @Inject constructor(
             }
         }
 
+        // ①.5 ⚡ 酷狗 KRC 逐字优先：内置 kg 源的行级接口只给普通 LRC，
+        //    逐字（卡拉OK）需要 `<offset,dur>词` 级时间轴。这里先走
+        //    KugouLyricsProvider（krcs 搜索 / 签名 hash 直取，返回酷狗逐字正文），
+        //    命中带 `<` 逐字标记的候选就直接用；拿不到再走行级内置接口。
+        if (source.equals("kg", ignoreCase = true) && songInfo.hash.isNotBlank()) {
+            val wordLevel = runCatching {
+                kugouLyricsProvider.search(
+                    com.theveloper.pixelplay.data.network.lyrics.providers.LyricsQuery(
+                        title = song.title,
+                        artist = song.displayArtist,
+                        album = song.album,
+                        durationMs = song.duration,
+                        song = song,
+                    )
+                )
+            }.getOrNull()
+                ?.firstOrNull { it.hasWordSync && it.hasSyncedContent }
+            if (wordLevel != null) {
+                val parsed = LyricsUtils.parseLyrics(wordLevel.rawLyrics)
+                val hasWords = parsed.synced?.any { !it.words.isNullOrEmpty() } == true
+                if (parsed.isValid() && hasWords) {
+                    LogUtils.d(
+                        this@LyricsRepositoryImpl,
+                        "Fetched kugou word-level (krc) lyrics for: ${song.title}"
+                    )
+                    return parsed.copy(areFromRemote = true)
+                }
+            }
+        }
+
         // ② 内置源（酷我/QQ/酷狗/咪咕/网易云）兜底
         if (!builtInSourceSearchApi.isSupported(source)) return null
         return fetchBuiltInLyrics(source, songInfo)
@@ -1707,7 +1737,9 @@ class LyricsRepositoryImpl @Inject constructor(
             if (song.contentUriString.startsWith("cloud://lx/", ignoreCase = true)) {
                 val builtInLyrics = fetchLyricsFromBuiltInSource(song)
                 if (builtInLyrics != null) {
-                    val rawLrc = lyricsToLrc(builtInLyrics)
+                    // ⚡ 逐字保留：rawLrc 用于持久化（song.lyrics / Room），
+                    //    旧 lyricsToLrc 会把词级时间轴丢掉，下次加载就只剩行级。
+                    val rawLrc = lyricsToRawContent(builtInLyrics) ?: lyricsToLrc(builtInLyrics)
                     lyricsCache.put(cacheKey, builtInLyrics)
                     saveLocalLyricsJson(song, builtInLyrics)
                     LogUtils.d(this@LyricsRepositoryImpl, "Fetched built-in source lyrics for: ${song.title}")

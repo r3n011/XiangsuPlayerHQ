@@ -1743,12 +1743,30 @@ fun SyncedLyricsList(
             calculateHighlightMetrics(maxHeight, highlightZoneFraction, highlightOffsetDp)
         }
         val highlightOffsetPx = remember(highlightOffsetDp, density) { with(density) { highlightOffsetDp.toPx() } }
+        // ⚡ 间奏标识（空行）吸附到屏幕正中：歌词行的「中上」位置会把小尺寸的
+        //    间奏画布顶到列表上方区域，被顶部渐变/标题遮住。这里按列表上下
+        //    contentPadding 扣出真实可视区，把间奏 item 吸到可视区正中。
+        val interludeIndexes = remember(lines) {
+            lines.withIndex().filter { it.value.line.isBlank() }.map { it.index }.toSet()
+        }
+        val listTopPaddingPx = remember(contentPadding, density) {
+            with(density) { contentPadding.calculateTopPadding().toPx() }
+        }
+        val listBottomPaddingPx = remember(contentPadding, density) {
+            with(density) { contentPadding.calculateBottomPadding().toPx() }
+        }
 
         val snapperLayoutInfo = rememberLazyListSnapperLayoutInfo(
             lazyListState = listState,
             snapOffsetForItem = { layoutInfo, item ->
                 val viewportHeight = layoutInfo.endScrollOffset - layoutInfo.startScrollOffset
-                highlightSnapOffsetPx(viewportHeight, item.size, highlightOffsetPx)
+                if (item.index in interludeIndexes) {
+                    val visibleH = (viewportHeight - listTopPaddingPx - listBottomPaddingPx)
+                        .coerceAtLeast(item.size.toFloat())
+                    ((visibleH / 2f - item.size / 2f + listTopPaddingPx).roundToInt()).coerceAtLeast(0)
+                } else {
+                    highlightSnapOffsetPx(viewportHeight, item.size, highlightOffsetPx)
+                }
             }
         )
         val flingBehavior = rememberSnapperFlingBehavior(layoutInfo = snapperLayoutInfo)
@@ -2033,14 +2051,19 @@ fun LyricLineRow(
 
     // folia-style continuous visual treatment:
     // active→scale 1.08, opacity 1.0; distance 1→scale 0.96, opacity 0.68; distance 2→scale 0.90, opacity 0.52; distance 3+→scale 0.84, opacity 0.40
-    val (targetScale, targetAlpha) = if (useAnimatedLyrics) {
+    // ⚡ 直接返回两个局部值：原 Pair 解构每次重组都分配一个 Pair 对象
+    val targetScale: Float
+    val targetAlpha: Float
+    if (useAnimatedLyrics) {
         when (distanceFromCurrent) {
-            0 -> Pair(1.08f, 1.0f)
-            1 -> Pair(0.96f, 0.68f)
-            2 -> Pair(0.90f, 0.52f)
-            else -> Pair(0.84f, 0.40f)
+            0 -> { targetScale = 1.08f; targetAlpha = 1.0f }
+            1 -> { targetScale = 0.96f; targetAlpha = 0.68f }
+            2 -> { targetScale = 0.90f; targetAlpha = 0.52f }
+            else -> { targetScale = 0.84f; targetAlpha = 0.40f }
         }
-    } else Pair(1f, 1f)
+    } else {
+        targetScale = 1f; targetAlpha = 1f
+    }
 
     val scale by animateFloatAsState(
         targetValue = targetScale,
@@ -2178,7 +2201,7 @@ fun LyricLineRow(
         Column(
             modifier = animatedModifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(LyricLineRowShape)
                 .combinedClickable(
                     interactionSource = pressInteraction,
                     indication = null,
@@ -2259,7 +2282,7 @@ fun LyricLineRow(
         Column(
             modifier = animatedModifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(LyricLineRowShape)
                 .combinedClickable(
                     interactionSource = pressInteraction,
                     indication = null,
@@ -2475,17 +2498,22 @@ fun LyricWordSpan(
     modifier: Modifier = Modifier
 ) {
     // folia-style word-level animation: fast, precise spring for word highlighting
-    val wordAnimSpec = if (useAnimatedLyrics) spring<Float>(
-        stiffness = 380f,
-        dampingRatio = 0.88f
-    ) else tween(durationMillis = 180, easing = FastOutSlowInEasing)
+    // ⚡ Spec 只依赖 useAnimatedLyrics，remember 住避免逐字高亮期间每帧重建
+    val wordAnimSpec = remember(useAnimatedLyrics) {
+        if (useAnimatedLyrics) spring<Float>(
+            stiffness = 380f,
+            dampingRatio = 0.88f
+        ) else tween(durationMillis = 180, easing = FastOutSlowInEasing)
+    }
 
     // emphasize / float 动效：轻微过冲的弹簧，让激活词「弹起 + 上浮」后自然回落。
     // 仅作用于正在播放的词、且只在绘制期（graphicsLayer）变换，静止/未激活时外观完全不变。
-    val popSpec: AnimationSpec<Float> = if (useAnimatedLyrics) {
-        spring(dampingRatio = 0.6f, stiffness = 260f)
-    } else {
-        tween(durationMillis = 180, easing = FastOutSlowInEasing)
+    val popSpec: AnimationSpec<Float> = remember(useAnimatedLyrics) {
+        if (useAnimatedLyrics) {
+            spring(dampingRatio = 0.6f, stiffness = 260f)
+        } else {
+            tween(durationMillis = 180, easing = FastOutSlowInEasing)
+        }
     }
 
     val color by animateColorAsState(
@@ -2633,6 +2661,9 @@ private val LeadingTagRegex = Regex("^v\\d+:\\s*", RegexOption.IGNORE_CASE)
 
 internal fun sanitizeLyricLineText(raw: String): String =
     LyricsUtils.stripLrcTimestamps(raw).replace(LeadingTagRegex, "").trimStart()
+
+/** ⚡ 行容器圆角：常量复用，避免每次重组新建 Shape。 */
+private val LyricLineRowShape = RoundedCornerShape(12.dp)
 
 internal fun sanitizeSyncedWords(words: List<SyncedWord>): List<SyncedWord> =
     buildList {

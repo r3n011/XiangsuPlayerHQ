@@ -1,6 +1,10 @@
 package com.theveloper.pixelplay.presentation.viewmodel
 
 import android.content.Context
+import androidx.core.content.ContextCompat
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.BroadcastReceiver
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -210,6 +214,40 @@ class PlaybackStateHolder @Inject constructor(
     }
     private val powerManager: PowerManager by lazy(LazyThreadSafetyMode.NONE) {
         appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+    }
+
+    /**
+     * ⚡ 「屏幕是否亮着」用广播缓存（与 IsolationBackground 的 isPowerSaveMode 同款模式）：
+     * `powerManager.isInteractive` 是到 system_server 的同步 Binder 调用，
+     * 位置轮询最高 4Hz、每 tick 打一次太浪费。亮/灭屏时刻由广播更新缓存。
+     */
+    @Volatile
+    private var screenInteractive = true
+    @Volatile
+    private var screenStateReceiverRegistered = false
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            screenInteractive = intent?.action == Intent.ACTION_SCREEN_ON
+        }
+    }
+    private fun ensureScreenStateReceiver() {
+        if (screenStateReceiverRegistered) return
+        screenStateReceiverRegistered = true
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                screenStateReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                },
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.onFailure {
+            // 注册失败（极少）：退回直接查询，行为与旧实现一致
+            screenStateReceiverRegistered = false
+            screenInteractive = powerManager.isInteractive
+        }
     }
 
     private fun clearColdStartSnapshot() {
@@ -975,7 +1013,8 @@ class PlaybackStateHolder @Inject constructor(
     }
 
     private fun currentProgressTickMs(): Long {
-        if (!powerManager.isInteractive) return BACKGROUND_TICK_MS
+        ensureScreenStateReceiver()
+        if (!screenInteractive) return BACKGROUND_TICK_MS
         // ⚡ 省电：暂停时位置不会自行变化 → 2s 低频采样（代替 250ms/1s 常转）。
         //    播放恢复后自动回到高精度档位；seek 修正最迟 2s 内可见。
         if (!_stablePlayerState.value.isPlaying) return PAUSED_TICK_MS

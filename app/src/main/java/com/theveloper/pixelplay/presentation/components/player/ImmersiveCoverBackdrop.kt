@@ -46,6 +46,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import coil.compose.AsyncImage
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import coil.imageLoader
+import androidx.core.graphics.drawable.toBitmap
 import coil.request.ImageRequest
 import com.theveloper.pixelplay.presentation.components.blur.BlurryBackdrop
 import kotlin.math.roundToInt
@@ -153,6 +158,64 @@ fun ImmersiveCoverBackdrop(
             if (isDarkTheme) null else android.graphics.LightingColorFilter(-1, 0x001A1A1A)
         }
 
+        // ⚡ 自适应对比遮罩（算法按封面明度走，两套主题共用一套判定）：
+        //    深色主题 + 明亮封面（浅色照片/白底专辑）→ 模糊层是「白底」，白字直接看不清
+        //    —— 这里在模糊层上叠黑色纵向渐变，把下半屏压回深色；
+        //    浅色主题 + 明亮封面 → 模糊层本来就是白的，白色蒙层相应收弱（避免整个
+        //    沉浸页糊成一片纯白、流体/封面细节全丢）。
+        //    封面明度用 256px 解码位图的平均 luma（每首歌算一次，换歌才重算）。
+        var coverLuma by remember { mutableStateOf<Float?>(null) }
+        val context = LocalContext.current
+        LaunchedEffect(albumArtUri) {
+            coverLuma = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val request = ImageRequest.Builder(context)
+                        .data(albumArtUri)
+                        .allowHardware(false)
+                        .size(coil.size.Size(256, 256))
+                        .build()
+                    val bitmap = (context.imageLoader.execute(request) as? coil.request.SuccessResult)
+                        ?.drawable
+                        ?.toBitmap()
+                        ?: return@runCatching null
+                    var sum = 0.0
+                    var count = 0
+                    val pixels = IntArray(bitmap.width * bitmap.height)
+                    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                    var i = 0
+                    while (i < pixels.size) {
+                        val p = pixels[i]
+                        // 0.299R + 0.587G + 0.114B（sRGB luma），每 4 像素采样一次
+                        sum += 0.299 * ((p shr 16) and 0xff) +
+                            0.587 * ((p shr 8) and 0xff) +
+                            0.114 * (p and 0xff)
+                        count++
+                        i += 4
+                    }
+                    if (count > 0) (sum / count / 255.0).toFloat() else null
+                }.getOrNull()
+            }
+        }
+        val brightCover = (coverLuma ?: 0.5f) > 0.56f
+        // 浅色白蒙层强度随封面明度自适应：封面越亮，白色蒙层越收（不然全白）
+        val lightScrimScale = if (brightCover) 0.62f else 1f
+        val lightScrimBrush = remember(isDarkTheme, lightScrimScale) {
+            if (isDarkTheme) null else Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = 0.06f * lightScrimScale),
+                0.42f to Color.White.copy(alpha = 0.45f * lightScrimScale),
+                0.60f to Color.White.copy(alpha = 0.80f * lightScrimScale),
+                1.00f to Color.White.copy(alpha = 0.94f * lightScrimScale)
+            )
+        }
+        // 深色 + 明亮封面：黑色渐变把下半屏压回深色（白字恢复可读）；其它情况不画
+        val darkScrimBrush = remember(isDarkTheme, brightCover) {
+            if (isDarkTheme && brightCover) Brush.verticalGradient(
+                0.42f to Color.Black.copy(alpha = 0.0f),
+                0.72f to Color.Black.copy(alpha = 0.34f),
+                1.00f to Color.Black.copy(alpha = 0.58f)
+            ) else null
+        }
+
         AnimatedContent(
             targetState = albumArtUri,
             transitionSpec = { fadeIn(tween(700)) togetherWith fadeOut(tween(450)) },
@@ -182,23 +245,23 @@ fun ImmersiveCoverBackdrop(
                 //    下半屏整块盖成一层纯取色 —— 这正是「沉浸封面下面被叠了一层取色」的
                 //    根源，也会把同时开启的绚丽背景压没。清晰封面层底部的溶解已由上面的
                 //    DstIn 渐变完成，这里不需要任何主题色蒙层。
-                // ⚡ 浅色模式可读性蒙层（仅浅色）：亮色主题的文字/控件是深色角色色，
-                //    而封面模糊层常偏暗（深色照片 / 红绿色调），直接压字看不清。
-                //    这里在模糊层之上、清晰封面层之下加白色纵向渐变 —— 下半屏逐步
-                //    提亮到接近白色，标题/按钮/时间轴清晰可读；上半屏被清晰封面盖住，
-                //    封面本身不会被洗白。深色模式完全不加（保持原样）。
-                if (!isDarkTheme) {
+                // ⚡ 浅色模式可读性蒙层（仅浅色，强度随封面明度自适应）：亮色主题的
+                //    文字/控件是深色角色色，封面模糊层常偏暗，直接压字看不清；
+                //    白色纵向渐变把下半屏逐步提亮。深色模式不画这层。
+                if (lightScrimBrush != null) {
                     androidx.compose.foundation.layout.Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.00f to Color.White.copy(alpha = 0.06f),
-                                    0.42f to Color.White.copy(alpha = 0.45f),
-                                    0.60f to Color.White.copy(alpha = 0.80f),
-                                    1.00f to Color.White.copy(alpha = 0.94f)
-                                )
-                            )
+                            .background(lightScrimBrush)
+                    )
+                }
+                // ⚡ 深色模式可读性蒙层（仅深色 + 明亮封面）：白字压在浅色模糊层上看
+                //    不清，用黑色渐变把下半屏压回深色。
+                if (darkScrimBrush != null) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(darkScrimBrush)
                     )
                 }
 

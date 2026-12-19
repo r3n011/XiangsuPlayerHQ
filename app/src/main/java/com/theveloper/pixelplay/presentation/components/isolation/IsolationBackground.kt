@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -268,10 +269,12 @@ private object IsolationCapability {
  * 铺在着色器渲染结果下面：任何一帧着色器画不出来，看到的也是这块底色，
  * 而不是「透明 → 直接看到后面的界面」。
  */
+/** ⚡ draw 阶段只跑 UI 线程，scratch 复用避免每帧两次 FloatArray 分配。 */
+private val ISOLATION_BASE_SCRATCH = FloatArray(3)
+
 private fun DrawScope.drawIsolationFallbackBase(colorBuffer: FloatArray) {
-    val srgb = FloatArray(3)
-    isolationPaletteSrgb(colorBuffer, 0, srgb)
-    drawRect(Color(srgb[0], srgb[1], srgb[2], 1f))
+    isolationPaletteSrgb(colorBuffer, 0, ISOLATION_BASE_SCRATCH)
+    drawRect(Color(ISOLATION_BASE_SCRATCH[0], ISOLATION_BASE_SCRATCH[1], ISOLATION_BASE_SCRATCH[2], 1f))
 }
 
 /**
@@ -409,23 +412,50 @@ internal fun IsolationBackground(
             modifier = modifier,
             albumArtUri = albumArtUri,
             coverBitmap = coverBitmap,
+            isDarkTheme = isDarkTheme,
             isLowPower = isLowPower,
             lastActivityNanos = lastActivity,
             shouldRender = shouldRender,
             shouldAnimate = shouldAnimate,
             onRendererFailed = onAgsFailed,
         )
-        RENDERER_STATIC_PALETTE -> SolidIsolationCanvas(state, modifier, shouldRender, shouldAnimate)
+        RENDERER_STATIC_PALETTE -> SolidIsolationCanvas(
+            state, modifier, isDarkTheme, shouldRender, shouldAnimate,
+        )
         else -> FallbackIsolationBackground(
             state = state,
             albumArtUri = albumArtUri,
             coverBitmap = coverBitmap,
+            isDarkTheme = isDarkTheme,
             modifier = modifier,
             shouldRender = shouldRender,
             shouldAnimate = shouldAnimate,
         )
     }
 }
+
+/**
+ * ⚡ 浅色模式专属「白渐变」遮罩（算法参考播放控制界面 ImmersiveCoverBackdrop）：
+ * 自上而下往白色收口（顶部轻、底部重），把淡彩流体压成接近控制界面的「亮纸」观感，
+ * 黑字歌词压在上面始终清晰。深色模式不画这层。
+ */
+private val LIGHT_MODE_OVERLAY_COLORS = listOf(
+    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f),
+    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.34f),
+    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.58f),
+)
+
+/** 浅色遮罩强度随封面明度自适应（见 IsolationBackgroundState.lightOverlayScaleState）。 */
+@Composable
+private fun rememberLightOverlayBrush(state: IsolationBackgroundState): Brush {
+    val scale by state.lightOverlayScaleState
+    return remember(scale) {
+        Brush.verticalGradient(
+            LIGHT_MODE_OVERLAY_COLORS.map { Color.White.copy(alpha = it.alpha * scale) }
+        )
+    }
+}
+
 
 /**
  * 省电模式状态（跟随系统「省电模式」开关）。
@@ -564,6 +594,7 @@ private fun AgslIsolationCanvas(
     modifier: Modifier,
     albumArtUri: String?,
     coverBitmap: Bitmap?,
+    isDarkTheme: Boolean,
     isLowPower: () -> Boolean,
     lastActivityNanos: () -> Long,
     shouldRender: () -> Boolean,
@@ -573,7 +604,15 @@ private fun AgslIsolationCanvas(
     // 着色器连创建都失败（驱动不支持 AGSL）：先画兜底，下一帧起永久降档。
     val shader = remember { runCatching { RuntimeShader(ISOLATION_SHADER_SRC) }.getOrNull() }
     if (shader == null) {
-        FallbackIsolationBackground(state, albumArtUri, coverBitmap, modifier, shouldRender, shouldAnimate)
+        FallbackIsolationBackground(
+            state = state,
+            albumArtUri = albumArtUri,
+            coverBitmap = coverBitmap,
+            isDarkTheme = isDarkTheme,
+            modifier = modifier,
+            shouldRender = shouldRender,
+            shouldAnimate = shouldAnimate,
+        )
         LaunchedEffect(Unit) { onRendererFailed() }
         return
     }
@@ -623,6 +662,15 @@ private fun AgslIsolationCanvas(
             onRendererFailed()
         }
     }
+    // ⚡ 浅色模式「白渐变」收口（算法参考播放控制界面 ImmersiveCoverBackdrop 的
+    //    可读性蒙层）：把淡彩流体往白里压，黑字歌词始终清晰。深色模式不画。
+    if (!isDarkTheme) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(rememberLightOverlayBrush(state))
+        )
+    }
 }
 
 /**
@@ -640,12 +688,13 @@ private fun FallbackIsolationBackground(
     state: IsolationBackgroundState,
     albumArtUri: String?,
     coverBitmap: Bitmap?,
+    isDarkTheme: Boolean,
     modifier: Modifier,
     shouldRender: () -> Boolean,
     shouldAnimate: () -> Boolean,
 ) {
     Box(modifier) {
-        SolidIsolationCanvas(state, Modifier.fillMaxSize(), shouldRender, shouldAnimate)
+        SolidIsolationCanvas(state, Modifier.fillMaxSize(), isDarkTheme, shouldRender, shouldAnimate)
         if (coverBitmap != null && !albumArtUri.isNullOrBlank()) {
             Image(
                 bitmap = coverBitmap.asImageBitmap(),
@@ -661,8 +710,10 @@ private fun FallbackIsolationBackground(
                     }
                     .cloudy(FALLBACK_BLUR_RADIUS),
             )
-            // ⚡ 压暗遮罩随封面明度自适应（亮封面压狠些、暗封面几乎不压），
-            //    与取色的 1s OkLab 过渡同步渐变，换歌不会跳。
+            // ⚡ 遮罩随封面明度自适应（亮封面压狠些、暗封面几乎不压），与取色的
+            //    1s OkLab 过渡同步渐变，换歌不会跳。
+            //    ⚡ 浅色模式改用白色遮罩：黑字要的是「亮纸」底，黑色遮罩会把
+            //    浅色模式糊成一片脏灰（旧实现的观感问题就在这）。
             val scrimAlpha by animateFloatAsState(
                 targetValue = state.fallbackScrimAlpha,
                 animationSpec = tween(durationMillis = PALETTE_TRANSITION_MS.toInt()),
@@ -671,7 +722,18 @@ private fun FallbackIsolationBackground(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .background(
+                        if (isDarkTheme) Color.Black.copy(alpha = scrimAlpha)
+                        else Color.White.copy(alpha = scrimAlpha)
+                    )
+            )
+        }
+        // ⚡ 浅色模式白渐变（与 AGSL 档一致的「亮纸」收口）
+        if (!isDarkTheme) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(rememberLightOverlayBrush(state))
             )
         }
     }
@@ -682,6 +744,7 @@ private fun FallbackIsolationBackground(
 private fun SolidIsolationCanvas(
     state: IsolationBackgroundState,
     modifier: Modifier,
+    isDarkTheme: Boolean,
     shouldRender: () -> Boolean,
     shouldAnimate: () -> Boolean,
 ) {
@@ -701,6 +764,14 @@ private fun SolidIsolationCanvas(
     Canvas(modifier) {
         driver.frameTick
         drawIsolationFallbackBase(state.colorBuffer)
+    }
+    // ⚡ 浅色模式白渐变收口（与 AGSL 档一致）
+    if (!isDarkTheme) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(rememberLightOverlayBrush(state))
+        )
     }
 }
 

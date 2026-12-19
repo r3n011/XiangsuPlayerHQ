@@ -255,6 +255,13 @@ internal class IsolationBackgroundState(
     var fallbackScrimAlpha = DEFAULT_FALLBACK_SCRIM_ALPHA
         private set
 
+    /**
+     * ⚡ 浅色模式白渐变遮罩的强度系数（1.0 = 全开，0.55 = 收 45%）：
+     * 封面越亮遮罩越收（见 [applyPalette]），避免浅色封面直接糊成一片白。
+     * 用 mutableFloatState 是因为遮罩 brush 在组合里按它重建。
+     */
+    val lightOverlayScaleState = androidx.compose.runtime.mutableFloatStateOf(1f)
+
     /** 频段数据更新（约 60Hz）：上升快跟、下降缓慢释放，避免画面抖跳。 */
     fun updateBassEnergy(rawLevel: Float) {
         val target = rawLevel.coerceIn(0f, 1f)
@@ -351,12 +358,20 @@ internal class IsolationBackgroundState(
         // ⚡ 可见性再平衡：此前 L×0.70 + 亮部上限 0.56 + 彩度×0.9 的三重压暗太狠，
         //    加上页面遮罩后流体几乎看不出「绚丽」。这里整体上调亮度与上限，
         //    彩度不再衰减；亮封面的收敛幅度保留（避免整屏发白发灰），暗封面更亮。
-        // ⚡ 两套策略：深色模式压暗取色（下方文字用亮色），浅色模式反过来 —
-        //    保持高明度、只留淡彩，否则黑字压在深饱和流体上完全看不清。
-        val lFactor = if (darkMode) 0.78f + 0.14f * tDark - 0.14f * tBright else 0.98f
-        val lFloor = if (darkMode) 0.045f + 0.075f * tDark else 0.74f
-        val lCap = if (darkMode) 0.64f - 0.14f * tBright else 0.93f
-        val chromaScale = if (darkMode) 1f else 0.55f
+        // ⚡ 两套策略：深色模式压暗取色（下方文字用亮色），浅色模式走「亮纸算法」——
+        //    整体抬到高明度淡彩（接近播放控制界面在浅色下的白渐变观感），只留一抹
+        //    主题色相，避免黑字压在深饱和流体上看不清；重头戏交给上层的白色渐变遮罩。
+        val lFactor = if (darkMode) 0.78f + 0.14f * tDark - 0.14f * tBright else 0.99f
+        val lFloor = if (darkMode) 0.045f + 0.075f * tDark else 0.80f
+        val lCap = if (darkMode) 0.64f - 0.14f * tBright else 0.95f
+        val chromaScale = if (darkMode) 1f else 0.38f
+        // ⚡ 白渐变遮罩强度跟随封面明度自适应：封面越亮，白色遮罩越收（否则浅色封面
+        //    直接糊成一片白，流体「可视化」看不见了）；深色封面全开，保证黑字可读。
+        lightOverlayScaleState.floatValue = if (darkMode) {
+            1f
+        } else {
+            (1f - 0.45f * tBright).coerceIn(0.55f, 1f)
+        }
         // 兜底（Cloudy 模糊封面）层的遮罩强度跟随同一套自适应：亮封面多压、暗封面少压
         fallbackScrimAlpha = if (darkMode) {
             0.16f + 0.10f * tBright - 0.08f * tDark
@@ -473,9 +488,16 @@ private fun interleavedGradientNoise(px: Float, py: Float): Float =
  * 「绚丽背景」渲染失败时的兜底底色用它 —— 走的是与 [IsolationCpuRenderer] 完全相同的
  * OkLab → sRGB 变换，降级后的底色与正常渲染的取色一致，不会跳成另一种颜色。
  */
+/** ⚡ isolationPaletteSrgb 的输入 scratch（draw 阶段单线程复用）。 */
+private val ISOLATION_SRGB_SCRATCH = FloatArray(3)
+
 internal fun isolationPaletteSrgb(colorBuffer: FloatArray, index: Int, out: FloatArray) {
     val i = index.coerceIn(0, 3) * 3
-    val lab = floatArrayOf(colorBuffer[i], colorBuffer[i + 1], colorBuffer[i + 2])
+    // ⚡ 输入 scratch 复用：调用方在 draw 阶段每帧进来，不再每次 new FloatArray(3)
+    val lab = ISOLATION_SRGB_SCRATCH
+    lab[0] = colorBuffer[i]
+    lab[1] = colorBuffer[i + 1]
+    lab[2] = colorBuffer[i + 2]
     okLabToSrgb(lab, out)
     out[0] = out[0].coerceIn(0f, 1f)
     out[1] = out[1].coerceIn(0f, 1f)

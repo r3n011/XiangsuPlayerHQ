@@ -41,6 +41,9 @@ class BuiltInSourceSearchApi @Inject constructor(
     private val lxSearchApi: com.theveloper.pixelplay.data.lx.LxSearchApi,
     // ⚡ 网易云取链：官方 eapi + Lx 引擎兜底，内置 wy 源直接复用
     private val neteaseRepository: com.theveloper.pixelplay.data.netease.NeteaseRepository,
+    // ⚡ 酷狗客户端签名取链：`/v5/url`（trackercdn），VIP 歌在已登录时拿完整直链，
+    //    取代匿名 web 端点「带 8 秒广告的试听片段」
+    private val kugouAudiobookApi: com.theveloper.pixelplay.data.kugou.KugouAudiobookApi,
 ) {
     /**
      * ⚡ 已登录酷狗账号时给**酷狗域名**带上 Cookie（token/userid/vip_token）：
@@ -584,7 +587,15 @@ class BuiltInSourceSearchApi @Inject constructor(
             }
 
             if (source == "kg" && song.hash.isNotBlank()) {
-                val official = getKgPlayUrl(song.hash, qualityToKgBr(quality))
+                // ① ⚡ 客户端签名链路（/v5/url，trackercdn）：已登录酷狗账号时 VIP/付费歌
+                //    返回完整直链；拿不到就如实失败，不再拿「带 8 秒广告的试听片段」凑数。
+                val clientUrl = kugouAudiobookApi.fetchSongPlayUrl(song.hash, quality).getOrNull()
+                if (!clientUrl.isNullOrBlank() && isPlayable(clientUrl)) {
+                    Timber.d("$TAG: kg client /v5/url ok for '${song.name}' (quality=$quality)")
+                    return@withContext clientUrl
+                }
+                // ② 旧 web 端点兜底（现在带试听/广告拦截，见 getKgPlayUrl）
+                val official = getKgPlayUrl(song.hash, qualityToKgBr(quality), song.duration)
                 if (!official.isNullOrBlank() && isPlayable(official)) {
                     Timber.d("$TAG: kg official URL ok for '${song.name}' (quality=$quality)")
                     return@withContext official
@@ -841,10 +852,27 @@ class BuiltInSourceSearchApi @Inject constructor(
         )
     }
 
-    private suspend fun getKgPlayUrl(hash: String, br: Int = 320000): String? {
+    private suspend fun getKgPlayUrl(hash: String, br: Int = 320000, songDurationSec: Long = 0L): String? {
         val url = "$KG_PLAY_URL?cmd=playInfo&hash=$hash&br=$br"
         val body = httpGet(url) ?: return null
         val root = JSONObject(body)
+        // ⚡ 试听/广告拦截（此前无人校验 is_free_part，表现就是「酷狗源解析出 8 秒广告」）：
+        //    - is_free_part=1 → 明确的试听片段，拒绝
+        //    - 返回时长过短（<45s，典型就是 8 秒广告片段）→ 拒绝
+        //    - 返回时长明显短于歌曲时长（>15s 差距）→ 疑似片段，拒绝
+        if (root.optBoolean("is_free_part", false)) {
+            Timber.d("$TAG: kg URL rejected (is_free_part=1) hash=$hash")
+            return null
+        }
+        val timeLength = root.optLong("timeLength", root.optLong("timelen", 0L))
+        if (timeLength in 1..45) {
+            Timber.d("$TAG: kg URL rejected (too short: ${timeLength}s) hash=$hash")
+            return null
+        }
+        if (songDurationSec > 90 && timeLength > 0 && timeLength < songDurationSec - 15) {
+            Timber.d("$TAG: kg URL rejected (fragment ${timeLength}s vs song ${songDurationSec}s) hash=$hash")
+            return null
+        }
         val playUrl = root.optString("url", "")
         if (playUrl.isNotBlank() && !playUrl.startsWith("http")) return null
         return playUrl.takeIf { it.isNotBlank() }

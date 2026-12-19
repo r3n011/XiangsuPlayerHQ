@@ -1616,26 +1616,32 @@ fun FullPlayerContent(
                         )
                         // ⚡ 遮罩跟随主题：浅色背景叠白色系渐变，与 M3 的深色正文/图标配套；
                         //    不能沿用深色模式的黑色遮罩，否则浅彩背景会变灰、文字角色色也显脏。
-                        val vibrantScrim = if (com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme.current) Color.Black else Color.White
-                        val vibrantScrimStops = if (com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme.current) {
-                            arrayOf(
-                                0.0f to vibrantScrim.copy(alpha = 0.05f),
-                                0.40f to vibrantScrim.copy(alpha = 0.18f),
-                                0.72f to vibrantScrim.copy(alpha = 0.38f),
-                                1.0f to vibrantScrim.copy(alpha = 0.50f)
-                            )
-                        } else {
-                            arrayOf(
-                                0.0f to vibrantScrim.copy(alpha = 0.10f),
-                                0.40f to vibrantScrim.copy(alpha = 0.24f),
-                                0.72f to vibrantScrim.copy(alpha = 0.52f),
-                                1.0f to vibrantScrim.copy(alpha = 0.72f)
-                            )
+                        val isVibrantDark = com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme.current
+                        val vibrantScrim = if (isVibrantDark) Color.Black else Color.White
+                        // ⚡ 遮罩只随深/浅色重建：主内容区任何状态变化都会重组这里，
+                        //    不能每次重组重建 4 个 Pair + verticalGradient
+                        val vibrantScrimBrush = remember(isVibrantDark) {
+                            val stops = if (isVibrantDark) {
+                                arrayOf(
+                                    0.0f to vibrantScrim.copy(alpha = 0.05f),
+                                    0.40f to vibrantScrim.copy(alpha = 0.18f),
+                                    0.72f to vibrantScrim.copy(alpha = 0.38f),
+                                    1.0f to vibrantScrim.copy(alpha = 0.50f)
+                                )
+                            } else {
+                                arrayOf(
+                                    0.0f to vibrantScrim.copy(alpha = 0.10f),
+                                    0.40f to vibrantScrim.copy(alpha = 0.24f),
+                                    0.72f to vibrantScrim.copy(alpha = 0.52f),
+                                    1.0f to vibrantScrim.copy(alpha = 0.72f)
+                                )
+                            }
+                            Brush.verticalGradient(colorStops = stops)
                         }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Brush.verticalGradient(colorStops = vibrantScrimStops))
+                                .background(vibrantScrimBrush)
                         )
                     }
                 }
@@ -3738,22 +3744,27 @@ private fun ExpressivePillButton(
         modifier = modifier
             .clip(shape)
             .drawWithCache {
+                // ⚡ 光晕 Brush 在 cache 阶段建一次；发光强度改由 drawCircle 的
+                //    alpha 承载（premultiplied 下与逐帧重建 Brush 完全等价），
+                //    按压动画期间不再每帧分配 listOf + radialGradient。
+                val glowCenter = Offset(size.width / 2f, size.height / 2f)
+                val glowRadius = maxOf(size.width, size.height) * 0.78f
+                val glowBrush = Brush.radialGradient(
+                    colors = listOf(
+                        glowColor.copy(alpha = 0.45f),
+                        glowColor.copy(alpha = 0.18f),
+                        Color.Transparent
+                    ),
+                    center = glowCenter,
+                    radius = glowRadius
+                )
                 onDrawBehind {
                     if (glow > 0f) {
-                        val glowCenter = Offset(size.width / 2f, size.height / 2f)
-                        val glowRadius = maxOf(size.width, size.height) * 0.78f
                         drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    glowColor.copy(alpha = 0.45f * glow),
-                                    glowColor.copy(alpha = 0.18f * glow),
-                                    Color.Transparent
-                                ),
-                                center = glowCenter,
-                                radius = glowRadius
-                            ),
+                            brush = glowBrush,
                             radius = glowRadius,
-                            center = glowCenter
+                            center = glowCenter,
+                            alpha = glow
                         )
                     }
                 }
@@ -3810,22 +3821,27 @@ private fun GlassPillIconButton(
         modifier = modifier
             .clip(CircleShape)
             .drawWithCache {
+                // ⚡ 光晕 Brush 在 cache 阶段建一次；发光强度改由 drawCircle 的
+                //    alpha 承载（premultiplied 下与逐帧重建 Brush 完全等价），
+                //    按压动画期间不再每帧分配 listOf + radialGradient。
+                val glowCenter = Offset(size.width / 2f, size.height / 2f)
+                val glowRadius = maxOf(size.width, size.height) * 0.78f
+                val glowBrush = Brush.radialGradient(
+                    colors = listOf(
+                        glowColor.copy(alpha = 0.45f),
+                        glowColor.copy(alpha = 0.18f),
+                        Color.Transparent
+                    ),
+                    center = glowCenter,
+                    radius = glowRadius
+                )
                 onDrawBehind {
                     if (glow > 0f) {
-                        val glowCenter = Offset(size.width / 2f, size.height / 2f)
-                        val glowRadius = maxOf(size.width, size.height) * 0.78f
                         drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    glowColor.copy(alpha = 0.45f * glow),
-                                    glowColor.copy(alpha = 0.18f * glow),
-                                    Color.Transparent
-                                ),
-                                center = glowCenter,
-                                radius = glowRadius
-                            ),
+                            brush = glowBrush,
                             radius = glowRadius,
-                            center = glowCenter
+                            center = glowCenter,
+                            alpha = glow
                         )
                     }
                 }

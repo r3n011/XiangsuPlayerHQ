@@ -350,6 +350,59 @@ class KugouAudiobookApi @Inject constructor(
             ?: fromValue(root.opt("backup_url"))
     }
 
+    /**
+     * ⚡ 普通歌曲播放直链（与听书共用 `/v5/url` 客户端签名链路）。
+     *
+     * 背景：内置 kg 源此前只走匿名 web 端点 `m.kugou.com/app/i/getSongInfo.php`，
+     * 对 VIP/付费歌它会直接发「带 8 秒酷狗广告的试听片段」，而且响应里的
+     * `is_free_part` 无人校验（参考 lx-music 的对比调研结论）。
+     * 客户端签名端点在已登录酷狗账号时能返回完整直链；未登录拿不到就如实
+     * 失败，让上层换其它音源，绝不再把广告片段交给播放器。
+     */
+    suspend fun fetchSongPlayUrl(
+        hash: String,
+        quality: String = "320k",
+    ): Result<String?> = io {
+        if (hash.isBlank()) return@io null
+
+        fun attempt(forceAnonymous: Boolean): String? {
+            val mid = resolveDeviceIds(forceAnonymous).mid
+            val userId = kugouRepository.userId?.takeIf { it.isNotBlank() && it != "0" } ?: "0"
+            val key = md5Hex("$hash$SIGN_KEY_STR$APP_ID$mid$userId")
+            for (q in listOf(kgQualityValue(quality), "128").distinct()) {
+                val root = signedRequest(
+                    method = "GET",
+                    path = "/v5/url",
+                    xRouter = "trackercdn.kugou.com",
+                    query = mapOf(
+                        "album_id" to "0",
+                        "area_code" to 1,
+                        "hash" to hash,
+                        "version" to 11430,
+                        "page_id" to 967177915,
+                        "quality" to q,
+                        "album_audio_id" to "0",
+                        "behavior" to "play",
+                        "pid" to 411,
+                        "cmd" to 26,
+                        "pidversion" to 3001,
+                        "IsFreePart" to 0,
+                        "cdnBackup" to 1,
+                        "clientver" to 11430,
+                        "key" to key,
+                    ),
+                    forceAnonymousDevice = forceAnonymous,
+                )
+                // 试听/广告标记：这一档拿到的也是片段，直接放弃本档位
+                if (root.optBoolean("is_free_part", false)) continue
+                extractDirectUrl(root)?.let { return it }
+            }
+            return null
+        }
+
+        attempt(forceAnonymous = false) ?: attempt(forceAnonymous = true)
+    }
+
     /** App 音质设置值 → `/v5/url` 的 quality 档位字符串。 */
     private fun kgQualityValue(quality: String): String = when (quality.lowercase()) {
         "flac", "24bit", "flac24bit", "lossless", "hires", "master", "atmos" -> "flac"
