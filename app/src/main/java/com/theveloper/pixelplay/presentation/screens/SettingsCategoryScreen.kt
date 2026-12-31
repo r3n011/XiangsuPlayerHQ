@@ -1741,9 +1741,8 @@ fun SettingsCategoryScreen(
                                 )
                             }
 
-                            // 自定义桌面快捷方式图标：背景图 + 可选 SVG 标志（单色 / 渐变）。
-                            // 只影响这里创建的快捷方式，应用列表图标保持不变。
-                            CustomIconSettingsSection()
+                            // 真正的应用图标切换：activity-alias 替换桌面 / 应用抽屉的启动器图标。
+                            com.theveloper.pixelplay.presentation.appicon.AppIconSettingsEntry()
 
                             // ⚡ 播放器按钮外观：经典大胶囊圆角 + 无色块样式扩展两项。
                             val playerButtonsScope = rememberCoroutineScope()
@@ -2288,6 +2287,8 @@ fun SettingsCategoryScreen(
                             }
                         }
                         SettingsCategory.PLAYBACK -> {
+                            var showShuffleModeSheet by remember { mutableStateOf(false) }
+                            val playbackSpeed by settingsViewModel.playbackSpeed.collectAsStateWithLifecycle()
                             // 播放音质（在线音源统一音质）：置于播放设置顶部
                             SettingsSubsection(title = stringResource(R.string.music_quality_title)) {
                                 ThemeSelectorItem(
@@ -2349,6 +2350,22 @@ fun SettingsCategoryScreen(
                                     },
                                     leadingIcon = { Icon(painterResource(R.drawable.rounded_all_inclusive_24), null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_keep_screen_awake_title),
+                                    subtitle = stringResource(R.string.setcat_keep_screen_awake_subtitle),
+                                    checked = uiState.keepScreenAwakeWhilePlaying,
+                                    onCheckedChange = settingsViewModel::setKeepScreenAwakeWhilePlaying,
+                                    leadingIcon = { Icon(Icons.Outlined.LightMode, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                            }
+
+                            SettingsSubsection(title = stringResource(R.string.long_audio_resume_title)) {
+                                LongAudioResumeSettingItems(
+                                    settings = uiState.longAudioResumeSettings,
+                                    onModeChange = settingsViewModel::setLongAudioResumeMode,
+                                    onMinMinutesChange = settingsViewModel::setLongAudioResumeMinMinutes,
+                                    onRewindSecondsChange = settingsViewModel::setLongAudioResumeRewindSeconds,
+                                )
                             }
 
                             SettingsSubsection(title = stringResource(R.string.setcat_replaygain_section)) {
@@ -2373,6 +2390,18 @@ fun SettingsCategoryScreen(
                                         leadingIcon = { Icon(painterResource(R.drawable.rounded_volume_down_24), null, tint = MaterialTheme.colorScheme.secondary) }
                                     )
                                 }
+                                LoudnessAnalysisSettingItems(uiState, settingsViewModel)
+                            }
+
+                            SettingsSubsection(title = stringResource(R.string.surround_downmix_title)) {
+                                SurroundDownmixSettingItem(
+                                    selected = uiState.surroundDownmixLevel,
+                                    onSelected = settingsViewModel::setSurroundDownmixLevel,
+                                )
+                            }
+
+                            SettingsSubsection(title = stringResource(R.string.engine_playback_extras_section)) {
+                                PlaybackExtrasSettingItems(uiState, settingsViewModel)
                             }
 
                             SettingsSubsection(title = stringResource(R.string.setcat_cast)) {
@@ -2404,6 +2433,7 @@ fun SettingsCategoryScreen(
                                     onCheckedChange = { settingsViewModel.setResumeOnHeadsetReconnect(it) },
                                     leadingIcon = { Icon(painterResource(R.drawable.rounded_headphones_24), null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
+                                BluetoothAutoPlaySettingItems(context, uiState, settingsViewModel)
                             }
 
                             SettingsSubsection(title = stringResource(R.string.setcat_audio_focus)) {
@@ -2447,6 +2477,17 @@ fun SettingsCategoryScreen(
                                 SettingsResetItem(
                                     title = stringResource(R.string.setcat_audio_focus_reset),
                                     onClick = { settingsViewModel.resetAudioFocusSettings() }
+                                )
+                            }
+
+                            SettingsSubsection(title = stringResource(R.string.setcat_qs_tile_section)) {
+                                PlayMusicTileSettingItem(uiState, settingsViewModel)
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.automation_allow_title),
+                                    subtitle = stringResource(R.string.automation_allow_subtitle),
+                                    checked = uiState.allowAutomationApps,
+                                    onCheckedChange = settingsViewModel::setAllowAutomationApps,
+                                    leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
                             }
 
@@ -2497,6 +2538,33 @@ fun SettingsCategoryScreen(
                                         onValueChange = { settingsViewModel.setCrossfadeDuration(it.toInt()) },
                                         valueText = { value -> "${(value / 1000).toInt()}s" }
                                     )
+                                    SwitchSettingItem(
+                                        title = stringResource(R.string.setcat_smart_crossfade_title),
+                                        subtitle = stringResource(R.string.setcat_smart_crossfade_subtitle),
+                                        checked = uiState.smartCrossfadeEnabled,
+                                        onCheckedChange = settingsViewModel::setSmartCrossfadeEnabled,
+                                        leadingIcon = { Icon(painterResource(R.drawable.rounded_align_justify_space_even_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                    )
+                                }
+                                FadeDurationSetting(
+                                    label = stringResource(R.string.setcat_play_fade_duration),
+                                    durationMs = uiState.playPauseFadeDurations.playMs,
+                                    onDurationChange = settingsViewModel::setPlayFadeDurationMs,
+                                )
+                                FadeDurationSetting(
+                                    label = stringResource(R.string.setcat_pause_fade_duration),
+                                    durationMs = uiState.playPauseFadeDurations.pauseMs,
+                                    onDurationChange = settingsViewModel::setPauseFadeDurationMs,
+                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                ) {
+                                    PlaybackSpeedControls(
+                                        speed = playbackSpeed,
+                                        onSpeedChange = settingsViewModel::setPlaybackSpeed,
+                                        modifier = Modifier.padding(16.dp),
+                                    )
                                 }
                                 SwitchSettingItem(
                                     title = stringResource(R.string.setcat_hifi_mode_title),
@@ -2509,6 +2577,10 @@ fun SettingsCategoryScreen(
                                     enabled = uiState.hiFiModeDeviceSupported,
                                     leadingIcon = { Icon(painterResource(R.drawable.outline_high_quality_24), null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
+                                AudioOutputModeSetting(
+                                    selected = uiState.audioOutputMode,
+                                    onSelected = settingsViewModel::setAudioOutputMode,
+                                )
                                 SwitchSettingItem(
                                     title = stringResource(R.string.setcat_persistent_shuffle_title),
                                     subtitle = stringResource(R.string.setcat_persistent_shuffle_subtitle),
@@ -2516,11 +2588,66 @@ fun SettingsCategoryScreen(
                                     onCheckedChange = { settingsViewModel.setPersistentShuffleEnabled(it) },
                                     leadingIcon = { Icon(painterResource(R.drawable.rounded_shuffle_24), null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
+                                SettingsItem(
+                                    title = stringResource(R.string.shuffle_mode_title),
+                                    subtitle = when (uiState.shuffleMode) {
+                                        com.theveloper.pixelplay.data.preferences.ShuffleMode.CURRENT_QUEUE ->
+                                            stringResource(R.string.shuffle_mode_current_queue)
+                                        com.theveloper.pixelplay.data.preferences.ShuffleMode.WHOLE_LIBRARY ->
+                                            stringResource(R.string.shuffle_mode_library)
+                                    },
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_shuffle_24), null, tint = MaterialTheme.colorScheme.secondary) },
+                                    trailingIcon = { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.cd_open), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = { showShuffleModeSheet = true }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.shuffle_rule_favor_liked_title),
+                                    subtitle = stringResource(R.string.shuffle_rule_favor_liked_subtitle),
+                                    checked = uiState.shuffleFavorLiked,
+                                    onCheckedChange = settingsViewModel::setShuffleFavorLiked,
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_favorite_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.shuffle_rule_spread_artists_title),
+                                    subtitle = stringResource(R.string.shuffle_rule_spread_artists_subtitle),
+                                    checked = uiState.shuffleSpreadArtists,
+                                    onCheckedChange = settingsViewModel::setShuffleSpreadArtists,
+                                    leadingIcon = { Icon(Icons.Rounded.Person, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.search_continuous_playback),
+                                    subtitle = stringResource(R.string.search_continuous_playback_description),
+                                    checked = uiState.searchContinuousPlayback,
+                                    onCheckedChange = settingsViewModel::setSearchContinuousPlayback,
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_queue_music_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
                                 SwitchSettingItem(
                                     title = stringResource(R.string.setcat_show_queue_history_title),
                                     subtitle = stringResource(R.string.setcat_show_queue_history_subtitle),
                                     checked = uiState.showQueueHistory,
                                     onCheckedChange = { settingsViewModel.setShowQueueHistory(it) },
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_queue_music_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.settings_circular_queue_title),
+                                    subtitle = stringResource(R.string.settings_circular_queue_subtitle),
+                                    checked = uiState.circularQueuePlayback,
+                                    onCheckedChange = settingsViewModel::setCircularQueuePlayback,
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_all_inclusive_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.settings_keep_playing_title),
+                                    subtitle = if (uiState.circularQueuePlayback) {
+                                        stringResource(
+                                            R.string.keep_playing_circular_queue_note,
+                                            stringResource(R.string.settings_circular_queue_title)
+                                        )
+                                    } else {
+                                        stringResource(R.string.settings_keep_playing_subtitle)
+                                    },
+                                    checked = uiState.keepPlayingSimilarSongs,
+                                    onCheckedChange = settingsViewModel::setKeepPlayingSimilarSongs,
+                                    enabled = !uiState.circularQueuePlayback,
                                     leadingIcon = { Icon(painterResource(R.drawable.rounded_queue_music_24), null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
                                 SwitchSettingItem(
@@ -2648,6 +2775,13 @@ fun SettingsCategoryScreen(
                                 }
                             }
 
+                            if (showShuffleModeSheet) {
+                                ShuffleModePickerSheet(
+                                    selected = uiState.shuffleMode,
+                                    onSelect = settingsViewModel::setShuffleMode,
+                                    onDismiss = { showShuffleModeSheet = false },
+                                )
+                            }
                         }
                         SettingsCategory.BEHAVIOR -> {
                             val homeTopListEnabled by settingsViewModel.homeTopListEnabled.collectAsStateWithLifecycle()
@@ -2694,6 +2828,129 @@ fun SettingsCategoryScreen(
                                     checked = uiState.tapBackgroundClosesPlayer,
                                     onCheckedChange = { settingsViewModel.setTapBackgroundClosesPlayer(it) },
                                     leadingIcon = { Icon(painterResource(R.drawable.rounded_touch_app_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_mini_player_swipe_to_skip_title),
+                                    subtitle = stringResource(R.string.setcat_mini_player_swipe_to_skip_subtitle),
+                                    checked = uiState.miniPlayerSwipeToSkip,
+                                    onCheckedChange = settingsViewModel::setMiniPlayerSwipeToSkip,
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_skip_next_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                            }
+                            SettingsSubsection(
+                                title = stringResource(R.string.setcat_song_lists)
+                            ) {
+                                ThemeSelectorItem(
+                                    label = stringResource(R.string.setcat_swipe_to_queue_title),
+                                    description = stringResource(R.string.setcat_swipe_to_queue_description),
+                                    options = linkedMapOf(
+                                        com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.ADD_TO_QUEUE.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_add),
+                                        com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.PLAY_NEXT.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_next),
+                                        com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.PLAY_LAST.storageKey to
+                                            stringResource(R.string.queue_play_last),
+                                        com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.OFF.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_off),
+                                    ),
+                                    optionDescriptions = mapOf(
+                                        com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.ADD_TO_QUEUE.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_add_description),
+                                        com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.PLAY_NEXT.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_next_description),
+                                        com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.PLAY_LAST.storageKey to
+                                            stringResource(R.string.setcat_add_to_queue_description),
+                                        com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.OFF.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_off_description),
+                                    ),
+                                    selectedKey = uiState.swipeToQueueAction.storageKey,
+                                    onSelectionChanged = { key ->
+                                        settingsViewModel.setSwipeToQueueAction(
+                                            com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.fromStorageKey(key)
+                                        )
+                                    },
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_queue_music_24), null, tint = MaterialTheme.colorScheme.secondary) },
+                                )
+                                ThemeSelectorItem(
+                                    label = stringResource(R.string.setcat_song_tap_action_title),
+                                    description = stringResource(R.string.setcat_song_tap_action_description),
+                                    options = linkedMapOf(
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.PLAY_NOW.storageKey to
+                                            stringResource(R.string.setcat_song_tap_action_play_now),
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.PLAY_NEXT.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_next),
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.ADD_TO_QUEUE.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_add),
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.PLAY_LAST.storageKey to
+                                            stringResource(R.string.queue_play_last),
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.ASK.storageKey to
+                                            stringResource(R.string.setcat_song_tap_action_ask),
+                                    ),
+                                    optionDescriptions = mapOf(
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.PLAY_NOW.storageKey to
+                                            stringResource(R.string.setcat_song_tap_action_play_now_description),
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.PLAY_NEXT.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_next_description),
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.ADD_TO_QUEUE.storageKey to
+                                            stringResource(R.string.setcat_add_to_queue_description),
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.PLAY_LAST.storageKey to
+                                            stringResource(R.string.setcat_swipe_to_queue_add_description),
+                                        com.theveloper.pixelplay.data.preferences.SongTapAction.ASK.storageKey to
+                                            stringResource(R.string.setcat_song_tap_ask_description),
+                                    ),
+                                    selectedKey = uiState.songTapAction.storageKey,
+                                    onSelectionChanged = { key ->
+                                        settingsViewModel.setSongTapAction(
+                                            com.theveloper.pixelplay.data.preferences.SongTapAction.fromStorageKey(key)
+                                        )
+                                    },
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_touch_app_24), null, tint = MaterialTheme.colorScheme.secondary) },
+                                )
+                                SongMenuSettingItem(
+                                    menu = uiState.songMenu,
+                                    onSave = settingsViewModel::setSongMenu,
+                                    onReset = settingsViewModel::resetSongMenu,
+                                )
+                            }
+                            SettingsSubsection(
+                                title = stringResource(R.string.setcat_playback_behavior)
+                            ) {
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.setcat_autoplay_on_skip_title),
+                                    subtitle = stringResource(R.string.setcat_autoplay_on_skip_subtitle),
+                                    checked = uiState.autoplayOnSkip,
+                                    onCheckedChange = settingsViewModel::setAutoplayOnSkip,
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_play_arrow_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                ThemeSelectorItem(
+                                    label = stringResource(R.string.setcat_previous_button_title),
+                                    description = stringResource(R.string.setcat_previous_button_description),
+                                    options = linkedMapOf(
+                                        com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior.RESTART_TRACK.storageKey to
+                                            stringResource(R.string.setcat_previous_button_restart_track),
+                                        com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior.PREVIOUS_TRACK.storageKey to
+                                            stringResource(R.string.setcat_previous_button_previous_track),
+                                    ),
+                                    optionDescriptions = mapOf(
+                                        com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior.RESTART_TRACK.storageKey to
+                                            stringResource(R.string.setcat_previous_button_restart_track_description),
+                                        com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior.PREVIOUS_TRACK.storageKey to
+                                            stringResource(R.string.setcat_previous_button_previous_track_description),
+                                    ),
+                                    selectedKey = uiState.previousButtonBehavior.storageKey,
+                                    onSelectionChanged = { key ->
+                                        settingsViewModel.setPreviousButtonBehavior(
+                                            com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior.fromStorageKey(key)
+                                        )
+                                    },
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_skip_previous_24), null, tint = MaterialTheme.colorScheme.secondary) },
+                                )
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.settings_chapter_skip_title),
+                                    subtitle = stringResource(R.string.settings_chapter_skip_subtitle),
+                                    checked = uiState.chapterSkipEnabled,
+                                    onCheckedChange = settingsViewModel::setChapterSkipEnabled,
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_skip_next_24), null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
                             }
                             SettingsSubsection(

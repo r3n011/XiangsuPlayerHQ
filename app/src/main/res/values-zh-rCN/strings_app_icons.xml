@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_icons_title">应用图标</string>
+    <string name="app_icons_subtitle">在壁纸上预览图标</string>
+    <string name="app_icons_preview_shape">预览形状</string>
+    <string name="app_icons_preview_options">预览选项</string>
+    <string name="app_icons_app_name">应用名称</string>
+    <string name="app_icons_monochrome">单色</string>
+    <string name="app_icons_styles">样式</string>
+    <string name="app_icon_original">原版</string>
+    <string name="app_icon_gilded">鎏金</string>
+    <string name="app_icon_mono">黑白</string>
+    <string name="app_icons_included">已包含</string>
+    <string name="app_icons_current_icon">当前图标</string>
+    <string name="app_icons_applied">已应用</string>
+    <string name="app_icons_apply">应用</string>
+    <string name="app_icon_changed_toast">应用图标已切换为 %1$s</string>
+    <string name="app_icon_change_failed_toast">无法切换应用图标</string>
+    <string name="app_icons_back">返回</string>
+</resources>

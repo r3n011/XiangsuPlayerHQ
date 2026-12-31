@@ -654,12 +654,15 @@ class LibraryStateHolder @Inject constructor(
         _allSongs.update { currentList ->
             currentList.map { if (it.id == updatedSong.id) updatedSong else it }.toImmutableList()
         }
+        // allSongsById 是 PlayerViewModel 查歌曲的来源，不同步会一直查到改动前的旧 Song
+        _allSongsById.update { it + (updatedSong.id to updatedSong) }
     }
 
     fun removeSong(songId: String) {
         _allSongs.update { currentList ->
             currentList.filter { it.id != songId }.toImmutableList()
         }
+        _allSongsById.update { it - songId }
     }
 
     fun setStorageFilter(filter: com.theveloper.pixelplay.data.model.StorageFilter) {

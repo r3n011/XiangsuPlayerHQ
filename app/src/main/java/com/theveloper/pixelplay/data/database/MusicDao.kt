@@ -123,7 +123,10 @@ private const val SONG_LIST_PROJECTION = """
     cloud_source,
     cloud_id,
     is_user_saved,
-    substr(local_file_path, 1, 4096) AS local_file_path
+    substr(local_file_path, 1, 4096) AS local_file_path,
+    title_sort_key,
+    artist_sort_key,
+    album_sort_key
 """
 
 data class DeviceCapabilitySongRow(
@@ -963,7 +966,8 @@ interface MusicDao {
      * Room auto-generates the PagingSource implementation.
      */
     @Query("""
-        SELECT * FROM songs
+        SELECT """ + SONG_LIST_PROJECTION + """
+        FROM songs
         WHERE (:applyDirectoryFilter = 0 OR id < 0 OR parent_directory_path IN (:allowedParentDirs))
         AND (
             :filterMode = 0

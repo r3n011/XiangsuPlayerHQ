@@ -118,7 +118,6 @@
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.APP_MUSIC" />
             </intent-filter>
             <!-- 友盟埋点验证 scheme：必须使用独立的 intent-filter，且 scheme 固定为 "um." + AppKey，不可修改 -->
@@ -167,6 +166,71 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!--
+          Alternate launcher icons. Exactly one alias is enabled; the App icon screen switches
+          them through a no-display trampoline so MainActivity stays the root of the task.
+          Never rename or remove a shipped alias: PackageManager keeps its explicit enabled
+          state across updates, and removing a picked alias can leave no launcher entry.
+        -->
+        <activity
+            android:name=".presentation.appicon.IconLauncherActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <activity-alias
+            android:name="com.theveloper.pixelplay.AppIconOriginal"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".presentation.appicon.IconLauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.theveloper.pixelplay.AppIconGilded"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_gilded"
+            android:roundIcon="@mipmap/ic_launcher_gilded"
+            android:targetActivity=".presentation.appicon.IconLauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.theveloper.pixelplay.AppIconMono"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_mono"
+            android:roundIcon="@mipmap/ic_launcher_mono"
+            android:targetActivity=".presentation.appicon.IconLauncherActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
 
         <activity
             android:name=".presentation.tvauth.TvAuthorizeActivity"
@@ -434,6 +498,17 @@
             android:name=".data.service.tile.LastPlaylistTileService"
             android:exported="true"
             android:label="@string/tile_last_playlist"
+            android:icon="@drawable/ic_shortcut_playlist"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".data.service.tile.PlayMusicTileService"
+            android:exported="true"
+            android:label="@string/tile_play_music"
             android:icon="@drawable/ic_shortcut_playlist"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

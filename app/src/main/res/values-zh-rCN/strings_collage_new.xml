@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="collage_style_classic">经典</string>
+    <string name="collage_style_cookie_garden">曲奇花园</string>
+    <string name="collage_style_orbit">星轨</string>
+    <string name="collage_style_pyramid">金字塔</string>
+    <string name="collage_style_playground">游乐场</string>
+    <string name="collage_style_cascade">瀑布</string>
+    <string name="collage_style_gallery">画廊</string>
+    <string name="collage_style_confetti">彩纸</string>
+    <string name="collage_style_shapeshift">变形记</string>
+    <string name="collage_style_flux">流动网格</string>
+    <string name="collage_style_seesaw">跷跷板</string>
+    <string name="collage_motion_still">静止</string>
+    <string name="collage_motion_gentle">轻柔</string>
+    <string name="collage_motion_lively">活力</string>
+    <string name="collage_spacing_snug">紧凑</string>
+    <string name="collage_spacing_balanced">均衡</string>
+    <string name="collage_spacing_airy">宽松</string>
+</resources>

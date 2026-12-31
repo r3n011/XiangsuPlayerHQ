@@ -237,8 +237,12 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
+    private var loadDetailsJob: kotlinx.coroutines.Job? = null
+
     fun loadPlaylistDetails(playlistId: String) {
-        viewModelScope.launch {
+        // 上一次加载还没回来就切歌单：取消它，否则慢的那次会覆盖新歌单的内容
+        loadDetailsJob?.cancel()
+        loadDetailsJob = viewModelScope.launch {
             val shouldKeepExisting = _uiState.value.currentPlaylistDetails?.id == playlistId
             _uiState.update {
                 it.copy(
@@ -334,6 +338,9 @@ class PlaylistViewModel @Inject constructor(
                         // Opcional: podrías establecer un error o un estado específico de "no encontrado"
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 被新的加载取消是正常路径，不能当成「歌单不存在」
+                throw e
             } catch (e: Exception) {
                 Log.e("PlaylistVM", "Error loading playlist details for id $playlistId", e)
                 _uiState.update {

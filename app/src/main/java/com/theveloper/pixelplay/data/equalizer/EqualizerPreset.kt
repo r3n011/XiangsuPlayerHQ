@@ -16,6 +16,8 @@ data class EqualizerPreset(
 ) {
     companion object {
         val BAND_FREQUENCIES = listOf("31Hz", "62Hz", "125Hz", "250Hz", "500Hz", "1kHz", "2kHz", "4kHz", "8kHz", "16kHz")
+        val BAND_FREQUENCIES_HZ = listOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+        const val CUSTOM_ID = "custom"
 
         val FLAT = EqualizerPreset(
             name = "flat",

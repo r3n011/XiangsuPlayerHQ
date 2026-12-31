@@ -271,6 +271,7 @@ fun HomeScreen(
         (context as? android.app.Activity)?.intent?.getBooleanExtra("is_benchmark", false) ?: false
     }
     val statsViewModel: StatsViewModel = hiltViewModel()
+    val smartMixViewModel: com.theveloper.pixelplay.presentation.viewmodel.SmartMixViewModel = hiltViewModel()
     // ⚡ 收藏的歌手
     val favoriteArtistViewModel: FavoriteArtistViewModel = hiltViewModel()
     val favoriteArtists by favoriteArtistViewModel.artists.collectAsStateWithLifecycle()
@@ -496,8 +497,8 @@ fun HomeScreen(
     )
     val homeCardOrder by settingsViewModel.homeCardOrder.collectAsStateWithLifecycle()
     val defaultHomeCardOrder = listOf(
-        "banner", "bit", "discover", "pinned", "daily_recommend", "for_you", "today_trending", "today_hot",
-        "ai_recommendation", "daily_mix", "favorite_artists", "recently_played", "stats",
+        "banner", "bit", "discover", "pinned", "continue_listening", "daily_recommend", "for_you", "today_trending", "today_hot",
+        "ai_recommendation", "daily_mix", "favorite_artists", "jump_back_in", "recently_added", "recently_played", "stats",
         "most_listened"
     )
     val homeCardsInOrder = remember(homeCardOrder) {
@@ -530,6 +531,9 @@ fun HomeScreen(
                 "bit" -> R.string.home_card_bit
                 "discover" -> R.string.nav_bar_discover
                 "pinned" -> R.string.home_card_pinned
+                "continue_listening" -> R.string.home_card_continue_listening
+                "jump_back_in" -> R.string.home_card_jump_back_in
+                "recently_added" -> R.string.home_card_recently_added
                 "daily_recommend" -> R.string.home_card_daily_recommend
                 "for_you" -> R.string.home_card_for_you
                 "today_trending" -> R.string.home_card_today_trending
@@ -598,6 +602,18 @@ fun HomeScreen(
         hearingGuardViewModel.onPlaybackStateChanged(isPlaying)
     }
 
+    // 上游新增主页卡片的数据源：继续收听、继续探索、最近添加
+    val currentPlaybackQueue by remember(playerViewModel) {
+        playerViewModel.playerUiState.map { it.currentPlaybackQueue }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allLibrarySongs by playerViewModel.allSongsFlow.collectAsStateWithLifecycle()
+    val recentlyAddedSongs = remember(allLibrarySongs) {
+        allLibrarySongs.sortedByDescending { it.dateAdded }.take(20)
+    }
+    val continueQueueIndex = remember(currentPlaybackQueue, currentSong) {
+        currentPlaybackQueue.indexOfFirst { it.id == currentSong?.id }
+    }
+
     // 听力保护休息提醒触发时，自动暂停播放
     LaunchedEffect(hearingGuardState.restReminderTriggered) {
         if (hearingGuardState.restReminderTriggered) {
@@ -653,6 +669,10 @@ fun HomeScreen(
         "ai_recommendation" -> isAiRecommendationCardEnabled && !isCarModeEnabled
         "daily_mix" -> dailyMixSongs.isNotEmpty()
         "favorite_artists" -> favoriteArtists.isNotEmpty()
+        "continue_listening" ->
+            !isCarModeEnabled && currentSong != null && !isPlaying && currentPlaybackQueue.isNotEmpty()
+        "jump_back_in" -> !isCarModeEnabled && recentlyPlayedQueue.size >= 2
+        "recently_added" -> !isCarModeEnabled && recentlyAddedSongs.size >= 2
         "recently_played" -> recentlyPlayedSongs.size >= RecentlyPlayedSectionMinSongsToShow
         "stats" -> homeStatsOverview != null && !isCarModeEnabled
         "most_listened" -> homeStatsOverview != null && !isCarModeEnabled
@@ -731,7 +751,7 @@ fun HomeScreen(
                     }
                 },
                 onRecognitionClick = { showSongRecognitionSheet = true },
-                onSmartMixClick = { navController.navigateSafely(Screen.SmartMixScreen.route) },
+                onSmartMixClick = { smartMixViewModel.open() },
                 // ⚡ 私人FM 需要酷狗登录：未登录和网易云那几个入口一样，先提示再去账户设置登录
                 onKugouFmClick = {
                     // ⚡ 先按本地凭证自愈一次：凭证还在就直接开 FM，不因为状态错位误提示登录
@@ -912,6 +932,65 @@ fun HomeScreen(
                 contentPadding = PaddingValues(start = 8.dp, end = 24.dp),
                 isTabletMode = useTabletCardLayout,
                 modifier = if (useTabletCardLayout) cardModifier.padding(horizontal = 16.dp) else cardModifier
+            )
+
+            "continue_listening" -> currentSong?.let { resumeSong ->
+                com.theveloper.pixelplay.presentation.components.ContinueListeningCard(
+                    song = resumeSong,
+                    queueIndex = continueQueueIndex.coerceAtLeast(0),
+                    queueSize = currentPlaybackQueue.size,
+                    durationMs = resumeSong.duration,
+                    positionFlow = playerViewModel.currentPlaybackPosition,
+                    onResume = { playerViewModel.playPause() },
+                    onOpenPlayer = { playerViewModel.showPlayer() },
+                    modifier = cardModifier.padding(horizontal = 16.dp)
+                )
+            }
+
+            "jump_back_in" -> {
+                val jumpItems = remember(recentlyPlayedQueue) {
+                    recentlyPlayedQueue
+                        .mapNotNull { song ->
+                            if (song.albumId > 0L && song.album.isNotBlank()) {
+                                com.theveloper.pixelplay.presentation.components.JumpBackItem(
+                                    title = song.album,
+                                    subtitle = song.artist.takeIf { it.isNotBlank() },
+                                    artworkModel = song.albumArtUriString,
+                                    onClick = {
+                                        navController.navigateSafely(Screen.AlbumDetail.createRoute(song.albumId))
+                                    }
+                                )
+                            } else null
+                        }
+                        .distinctBy { it.title }
+                        .take(8)
+                }
+                com.theveloper.pixelplay.presentation.components.JumpBackInSection(
+                    items = jumpItems,
+                    modifier = cardModifier
+                )
+            }
+
+            "recently_added" -> com.theveloper.pixelplay.presentation.components.RecentlyAddedSection(
+                songs = recentlyAddedSongs,
+                onSongClick = { song ->
+                    playerViewModel.playSongs(
+                        songsToPlay = recentlyAddedSongs,
+                        startSong = song,
+                        queueName = "最近添加"
+                    )
+                },
+                onPlayAllClick = {
+                    recentlyAddedSongs.firstOrNull()?.let { first ->
+                        playerViewModel.playSongs(
+                            songsToPlay = recentlyAddedSongs,
+                            startSong = first,
+                            queueName = "最近添加"
+                        )
+                    }
+                },
+                currentSongId = currentSong?.id,
+                modifier = cardModifier
             )
 
             "stats" -> StatsOverviewCard(
@@ -1327,7 +1406,7 @@ fun HomeScreen(
                                                     }
                                                 },
                                                 onRecognitionClick = { showSongRecognitionSheet = true },
-                                                onSmartMixClick = { navController.navigateSafely(Screen.SmartMixScreen.route) },
+                                                onSmartMixClick = { smartMixViewModel.open() },
                                                 onKugouFmClick = { playerViewModel.startKugouFm() },
                                                 onAudiobookClick = { navController.navigateSafely(Screen.Audiobook.route) },
                                                 onListenTogetherClick = {

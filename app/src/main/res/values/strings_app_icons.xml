@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_icons_title">App icons</string>
+    <string name="app_icons_subtitle">Preview icons on your wallpaper</string>
+    <string name="app_icons_preview_shape">Preview shape</string>
+    <string name="app_icons_preview_options">Preview options</string>
+    <string name="app_icons_app_name">App name</string>
+    <string name="app_icons_monochrome">Monochrome</string>
+    <string name="app_icons_styles">Styles</string>
+    <string name="app_icon_original">Original</string>
+    <string name="app_icon_gilded">Gilded</string>
+    <string name="app_icon_mono">Mono</string>
+    <string name="app_icons_included">Included</string>
+    <string name="app_icons_current_icon">Current icon</string>
+    <string name="app_icons_applied">Applied</string>
+    <string name="app_icons_apply">Apply</string>
+    <string name="app_icon_changed_toast">App icon changed to %1$s</string>
+    <string name="app_icon_change_failed_toast">Couldn’t change the app icon</string>
+    <string name="app_icons_back">Back</string>
+</resources>

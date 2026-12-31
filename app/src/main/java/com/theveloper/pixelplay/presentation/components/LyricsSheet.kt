@@ -119,6 +119,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -455,6 +456,26 @@ fun LyricsSheet(
         context.dataStore.data.map { it[androidx.datastore.preferences.core.floatPreferencesKey("animated_lyrics_blur_strength")] ?: 1f }
     }
     val animatedLyricsBlurStrength by animatedLyricsBlurStrengthFlow.collectAsStateWithLifecycle(initialValue = 1f)
+    val lyricsExtraSizeFlow = remember(context) {
+        context.dataStore.data.map { it[androidx.datastore.preferences.core.floatPreferencesKey("lyrics_current_extra_size_sp")] ?: 0f }
+    }
+    val lyricsExtraSize by lyricsExtraSizeFlow.collectAsStateWithLifecycle(initialValue = 0f)
+    val lyricsWeightFlow = remember(context) {
+        context.dataStore.data.map { it[androidx.datastore.preferences.core.intPreferencesKey("lyrics_text_weight")] ?: 0 }
+    }
+    val lyricsWeight by lyricsWeightFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val lyricsEffectFlow = remember(context) {
+        context.dataStore.data.map { it[stringPreferencesKey("lyrics_text_effect")] ?: "FILLED" }
+    }
+    val lyricsEffect by lyricsEffectFlow.collectAsStateWithLifecycle(initialValue = "FILLED")
+    val lyricsLetterSpacingFlow = remember(context) {
+        context.dataStore.data.map { it[androidx.datastore.preferences.core.floatPreferencesKey("lyrics_letter_spacing_em")] ?: 0f }
+    }
+    val lyricsLetterSpacing by lyricsLetterSpacingFlow.collectAsStateWithLifecycle(initialValue = 0f)
+    val lyricsLineSpacingFlow = remember(context) {
+        context.dataStore.data.map { it[androidx.datastore.preferences.core.floatPreferencesKey("lyrics_line_spacing_multiplier")] ?: 1.4f }
+    }
+    val lyricsLineSpacing by lyricsLineSpacingFlow.collectAsStateWithLifecycle(initialValue = 1.4f)
 
     // Read keep-screen-on preference from DataStore
     val keepScreenOnFlow = remember(context) {
@@ -642,10 +663,19 @@ fun LyricsSheet(
         resolveLyricsFontFamily(sheetContext, lyricsFontFamily)
     }
 
+    val lyricsDensity = LocalDensity.current
+    val outlineWidthPx = with(lyricsDensity) { (baseFontSize * fontScale * 0.045f).toPx() }
     val scaledTextStyle = lyricsTextStyle.copy(
         fontFamily = selectedFontFamily,
         fontSize = baseFontSize * fontScale,
-        lineHeight = (baseFontSize.value * 1.4f).sp * fontScale
+        lineHeight = (baseFontSize.value * lyricsLineSpacing.coerceIn(1f, 2f)).sp * fontScale,
+        letterSpacing = lyricsLetterSpacing.coerceIn(0f, 0.2f).em,
+        fontWeight = if (lyricsWeight > 0) FontWeight(lyricsWeight) else lyricsTextStyle.fontWeight,
+        drawStyle = if (lyricsEffect == "OUTLINE") {
+            androidx.compose.ui.graphics.drawscope.Stroke(width = outlineWidthPx.coerceAtLeast(1f))
+        } else {
+            lyricsTextStyle.drawStyle
+        }
     )
 
     fun resetImmersiveTimer() {
@@ -1042,88 +1072,61 @@ fun LyricsSheet(
                                     onDismiss = { shareLyricIndex = null }
                                 )
                             }
-                            SyncedLyricsList(
+                            LyricKtLyricsView(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(horizontal = 12.dp),
-                                contentPadding = PaddingValues(top = 130.dp, bottom = controlsReservedBottom),
-                                lines = synced,
-                                listState = syncedListState,
+                                lyrics = requireNotNull(lyricsData),
+                                durationMs = currentSong?.duration ?: 0L,
                                 playbackPositionFlow = playbackPositionFlow,
+                                isPlaying = isPlaying,
                                 lyricsSyncOffset = lyricsSyncOffset,
-                                positionOverrideMs = previewSeekPositionState,
-                                accentColor = lyricHighlightColor,
-                                containerColor = containerColor,
-                                textStyle = scaledTextStyle,
-                                onLineClick = { syncedLine -> 
-                                    onSeekTo(
-                                        resolveSeekPositionMs(
-                                            lineTimeMs = syncedLine.time.toLong(),
-                                            lyricsSyncOffsetMs = lyricsSyncOffset
-                                        )
-                                    )
-                                    resetImmersiveTimer()
-                                },
-                                // ⚡ 长按某一行 → 打开歌词分享面板（默认选中该行）
-                                onLineLongPress = { index -> shareLyricIndex = index },
-                                highlightZoneFraction = highlightZoneFraction,
-                                highlightOffsetDp = highlightOffsetDp,
-                                autoscrollAnimationSpec = resolvedAutoscrollSpec,
+                                previewSeekPosition = previewSeekPositionState.value,
+                                fontFamilyKey = lyricsFontFamily,
+                                mainTextSizeSp = scaledTextStyle.fontSize.value,
+                                lineSpacingMultiplier = lyricsLineSpacing,
+                                fontWeight = lyricsWeight,
+                                showTranslation = showLyricsTranslation,
+                                showRomanization = showLyricsRomanization,
                                 useAnimatedLyrics = useAnimatedLyrics,
                                 animatedLyricsBlurEnabled = animatedLyricsBlurEnabled && !disableBlurAllOver,
                                 animatedLyricsBlurStrength = animatedLyricsBlurStrength,
-                                immersiveMode = immersiveMode,
-                                lyricsAlignment = lyricsAlignment,
-                                showTranslation = showLyricsTranslation,
-                                showRomanization = showLyricsRomanization,
-                                footer = {
-                                    if (lyricsData?.areFromRemote == true) {
-                                        item(key = "provider_text") {
-                                            ProviderText(
-                                                providerText = stringResource(R.string.lyrics_provided_by),
-                                                uri = stringResource(R.string.lrclib_uri),
-                                                textAlign = TextAlign.Center,
-                                                accentColor = lyricHighlightColor,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = 16.dp)
-                                            )
-                                        }
-                                    }
+                                bottomInset = controlsReservedBottom,
+                                onSeek = {
+                                    onSeekTo(it)
+                                    resetImmersiveTimer()
                                 },
-                                gradientOverlayEnabled = lyricsGradientOverlayEnabled,
-                                isPlaying = isPlaying
+                                onLongPressLine = { index -> shareLyricIndex = index }
                             )
                         }
                     }
 
                     false -> {
-                        lyrics?.plain?.let { plain ->
-                            LazyColumn(
+                        lyrics?.let { lyricsData ->
+                            LyricKtLyricsView(
                                 modifier = Modifier.fillMaxSize(),
-                                state = staticListState,
-                                contentPadding = PaddingValues(
-                                    start = 24.dp,
-                                    end = 24.dp,
-                                    top = 130.dp,
-                                    bottom = controlsReservedBottom
-                                )
-                            ) {
-                                itemsIndexed(
-                                    items = plain,
-                                    key = { index, line -> "$index-$line" }
-                                ) { _, line ->
-                                    PlainLyricsLine(
-                                        line = line,
-                                        style = scaledTextStyle,
-                                        lyricsAlignment = lyricsAlignment,
-                                        showTranslation = if (hasTranslatedLyrics) showLyricsTranslation else true,
-                                        showRomanization = if (hasRomanizedLyrics) showLyricsRomanization else true,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                }
-                            }
+                                lyrics = requireNotNull(lyricsData),
+                                durationMs = currentSong?.duration ?: 0L,
+                                playbackPositionFlow = playbackPositionFlow,
+                                isPlaying = isPlaying,
+                                lyricsSyncOffset = lyricsSyncOffset,
+                                previewSeekPosition = previewSeekPositionState.value,
+                                fontFamilyKey = lyricsFontFamily,
+                                mainTextSizeSp = scaledTextStyle.fontSize.value,
+                                lineSpacingMultiplier = lyricsLineSpacing,
+                                fontWeight = lyricsWeight,
+                                showTranslation = showLyricsTranslation,
+                                showRomanization = showLyricsRomanization,
+                                useAnimatedLyrics = useAnimatedLyrics,
+                                animatedLyricsBlurEnabled = animatedLyricsBlurEnabled && !disableBlurAllOver,
+                                animatedLyricsBlurStrength = animatedLyricsBlurStrength,
+                                bottomInset = controlsReservedBottom,
+                                onSeek = {
+                                    onSeekTo(it)
+                                    resetImmersiveTimer()
+                                },
+                                onLongPressLine = {}
+                            )
                         }
                     }
                 }
@@ -1653,6 +1656,7 @@ fun SyncedLyricsList(
     useAnimatedLyrics: Boolean = false,
     animatedLyricsBlurEnabled: Boolean = true,
     animatedLyricsBlurStrength: Float = 1f,
+    currentLineExtraSizeSp: Float = 0f,
     immersiveMode: Boolean = false,
     lyricsAlignment: String = "left",
     showTranslation: Boolean = true,
@@ -1935,6 +1939,7 @@ fun SyncedLyricsList(
                             useAnimatedLyrics = useAnimatedLyrics,
                             animatedLyricsBlurEnabled = effectiveBlurEnabled,
                             animatedLyricsBlurStrength = animatedLyricsBlurStrength,
+                            currentLineExtraSizeSp = currentLineExtraSizeSp,
                             immersiveMode = immersiveMode,
                             lyricsAlignment = lyricsAlignment,
                             showTranslation = showTranslation,
@@ -1994,6 +1999,7 @@ fun LyricLineRow(
     useAnimatedLyrics: Boolean = false,
     animatedLyricsBlurEnabled: Boolean = true,
     animatedLyricsBlurStrength: Float = 1f,
+    currentLineExtraSizeSp: Float = 0f,
     immersiveMode: Boolean = false,
     lyricsAlignment: String = "left",
     showTranslation: Boolean = true,
@@ -2049,36 +2055,25 @@ fun LyricLineRow(
     val isCurrentLine by remember(positionState, line.time, lineEndTime) {
         derivedStateOf { positionState.value in line.time.toLong()..<lineEndTime }
     }
-    val unhighlightedColor = LocalContentColor.current.copy(alpha = 0.45f)
-    // Apple Music 式弹簧：高阻尼 + 较低 stiffness，仅产生极轻微过冲回弹，
-    // 让歌词行缩放/颜色/位移有“重量和惯性”，而不是果冻般的明显弹跳。
+    val unhighlightedColor = LocalContentColor.current.copy(alpha = 0.6f)
+    // 上游风格聚焦过渡：420ms 自定义贝塞尔曲线，快速响应、缓慢收稳，
+    // 行在停稳前就清晰可读；关闭动画时退回 160ms 短过渡。
+    val lineFocusEasing = remember { androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f) }
     val floatAnimSpec: AnimationSpec<Float> = remember(useAnimatedLyrics) {
-        if (useAnimatedLyrics) {
-            spring(dampingRatio = 0.9f, stiffness = 150f, visibilityThreshold = 0.005f)
-        } else {
-            tween(durationMillis = 180, easing = FastOutSlowInEasing)
-        }
+        if (useAnimatedLyrics) tween(durationMillis = 420, easing = lineFocusEasing)
+        else tween(durationMillis = 160, easing = FastOutSlowInEasing)
     }
     val colorAnimSpec: AnimationSpec<Color> = remember(useAnimatedLyrics) {
-        if (useAnimatedLyrics) {
-            spring(dampingRatio = 0.9f, stiffness = 150f)
-        } else {
-            tween(durationMillis = 180, easing = FastOutSlowInEasing)
-        }
+        if (useAnimatedLyrics) tween(durationMillis = 420, easing = lineFocusEasing)
+        else tween(durationMillis = 160, easing = FastOutSlowInEasing)
     }
     val dpAnimSpec: AnimationSpec<Dp> = remember(useAnimatedLyrics) {
-        if (useAnimatedLyrics) {
-            spring(dampingRatio = 0.9f, stiffness = 150f)
-        } else {
-            tween(durationMillis = 180, easing = FastOutSlowInEasing)
-        }
+        if (useAnimatedLyrics) tween(durationMillis = 420, easing = lineFocusEasing)
+        else tween(durationMillis = 160, easing = FastOutSlowInEasing)
     }
     val paddingAnimSpec: AnimationSpec<Dp> = remember(useAnimatedLyrics) {
-        if (useAnimatedLyrics) {
-            spring(stiffness = 160f, dampingRatio = 0.4f)
-        } else {
-            tween(durationMillis = 180, easing = FastOutSlowInEasing)
-        }
+        if (useAnimatedLyrics) tween(durationMillis = 420, easing = lineFocusEasing)
+        else tween(durationMillis = 160, easing = FastOutSlowInEasing)
     }
 
     val lineColor by animateColorAsState(
@@ -2087,17 +2082,15 @@ fun LyricLineRow(
         label = "lineColor"
     )
 
-    // folia-style continuous visual treatment:
-    // active→scale 1.08, opacity 1.0; distance 1→scale 0.96, opacity 0.68; distance 2→scale 0.90, opacity 0.52; distance 3+→scale 0.84, opacity 0.40
-    // ⚡ 直接返回两个局部值：原 Pair 解构每次重组都分配一个 Pair 对象
+    // 上游风格：当前行保持 1.0，其余行轻微 0.94 缩小，透明度分级 1/0.9/0.8/0.7。
     val targetScale: Float
     val targetAlpha: Float
     if (useAnimatedLyrics) {
         when (distanceFromCurrent) {
-            0 -> { targetScale = 1.08f; targetAlpha = 1.0f }
-            1 -> { targetScale = 0.96f; targetAlpha = 0.68f }
-            2 -> { targetScale = 0.90f; targetAlpha = 0.52f }
-            else -> { targetScale = 0.84f; targetAlpha = 0.40f }
+            0 -> { targetScale = 1f; targetAlpha = 1f }
+            1 -> { targetScale = 0.94f; targetAlpha = 0.9f }
+            2 -> { targetScale = 0.94f; targetAlpha = 0.8f }
+            else -> { targetScale = 0.94f; targetAlpha = 0.7f }
         }
     } else {
         targetScale = 1f; targetAlpha = 1f
@@ -2114,13 +2107,15 @@ fun LyricLineRow(
         label = "lineAlpha"
     )
 
-    val effectiveScale = scale
+    val effectiveScale = if (useAnimatedLyrics && distanceFromCurrent == 0 && currentLineExtraSizeSp > 0f) {
+        scale * (1f + currentLineExtraSizeSp / (style.fontSize.value.coerceAtLeast(1f)))
+    } else {
+        scale
+    }
 
-    // folia-style blur: gentle distance cue with non-linear falloff（增强模糊，让非当前行明显虚化）
-    // distance 1→2dp, distance 2→4dp, distance 3→6dp, distance 4+→8dp，
-    // 再乘以实验设置里的「歌词模糊强度」（1.0 为基准）。
+    // 上游风格模糊：随距离线性增强，最高 10dp，并由外观设置里的强度控制。
     val targetBlur = if (useAnimatedLyrics && animatedLyricsBlurEnabled && distanceFromCurrent > 0) {
-        (minOf(distanceFromCurrent, 4) * 2).dp * animatedLyricsBlurStrength.coerceIn(0.1f, 3f)
+        (minOf(distanceFromCurrent, 4) * animatedLyricsBlurStrength.coerceIn(0.1f, 3f)).coerceAtMost(10f).dp
     } else 0.dp
     val blurRadius by animateDpAsState(
         targetValue = targetBlur,
@@ -2131,17 +2126,8 @@ fun LyricLineRow(
     //    低版本**不再**用 CPU 软件模糊兜底（快照 → 降采样 → 盒式模糊 → 放大）：
     //    低端机上既费电，又容易出现「一帧有一帧无」的闪烁。现在低版本直接不模糊远处歌词。
 
-    // 行间距物理弹簧：不同距离的行 stiffness 递减（移动速度不同），
-    // dampingRatio 0.38~0.42 产生明显过冲——切换时上方行被“挤压”（间距先明显变小），
-    // 下方行被“拉扯”（间距先明显变大），到位后回弹恢复；间距差拉大让弹簧感更明显。
-    val targetVerticalPadding = if (useAnimatedLyrics) {
-        when (distanceFromCurrent) {
-            0 -> if (immersiveMode) 22.dp else 32.dp
-            1 -> 14.dp
-            2 -> 10.dp
-            else -> 7.dp
-        }
-    } else 12.dp
+    // 上游保持行高稳定，仅用固定的垂直留白，避免行距随状态弹跳。
+    val targetVerticalPadding = if (useAnimatedLyrics) 16.dp else 12.dp
     val animatedVerticalPaddingState by animateDpAsState(
         targetValue = targetVerticalPadding,
         animationSpec = paddingAnimSpec,

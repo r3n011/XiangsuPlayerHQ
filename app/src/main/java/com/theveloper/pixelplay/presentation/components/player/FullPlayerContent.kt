@@ -2224,7 +2224,10 @@ fun FullPlayerContent(
         SpectrumVisualizerDialog(
             song = song,
             isPlaying = isPlayingProvider(),
-            onDismiss = { showSpectrumVisualizer = false }
+            onDismiss = { showSpectrumVisualizer = false },
+            onPrevious = onPrevious,
+            onPlayPause = onPlayPause,
+            onNext = onNext
         )
     }
 
@@ -6564,6 +6567,10 @@ private fun ParallelLyricsPanel(
         .map { it.isPlaying }
         .distinctUntilChanged()
         .collectAsStateWithLifecycle(initialValue = false)
+    val parallelCurrentSong by stablePlayerStateFlow
+        .map { it.currentSong }
+        .distinctUntilChanged()
+        .collectAsStateWithLifecycle(initialValue = null)
 
     // 使用专辑取色主题（与主歌词页一致）
     val colorScheme = LocalMaterialTheme.current
@@ -6670,34 +6677,28 @@ private fun ParallelLyricsPanel(
                             onDismiss = { shareLyricIndex = null }
                         )
                     }
-                    SyncedLyricsList(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(top = 80.dp, bottom = 80.dp),
-                        lines = synced,
-                        listState = syncedListState,
+                    com.theveloper.pixelplay.presentation.components.LyricKtLyricsView(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        lyrics = requireNotNull(lyrics),
+                        durationMs = parallelCurrentSong?.duration ?: 0L,
                         playbackPositionFlow = playbackPositionFlow,
+                        isPlaying = parallelIsPlaying,
                         lyricsSyncOffset = lyricsSyncOffset,
-                        accentColor = accentColor,
-                        containerColor = containerColor,
-                        textStyle = textStyle,
-                        onLineClick = { line ->
-                            onSeekTo((line.time.toLong() - lyricsSyncOffset).coerceAtLeast(0L))
-                        },
-                        // ⚡ 长按某一行 → 打开歌词分享面板（与普通模式一致）
-                        onLineLongPress = { index -> shareLyricIndex = index },
-                        highlightZoneFraction = 0.08f,
-                        highlightOffsetDp = 32.dp,
-                        autoscrollAnimationSpec = spring(stiffness = Spring.StiffnessLow),
+                        previewSeekPosition = null,
+                        fontFamilyKey = lyricsFontFamily,
+                        mainTextSizeSp = textStyle.fontSize.value,
+                        lineSpacingMultiplier = 1.4f,
+                        fontWeight = 0,
+                        showTranslation = showTranslation,
+                        showRomanization = showRomanization,
                         useAnimatedLyrics = useAnimatedLyrics,
                         animatedLyricsBlurEnabled = animatedLyricsBlurEnabled,
                         animatedLyricsBlurStrength = 1f,
-                        lyricsAlignment = lyricsAlignment,
-                        showTranslation = showTranslation,
-                        showRomanization = showRomanization,
-                        gradientOverlayEnabled = gradientOverlayEnabled,
-                        isPlaying = parallelIsPlaying
+                        bottomInset = 80.dp,
+                        onSeek = { targetMs ->
+                            onSeekTo((targetMs - lyricsSyncOffset).coerceAtLeast(0L))
+                        },
+                        onLongPressLine = { index -> shareLyricIndex = index }
                     )
                 }
             }

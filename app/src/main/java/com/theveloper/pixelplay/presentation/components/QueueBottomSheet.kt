@@ -1005,9 +1005,11 @@ fun QueueBottomSheet(
                                         groupCount = queueSearchIndices?.size ?: displaySongCount,
                                         onMoreOptionsClick = { onSongInfoClick(song) },
                                         dragHandle = {
-                                            IconButton(
-                                                onClick = {},
+                                            // 用手柄 Box 而不是 IconButton：IconButton 自带的 clickable 会抢占
+                                            // 拖拽手势，导致按住把手无法触发 reorderable 的拖拽排序。
+                                            Box(
                                                 modifier = Modifier
+                                                    .size(40.dp)
                                                     .draggableHandle(
                                                         onDragStarted = {
                                                             draggingSheetFromList = false
@@ -1026,8 +1028,8 @@ fun QueueBottomSheet(
                                                                 HapticFeedbackConstantsCompat.GESTURE_END
                                                             )
                                                         }
-                                                    )
-                                                    .size(40.dp)
+                                                    ),
+                                                contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.DragIndicator,

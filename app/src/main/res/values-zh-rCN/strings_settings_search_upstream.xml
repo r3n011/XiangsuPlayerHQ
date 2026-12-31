@@ -1,0 +1,10 @@
+<resources>
+    <string name="settings_search_hint">搜索设置</string>
+    <string name="settings_search_recent_title">最近搜索</string>
+    <string name="settings_search_clear_history">清除</string>
+    <string name="settings_search_remove_recent">移除 %1$s</string>
+    <string name="settings_search_suggestions_title">试试搜索</string>
+    <string name="settings_search_section_top_matches">最佳匹配</string>
+    <string name="settings_search_section_related">相关设置</string>
+    <string name="settings_search_no_results_query">未找到与“%1$s”相关的设置</string>
+</resources>

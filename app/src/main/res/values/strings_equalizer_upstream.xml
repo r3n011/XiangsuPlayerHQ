@@ -1,0 +1,37 @@
+<resources>
+    <string name="advanced_audio_title">Advanced audio</string>
+    <string name="advanced_audio_entry_subtitle">Parametric EQ, headphone correction, crossfeed and night mode</string>
+    <string name="audio_value_db">%1$s dB</string>
+    <string name="audio_value_hz">%1$s Hz</string>
+    <string name="audio_value_khz">%1$s kHz</string>
+    <string name="crossfeed_title">Crossfeed</string>
+    <string name="eq_advanced_active">On: %1$s</string>
+    <string name="eq_all_bands">All bands</string>
+    <string name="eq_band_frequency_cd">%1$s hertz</string>
+    <string name="eq_band_gain_cd">%1$s decibels</string>
+    <string name="eq_compare">Compare</string>
+    <string name="eq_editor_compare">Hold to compare</string>
+    <string name="eq_editor_compare_state_adjusted">Playing with effects</string>
+    <string name="eq_editor_compare_state_original">Playing without effects</string>
+    <string name="eq_editor_comparing">Original</string>
+    <string name="eq_editor_reset_band">Reset to 0 dB</string>
+    <string name="eq_editor_undo">Undo</string>
+    <string name="eq_playlist_preset_active">Playlist: %1$s</string>
+    <string name="eq_playlist_preset_use_personal">Use my settings</string>
+    <string name="eq_preset_custom">Custom</string>
+    <string name="eq_presets_built_in">Built-in</string>
+    <string name="eq_state_edited">Edited</string>
+    <string name="eq_state_flat">Sound unchanged</string>
+    <string name="eq_state_not_saved">Not saved</string>
+    <string name="eq_state_playlist">From this playlist</string>
+    <string name="eq_preset_delete_title">Delete “%1$s”?</string>
+    <string name="eq_preset_delete_body">The preset also disappears from the equalizer screen and from every playlist that uses it. This can’t be undone.</string>
+    <string name="eq_preset_name_taken">A preset with this name already exists</string>
+    <string name="eq_preset_flat">Flat</string>
+    <string name="eq_preset_treble_boost">Treble Boost</string>
+    <string name="eq_preset_vocal">Vocal</string>
+    <string name="eq_sound_effects">Sound effects</string>
+    <string name="headphone_correction_title">Headphone correction</string>
+    <string name="night_mode_title">Night mode</string>
+    <string name="parametric_eq_title">Parametric EQ</string>
+</resources>

@@ -48,6 +48,8 @@ data class EqualizerUiState(
     val isLoudnessDismissed: Boolean = false,
     val customPresets: List<EqualizerPreset> = emptyList(), // Added
     val pinnedPresetsNames: List<String> = emptyList(), // Added
+    val isComparing: Boolean = false,
+    val canUndo: Boolean = false,
 ) {
     // Computed property for accessible presets (Pinned)
     val accessiblePresets: List<EqualizerPreset>
@@ -97,6 +99,12 @@ class EqualizerViewModel @Inject constructor(
     val crossfeedLevel: StateFlow<Float> = audioEngineSettings.crossfeedLevel
     val crossfeedMode: StateFlow<com.theveloper.pixelplay.data.service.audioengine.CrossfeedMode> =
         audioEngineSettings.crossfeedMode
+
+    private val undoStack = ArrayDeque<List<Int>>()
+    private var comparingSnapshot: Boolean? = null
+    private var persistedBassEnabled: Boolean? = null
+    private var persistedVirtualizerEnabled: Boolean? = null
+    private var persistedLoudnessEnabled: Boolean? = null
 
     private var persistBandLevelsJob: Job? = null
     private var persistBassBoostJob: Job? = null
@@ -258,6 +266,8 @@ class EqualizerViewModel @Inject constructor(
                     // New State
                     customPresets = customPresets,
                     pinnedPresetsNames = pinnedPresets,
+                    isComparing = _uiState.value.isComparing,
+                    canUndo = undoStack.isNotEmpty(),
                     // Capabilities (Keep existing values)
                     isBassBoostSupported = _uiState.value.isBassBoostSupported,
                     isVirtualizerSupported = _uiState.value.isVirtualizerSupported,
@@ -317,6 +327,10 @@ class EqualizerViewModel @Inject constructor(
     fun setBandLevel(bandIndex: Int, level: Int) {
         if (bandIndex !in _uiState.value.bandLevels.indices) return
         val clampedLevel = level.coerceIn(-15, 15)
+        val before = equalizerManager.bandLevels.value
+        if (before.getOrNull(bandIndex) == clampedLevel) return
+        undoStack.addLast(before)
+        if (undoStack.size > 30) undoStack.removeFirst()
 
         equalizerManager.setBandLevel(bandIndex, clampedLevel)
         val updatedBands = equalizerManager.bandLevels.value
@@ -326,7 +340,8 @@ class EqualizerViewModel @Inject constructor(
             current.copy(
                 currentPreset = EqualizerPreset.custom(updatedBands),
                 bandLevels = updatedBands,
-                editingPresetName = editingName
+                editingPresetName = editingName,
+                canUndo = undoStack.isNotEmpty()
             )
         }
 
@@ -335,6 +350,67 @@ class EqualizerViewModel @Inject constructor(
             delay(SLIDER_PERSIST_DEBOUNCE_MS)
             equalizerPreferencesRepository.setEqualizerCustomBands(updatedBands)
             equalizerPreferencesRepository.setEqualizerPreset("custom")
+        }
+    }
+
+    /** Upstream-compatible aliases used by the ported curve card. */
+    fun setBand(band: Int, db: Int) = setBandLevel(band, db)
+    fun endGesture() = Unit
+    fun resetBand(band: Int) = setBandLevel(band, 0)
+    fun saveAs(label: String) = saveCurrentAsCustomPreset(label)
+    fun selectCustom() = selectPreset(EqualizerPreset.custom(equalizerManager.bandLevels.value))
+    fun renamePreset(presetId: String, label: String) = renameCustomPreset(presetId, label)
+    fun deletePreset(presetId: String) {
+        _uiState.value.customPresets.find { it.name == presetId }?.let { deleteCustomPreset(it) }
+    }
+    fun setBassStrength(strength: Int) = setBassBoostStrength(strength)
+    fun commitBassStrength() = Unit
+
+    fun updateEditedPreset() {
+        _uiState.value.editingPresetName?.let { updateCustomPresetBands(it) }
+    }
+
+    fun undo() {
+        val previous = undoStack.removeLastOrNull() ?: return
+        previous.forEachIndexed { index, level -> equalizerManager.setBandLevel(index, level) }
+        val updatedBands = equalizerManager.bandLevels.value
+        _uiState.update { current ->
+            current.copy(
+                currentPreset = EqualizerPreset.custom(updatedBands),
+                bandLevels = updatedBands,
+                canUndo = undoStack.isNotEmpty()
+            )
+        }
+        persistBandLevelsJob?.cancel()
+        persistBandLevelsJob = viewModelScope.launch {
+            equalizerPreferencesRepository.setEqualizerCustomBands(updatedBands)
+            equalizerPreferencesRepository.setEqualizerPreset("custom")
+        }
+    }
+
+    /** A/B compare: temporarily plays the original signal while held. */
+    fun setComparing(comparing: Boolean) {
+        if (comparing) {
+            if (comparingSnapshot != null) return
+            val current = _uiState.value
+            comparingSnapshot = current.isEnabled
+            persistedBassEnabled = current.bassBoostEnabled
+            persistedVirtualizerEnabled = current.virtualizerEnabled
+            persistedLoudnessEnabled = current.loudnessEnhancerEnabled
+            equalizerManager.setEnabled(false)
+            if (current.bassBoostEnabled) equalizerManager.setBassBoostEnabled(false)
+            if (current.virtualizerEnabled) equalizerManager.setVirtualizerEnabled(false)
+            if (current.loudnessEnhancerEnabled) equalizerManager.setLoudnessEnhancerEnabled(false)
+            audioEngineSettings.setCrossfeedEnabled(false)
+            _uiState.update { it.copy(isComparing = true) }
+        } else {
+            val wasEqEnabled = comparingSnapshot ?: return
+            equalizerManager.setEnabled(wasEqEnabled)
+            if (persistedBassEnabled == true) equalizerManager.setBassBoostEnabled(true)
+            if (persistedVirtualizerEnabled == true) equalizerManager.setVirtualizerEnabled(true)
+            if (persistedLoudnessEnabled == true) equalizerManager.setLoudnessEnhancerEnabled(true)
+            comparingSnapshot = null
+            _uiState.update { it.copy(isComparing = false) }
         }
     }
     

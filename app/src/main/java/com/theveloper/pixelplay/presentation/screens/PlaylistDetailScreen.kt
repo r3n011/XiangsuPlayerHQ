@@ -75,6 +75,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.TwoRowsTopAppBar
+import androidx.compose.ui.text.style.TextAlign
+import com.theveloper.pixelplay.presentation.components.AutoScrollingText
 import androidx.compose.material3.MaterialTheme
 import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -373,29 +377,57 @@ fun PlaylistDetailScreen(
         modifier = Modifier
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = {
-                    Text(
-                        modifier = Modifier.padding(start = 8.dp),
-                        text = currentPlaylist?.name ?: fallbackPlaylistName,
-                        fontFamily = LocalAppFontFamily.current,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            // 对齐上游：展开时展示 168dp 歌单封面 + 居中大标题，收起后只保留跑马灯标题与副标题。
+            TwoRowsTopAppBar(
+                title = { expanded ->
+                    Column(if (expanded) Modifier.fillMaxWidth() else Modifier) {
+                        if (expanded && currentPlaylist != null) {
+                            PlaylistCover(
+                                playlist = currentPlaylist,
+                                playlistSongs = localReorderableSongs.take(4),
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .padding(bottom = 16.dp),
+                                size = 168.dp
+                            )
+                        }
+                        AutoScrollingText(
+                            modifier = if (expanded) {
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                            } else {
+                                Modifier.padding(start = 8.dp)
+                            },
+                            text = currentPlaylist?.name ?: fallbackPlaylistName,
+                            style = if (expanded) {
+                                MaterialTheme.typography.displaySmall.copy(fontFamily = LocalAppFontFamily.current)
+                            } else {
+                                LocalTextStyle.current.copy(fontFamily = LocalAppFontFamily.current)
+                            },
+                            textAlign = if (expanded) TextAlign.Center else null,
+                            gradientEdgeColor = MaterialTheme.colorScheme.surface
+                        )
+                    }
                 },
+                collapsedHeight = TopAppBarDefaults.LargeAppBarCollapsedHeight,
+                expandedHeight = TopAppBarDefaults.LargeFlexibleAppBarWithSubtitleExpandedHeight,
                 colors = TopAppBarDefaults.topAppBarColors(
                     scrolledContainerColor = Color.Transparent,
                     containerColor = Color.Transparent
                 ),
-                subtitle = {
+                subtitle = { expanded ->
                     Text(
-                        modifier = Modifier.padding(start = 8.dp),
+                        modifier = if (expanded) {
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)
+                        } else {
+                            Modifier.padding(start = 8.dp)
+                        },
                         text = stringResource(
                             R.string.presentation_batch_f_status_bullet_step,
                             formatSongCount(songsInPlaylist.size),
                             formatTotalDuration(songsInPlaylist)
                         ),
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalAppFontFamily.current),
+                        textAlign = if (expanded) TextAlign.Center else null,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
@@ -415,7 +447,7 @@ fun PlaylistDetailScreen(
                     if (!isOnlinePlaylist) {
                         IconButton(
                             onClick = {
-                                playerViewModel.showSortingSheet() 
+                                playerViewModel.showSortingSheet()
                             }
                         ) {
                             Icon(
@@ -475,37 +507,7 @@ fun PlaylistDetailScreen(
                 // ⚡ 顶部主操作区：播放 / 随机 / 批量下载统一 52dp 高（原 76dp 过高，
                 //    挤占下方列表高度）。容器只比按钮多出底部间距，不再预留多余空间。
                 val playbackButtonHeight = 52.dp
-                // 参考上游歌单头图：歌单封面 + 名称 + 歌曲数
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 4.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    PlaylistCover(
-                        playlist = currentPlaylist,
-                        playlistSongs = localReorderableSongs,
-                        size = 88.dp
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = currentPlaylist.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "${localReorderableSongs.size} 首歌曲",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                // 封面/标题已经在上方 TwoRowsTopAppBar 中展示。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -233,8 +233,7 @@ fun AnimatedPlaybackControls(
                 MorphingPlayPauseIcon(
                     isPlaying = playPauseVisualState,
                     tint = tintPlayPauseIcon,
-                    size = playPauseIconSize,
-                    motionScheme = motionScheme
+                    size = playPauseIconSize
                 )
             }
 
@@ -268,26 +267,5 @@ fun AnimatedPlaybackControls(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun MorphingPlayPauseIcon(
-    isPlaying: Boolean,
-    tint: Color,
-    size: Dp,
-    motionScheme: MotionScheme
-) {
-    Crossfade(
-        targetState = isPlaying,
-        animationSpec = motionScheme.fastEffectsSpec(),
-        label = "playPauseCrossfade"
-    ) { playing ->
-        Icon(
-            imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            contentDescription = if (playing) "Pausar" else "Reproducir",
-            tint = tint,
-            modifier = Modifier.size(size)
-        )
     }
 }

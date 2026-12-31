@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.LinearWavyProgressIndicator
 import com.theveloper.pixelplay.data.service.transition.TransitionMixState
+import com.theveloper.pixelplay.presentation.components.player.MorphingPlayPauseIcon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ColorScheme
@@ -416,11 +417,10 @@ internal fun MiniPlayerContentInternal(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pausar" else "Reproducir",
+                        MorphingPlayPauseIcon(
+                            isPlaying = isPlaying,
                             tint = onPrimary,
-                            modifier = Modifier.size(if (isExpressiveStyle) 26.dp else 22.dp)
+                            size = if (isExpressiveStyle) 26.dp else 22.dp
                         )
                     }
 
@@ -755,11 +755,10 @@ private fun ExpressiveMiniPlayButton(
                 trackColor = content.copy(alpha = 0.24f)
             )
         } else {
-            Icon(
-                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) "Pause" else "Play",
+            MorphingPlayPauseIcon(
+                isPlaying = isPlaying,
                 tint = content,
-                modifier = Modifier.size(iconSize)
+                size = iconSize
             )
         }
     }

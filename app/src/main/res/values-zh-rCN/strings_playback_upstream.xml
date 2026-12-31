@@ -1,0 +1,155 @@
+<resources>
+    <string name="setcat_keep_screen_awake_title">播放时保持屏幕常亮</string>
+    <string name="setcat_keep_screen_awake_subtitle">音乐正在播放且应用处于前台时，防止屏幕休眠。</string>
+    <string name="setcat_toast_battery_already_disabled">电池优化已被禁用</string>
+    <string name="setcat_toast_battery_settings_unavailable">无法打开电池设置</string>
+
+    <string name="long_audio_resume_title">继续播放长音频</string>
+    <string name="long_audio_resume_desc">有声书、播客和混音从上次暂停处继续。</string>
+    <string name="long_audio_resume_mode_off">关闭</string>
+    <string name="long_audio_resume_mode_off_desc">歌曲始终从头播放。</string>
+    <string name="long_audio_resume_mode_ask">询问</string>
+    <string name="long_audio_resume_mode_ask_desc">从头播放，并询问是否继续。</string>
+    <string name="long_audio_resume_mode_automatic">自动</string>
+    <string name="long_audio_resume_mode_automatic_desc">直接继续播放，不再询问。</string>
+    <string name="long_audio_resume_min_length">最短时长</string>
+    <string name="long_audio_resume_minutes">%1$d 分钟</string>
+    <string name="long_audio_resume_rewind">继续时后退</string>
+    <string name="long_audio_resume_rewind_desc">稍微后退一点，方便接上内容。</string>
+    <string name="long_audio_resume_rewind_none">不后退</string>
+    <string name="long_audio_resume_prompt">从 %1$s 继续？</string>
+    <string name="long_audio_resume_continue">继续</string>
+    <string name="long_audio_resume_start_over">从头开始</string>
+
+    <string name="engine_skip_silence_title">跳过静音</string>
+    <string name="engine_skip_silence_subtitle">跳过歌曲开头、结尾和中间的安静部分。32 位浮点或位精确输出时不生效。</string>
+    <string name="engine_playback_extras_section">播放附加功能</string>
+    <string name="engine_rhythm_haptics_title">节奏触感</string>
+    <string name="engine_rhythm_haptics_subtitle">你的手机随音乐振动。</string>
+    <string name="engine_rhythm_haptics_unsupported">此设备无法随音乐振动。</string>
+    <string name="engine_loudness_analysis_title">分析未标记歌曲的响度</string>
+    <string name="engine_loudness_analysis_subtitle">在手机充电时测量没有 ReplayGain 标签的歌曲，让 ReplayGain 也能均衡它们。</string>
+    <string name="engine_loudness_scan_now_title">立即分析</string>
+    <string name="engine_loudness_scan_started">已开始响度分析</string>
+    <string name="engine_loudness_scan_waiting_battery">电量不再过低后开始</string>
+    <string name="engine_loudness_scan_running_title">正在分析响度…</string>
+    <plurals name="engine_loudness_scan_now_subtitle">
+        <item quantity="one">已测量 %1$d 首歌曲。立即分析其余歌曲，不必等待充电。</item>
+        <item quantity="other">已测量 %1$d 首歌曲。立即分析其余歌曲，不必等待充电。</item>
+    </plurals>
+    <plurals name="engine_loudness_scan_running_subtitle">
+        <item quantity="one">已检查 %1$d / %2$d 首歌曲</item>
+        <item quantity="other">已检查 %1$d / %2$d 首歌曲</item>
+    </plurals>
+
+    <string name="surround_downmix_title">立体声下的环绕音量</string>
+    <string name="surround_downmix_desc">5.1 和 7.1 歌曲在立体声音箱和耳机上的播放音量。</string>
+    <string name="surround_downmix_clip_safe">防削波</string>
+    <string name="surround_downmix_clip_safe_desc">最安静。峰值始终完整保留、不会被改动。</string>
+    <string name="surround_downmix_balanced">均衡</string>
+    <string name="surround_downmix_balanced_desc">提高 4.6 dB。最响的峰值会被柔化。</string>
+    <string name="surround_downmix_full">完整</string>
+    <string name="surround_downmix_full_desc">提高 7.7 dB。峰值会更频繁地被柔化。</string>
+
+    <string name="setcat_bluetooth_autoplay_title">蓝牙自动播放</string>
+    <string name="setcat_bluetooth_autoplay_subtitle">连接蓝牙耳机或音箱时自动开始播放。</string>
+    <string name="setcat_bluetooth_autoplay_source_title">蓝牙连接时播放</string>
+    <string name="setcat_bluetooth_autoplay_source_description">耳机连接后开始播放的内容。</string>
+    <string name="setcat_bluetooth_autoplay_source_last">继续上次队列</string>
+    <string name="setcat_bluetooth_autoplay_source_shuffle">随机播放全部歌曲</string>
+    <string name="setcat_bluetooth_autoplay_source_missing">歌单不可用——将播放上次队列</string>
+    <string name="setcat_bluetooth_autoplay_permission_required">需要蓝牙权限才能检测连接</string>
+
+    <string name="setcat_qs_tile_section">快捷设置磁贴</string>
+    <string name="setcat_qs_tile_source_title">播放音乐磁贴</string>
+    <string name="setcat_qs_tile_hint">点击「播放音乐」快捷设置磁贴时播放的内容。</string>
+    <string name="tile_play_music">播放音乐</string>
+    <string name="automation_allow_title">允许自动化应用</string>
+    <string name="automation_allow_subtitle">允许 Tasker、Automate、MacroDroid 等应用控制播放。设备上的任意应用都可以向像素播放器发送播放指令。</string>
+
+    <string name="setcat_smart_crossfade_title">智能交叉淡化</string>
+    <string name="setcat_smart_crossfade_subtitle">当歌曲的 BPM 标签兼容时，根据歌曲节奏调整交叉淡化时长。</string>
+    <string name="setcat_play_fade_duration">播放淡入时长</string>
+    <string name="setcat_play_fade_duration_desc">按下播放后音量渐入的时长。</string>
+    <string name="setcat_pause_fade_duration">暂停淡出时长</string>
+    <string name="setcat_pause_fade_duration_desc">暂停前音量渐出的时长。</string>
+    <string name="setcat_play_pause_fade_duration_value">%1$d 毫秒</string>
+
+    <string name="setcat_playback_speed">播放速度</string>
+    <string name="playback_speed_description">音调保持不变。适用于所有播放内容。</string>
+    <string name="playback_speed_value">%1$s×</string>
+    <string name="playback_speed_multiplier_suffix">×</string>
+    <string name="playback_speed_state_description">%1$s× 速度</string>
+    <string name="playback_speed_decrease">降低播放速度</string>
+    <string name="playback_speed_increase">提高播放速度</string>
+    <string name="playback_speed_presets">预设</string>
+    <string name="playback_speed_custom_action">输入精确速度</string>
+    <string name="playback_speed_custom_title">精确播放速度</string>
+    <string name="playback_speed_custom_field_label">速度</string>
+    <string name="playback_speed_custom_error">请输入 %1$s× 至 %2$s× 之间的速度</string>
+    <string name="playback_speed_custom_supporting">%1$s× 至 %2$s×，最多两位小数</string>
+    <string name="playback_speed_current_song_only">仅当前歌曲</string>
+    <string name="playback_speed_current_song_only_description">其他歌曲按你平常的速度播放。</string>
+
+    <string name="setcat_audio_output_mode_title">音频输出模式</string>
+    <string name="setcat_audio_output_mode_description">选择解码后的 PCM 音频交给 Android 的方式。切换模式会短暂重启音频输出。</string>
+    <string name="setcat_audio_output_mode_system_default">系统默认</string>
+    <string name="setcat_audio_output_mode_system_default_description">兼容性最佳。Android 可能会混音或重采样音频。</string>
+    <string name="setcat_audio_output_mode_direct">直通输出（实验性）</string>
+    <string name="setcat_audio_output_mode_direct_description">尝试在多数设备上使用与音频相同的采样率，避免不必要的重采样。</string>
+    <string name="setcat_audio_output_mode_pcm_float">32 位浮点 PCM</string>
+    <string name="setcat_audio_output_mode_pcm_float_description">为高解析度 PCM 提供更大的处理余量。Android 仍可能对它重采样。</string>
+    <string name="setcat_audio_output_mode_pcm_float_unsupported">当前设备无法初始化 PCM_FLOAT AudioTrack，因此不可用。</string>
+    <string name="setcat_audio_output_mode_bit_perfect_usb">USB 比特完美输出（实验性）</string>
+    <string name="setcat_audio_output_mode_bit_perfect_usb_description">将每首曲目按原始采样率原样发送到 USB DAC。</string>
+    <string name="setcat_audio_output_mode_bit_perfect_usb_unsupported">需要 Android 14 或更高版本，并支持 PCM_FLOAT 输出。</string>
+
+    <string name="shuffle_mode_title">随机播放模式</string>
+    <string name="shuffle_mode_current_queue">当前队列</string>
+    <string name="shuffle_mode_library">整个曲库</string>
+    <string name="shuffle_mode_current_queue_description">打乱当前队列中的歌曲。正在播放的歌曲移至开头。</string>
+    <string name="shuffle_mode_library_description">保持当前歌曲播放，然后随机播放整个音乐曲库。</string>
+    <string name="shuffle_mode_search_description">选择打乱当前队列或整个音乐曲库</string>
+    <string name="shuffle_mode_note">下次开启随机播放时生效。</string>
+    <string name="shuffle_mode_library_queue_name">全部歌曲</string>
+    <string name="shuffle_mode_preview">查看效果</string>
+    <string name="shuffle_mode_before">原始顺序</string>
+    <string name="shuffle_mode_after">随机播放后</string>
+    <string name="shuffle_mode_keeps_playing">当前歌曲继续播放</string>
+    <string name="shuffle_mode_replay">重播示例</string>
+    <string name="shuffle_mode_library_preview_description">队列变为整个曲库。正在播放的歌曲移至开头，其余歌曲按随机顺序跟随。</string>
+    <string name="shuffle_mode_current_queue_preview_description">正在播放的歌曲移至开头，其余队列中的歌曲按随机顺序跟随。</string>
+    <string name="shuffle_mode_preview_apply_current_queue">仅打乱当前队列，正在播放的歌曲移至开头。</string>
+    <string name="shuffle_mode_preview_apply_library">整个曲库加入队列，正在播放的歌曲移至开头。</string>
+    <string name="shuffle_mode_step_apply">正在应用：%1$s</string>
+    <plurals name="shuffle_mode_preview_before">
+        <item quantity="one">队列中有 %1$d 首歌曲，曲库其余部分不在其中。</item>
+        <item quantity="other">队列中有 %1$d 首歌曲，曲库其余部分不在其中。</item>
+    </plurals>
+    <plurals name="shuffle_mode_preview_after_current_queue">
+        <item quantity="one">同样的 %1$d 首歌曲，新顺序，紧跟当前歌曲之后。</item>
+        <item quantity="other">同样的 %1$d 首歌曲，新顺序，紧跟当前歌曲之后。</item>
+    </plurals>
+    <plurals name="shuffle_mode_preview_after_library">
+        <item quantity="one">%1$d 首歌曲紧跟当前歌曲之后播放。</item>
+        <item quantity="other">全部 %1$d 首歌曲混合后紧跟当前歌曲之后播放。</item>
+    </plurals>
+    <string name="shuffle_rule_favor_liked_title">偏爱喜欢的歌曲</string>
+    <string name="shuffle_rule_favor_liked_subtitle">随机播放时更常优先播放你喜欢的歌曲</string>
+    <string name="shuffle_rule_spread_artists_title">分散歌手</string>
+    <string name="shuffle_rule_spread_artists_subtitle">随机播放时避免同一位歌手连续出现</string>
+
+    <string name="search_continuous_playback">从搜索结果连续播放</string>
+    <string name="search_continuous_playback_description">播放搜索结果时，在匹配歌曲之后继续播放曲库中的其余歌曲。</string>
+    <string name="search_continuous_playback_unavailable">无法加载曲库其余歌曲，仅播放搜索结果。</string>
+
+    <string name="settings_circular_queue_title">队列循环播放</string>
+    <string name="settings_circular_queue_subtitle">队列播放到末尾后，从第一首歌继续播放</string>
+    <string name="settings_keep_playing_title">持续播放</string>
+    <string name="settings_keep_playing_subtitle">队列即将播放完毕时，添加相似歌曲。来自 Navidrome / Subsonic 的歌曲会使用服务器推荐。</string>
+    <string name="keep_playing_circular_queue_note">开启“%1$s”时不可用</string>
+    <string name="keep_playing_added_label">由持续播放添加</string>
+    <string name="keep_playing_clear_action">清除持续播放歌曲</string>
+    <string name="keep_playing_start_radio">开始电台</string>
+    <string name="keep_playing_radio_queue_name">%1$s 电台</string>
+</resources>

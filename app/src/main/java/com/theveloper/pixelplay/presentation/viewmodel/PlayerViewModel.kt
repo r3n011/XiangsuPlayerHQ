@@ -46,6 +46,7 @@ import com.theveloper.pixelplay.data.netease.PersonalFmSongDetail
 import com.theveloper.pixelplay.data.lx.LxSongInfo
 import com.theveloper.pixelplay.data.lx.toLxMusicInfoMap
 import com.theveloper.pixelplay.data.playback.OnlineSourceOption
+import com.theveloper.pixelplay.data.soulseek.SoulseekStreamProxy
 import com.theveloper.pixelplay.data.kugou.KugouAudiobookChapter
 import com.theveloper.pixelplay.data.kugou.toKugouAudioUri
 import androidx.media3.session.SessionCommand
@@ -331,7 +332,22 @@ class PlayerViewModel @Inject constructor(
     private val onlineSourceResolver: com.theveloper.pixelplay.data.playback.OnlineSourceResolver,
     private val transitionMixEngine: com.theveloper.pixelplay.data.service.transition.TransitionMixEngine,
     private val longAudioResumeStore: com.theveloper.pixelplay.data.preferences.LongAudioResumeStore,
+    private val playbackExtrasPreferences: com.theveloper.pixelplay.data.preferences.PlaybackExtrasPreferences,
 ) : ViewModel() {
+
+    @Volatile
+    private var longAudioSettings: com.theveloper.pixelplay.data.preferences.LongAudioResumeSettings =
+        com.theveloper.pixelplay.data.preferences.LongAudioResumeSettings()
+
+    @Volatile
+    private var previousButtonBehavior: com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior =
+        com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior.DEFAULT
+
+    private val _miniPlayerSwipeToSkip = MutableStateFlow(true)
+    val miniPlayerSwipeToSkip: StateFlow<Boolean> = _miniPlayerSwipeToSkip
+
+    @Volatile
+    private var autoplayOnSkip: Boolean = false
 
     data class LongAudioResumeSuggestion(
         val songId: String,
@@ -345,9 +361,12 @@ class PlayerViewModel @Inject constructor(
         _longAudioResumeSuggestion.asStateFlow()
 
     private fun isLongAudio(songId: String?, title: String, durationMs: Long): Boolean =
-        !songId.isNullOrBlank() && durationMs >= LONG_AUDIO_MIN_DURATION_MS
+        !songId.isNullOrBlank() &&
+            longAudioSettings.mode != com.theveloper.pixelplay.data.preferences.LongAudioResumeMode.OFF &&
+            durationMs >= longAudioSettings.minMinutes * 60_000L
 
     private fun saveLongAudioPosition() {
+        if (longAudioSettings.mode == com.theveloper.pixelplay.data.preferences.LongAudioResumeMode.OFF) return
         val state = playbackStateHolder.stablePlayerState.value
         val song = state.currentSong ?: return
         val duration = state.totalDuration.takeIf { it > 0 } ?: song.duration
@@ -1989,6 +2008,35 @@ class PlayerViewModel @Inject constructor(
     lateinit var mediaMapper: com.theveloper.pixelplay.data.media.MediaMapper
 
     init {
+        viewModelScope.launch {
+            playbackExtrasPreferences.longAudioResumeSettings.collect { settings ->
+                longAudioSettings = settings
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.previousButtonBehavior.collect { behavior ->
+                previousButtonBehavior = behavior
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.miniPlayerSwipeToSkip.collect { enabled ->
+                _miniPlayerSwipeToSkip.value = enabled
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.autoplayOnSkip.collect { enabled ->
+                autoplayOnSkip = enabled
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.playbackSpeed.collect { speed ->
+                if (kotlin.math.abs(_playbackSpeed.value - speed) > 0.001f) {
+                    _playbackSpeed.value = speed
+                    val pitch = if (pitchFollowSpeed.value) speed else _playbackPitch.value
+                    runCatching { dualPlayerEngine.setPlaybackSpeed(speed, pitch) }
+                }
+            }
+        }
         // 长音频续播：周期保存进度；切到长音频时提示从上次位置继续
         viewModelScope.launch {
             while (true) {
@@ -2010,12 +2058,22 @@ class PlayerViewModel @Inject constructor(
                     if (!isLongAudio(song.id, song.title, duration)) return@collect
                     val saved = longAudioResumeStore.positionFor(song.id)
                     if (saved > 30_000L && saved < duration - 15_000L) {
-                        _longAudioResumeSuggestion.value = LongAudioResumeSuggestion(
-                            songId = song.id,
-                            title = song.title,
-                            positionMs = saved,
-                            durationMs = duration,
-                        )
+                        val settings = longAudioSettings
+                        val target = (saved - settings.rewindSeconds * 1000L).coerceAtLeast(0L)
+                        when (settings.mode) {
+                            com.theveloper.pixelplay.data.preferences.LongAudioResumeMode.ASK -> {
+                                _longAudioResumeSuggestion.value = LongAudioResumeSuggestion(
+                                    songId = song.id,
+                                    title = song.title,
+                                    positionMs = target,
+                                    durationMs = duration,
+                                )
+                            }
+                            com.theveloper.pixelplay.data.preferences.LongAudioResumeMode.AUTOMATIC -> {
+                                seekTo(target)
+                            }
+                            com.theveloper.pixelplay.data.preferences.LongAudioResumeMode.OFF -> Unit
+                        }
                     }
                 }
         }
@@ -2619,6 +2677,7 @@ class PlayerViewModel @Inject constructor(
     private var pendingPlaybackAction: (() -> Unit)? = null
     private var metadataProbeJob: Job? = null
     private var metadataProbeMediaId: String? = null
+    private var soulseekErrorNoticeJob: Job? = null
 
     private val _playbackAudioMetadata = MutableStateFlow(PlaybackAudioMetadata())
     val playbackAudioMetadata: StateFlow<PlaybackAudioMetadata> = _playbackAudioMetadata.asStateFlow()
@@ -3896,7 +3955,8 @@ class PlayerViewModel @Inject constructor(
                 title = song.title,
                 artist = song.artist,
                 cover = song.albumArtUriString.orEmpty(),
-                songId = "radio://favorite"
+                songId = song.id,
+                mimeType = song.mimeType
             )
             return
         }
@@ -4712,6 +4772,10 @@ class PlayerViewModel @Inject constructor(
         val mediaId = mediaItem.mediaId
         val rawUri = mediaItem.localConfiguration?.uri ?: return
         val scheme = rawUri.scheme?.lowercase()
+
+        // Soulseek 流：格式/码率已由搜索结果经 playUrl 写进 Song，无需探测；
+        // 而且 MediaMetadataRetriever + 流头解析会对刚起步的 P2P 传输再开两条连接抢带宽。
+        if (SoulseekStreamProxy.isSoulseekUrl(rawUri.toString())) return
 
         if (metadataProbeMediaId == mediaId && metadataProbeJob?.isActive == true) return
 
@@ -5706,12 +5770,25 @@ class PlayerViewModel @Inject constructor(
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 val currentMediaItem = playerCtrl.currentMediaItem ?: return
                 val currentSongId = currentMediaItem.mediaId
+                if (currentSongId.startsWith("radio://")) {
+                    // 电台流断线由 DualPlayerEngine 退避重连：期间保持当前电台与播放意图，
+                    // 只显示缓冲中，避免一次瞬时网络抖动把 UI 误切成已暂停。
+                    Timber.w("PlayerError(radio): song=$currentSongId, code=${error.errorCodeName}: ${error.message}")
+                    playbackStateHolder.updateStablePlayerStateIfChanged {
+                        if (it.isBuffering) it else it.copy(isBuffering = true)
+                    }
+                    return
+                }
                 if (!currentSongId.startsWith("roaming_")) {
                     // ⚡ 非漫游歌曲（搜索/在线单曲播放等）：不吞掉错误——
                     // 同步 UI 为暂停状态并保留 currentSong，防止播放器异常后
                     // onMediaItemTransition(null) 清空 currentSong → mini player 消失。
                     // 实际的恢复/重试由 DualPlayerEngine.tryRecoverFromError 负责。
                     Timber.w("PlayerError(non-roaming): song=$currentSongId, code=${error.errorCodeName}: ${error.message}")
+                    val currentUri = currentMediaItem.localConfiguration?.uri?.toString().orEmpty()
+                    if (SoulseekStreamProxy.isSoulseekUrl(currentUri)) {
+                        scheduleSoulseekErrorNotice(currentSongId)
+                    }
                     playbackStateHolder.updateStablePlayerStateIfChanged {
                         if (it.isPlaying || it.playWhenReady) {
                             it.copy(isPlaying = false, playWhenReady = false)
@@ -7120,6 +7197,7 @@ class PlayerViewModel @Inject constructor(
         try {
             dualPlayerEngine.setPlaybackSpeed(clamped, pitch)
         } catch (_: Exception) {}
+        viewModelScope.launch { playbackExtrasPreferences.setPlaybackSpeed(clamped) }
         // ⚡ Hi-Fi 的浮点输出路径不应用 PlaybackParameters：倍速 ≠ 1.0× 时引擎会自动
         //    临时关闭浮点输出（Hi-Fi 其它处理链保留），回到原速自动恢复。这里给一次轻提示，
         //    避免用户误以为 Hi-Fi 失效。
@@ -8184,7 +8262,17 @@ class PlayerViewModel @Inject constructor(
     }
 
 
-    fun playUrl(url: String, title: String, artist: String = "", cover: String = "", songId: String? = null, bilibiliBvid: String? = null) {
+    fun playUrl(
+        url: String,
+        title: String,
+        artist: String = "",
+        cover: String = "",
+        songId: String? = null,
+        bilibiliBvid: String? = null,
+        mimeType: String? = null,
+        bitrate: Int? = null,
+        sampleRate: Int? = null,
+    ) {
         _isRoamingMode.value = false
         _isHeartMode.value = false
         _isKugouFmMode.value = false
@@ -8265,9 +8353,11 @@ class PlayerViewModel @Inject constructor(
                         contentUriString = contentUri,
                         albumArtUriString = cover.takeIf { it.isNotBlank() },
                         duration = 0L,
-                        mimeType = null,
-                        bitrate = null,
-                        sampleRate = null,
+                        // 来源已知格式时直接写入（Soulseek 搜索结果带码率/采样率），
+                        // 音质标签立即正确，省掉对播放地址的额外探测
+                        mimeType = mimeType,
+                        bitrate = bitrate,
+                        sampleRate = sampleRate,
                         neteaseId = effectiveNeteaseId,
                         bilibiliBvid = bilibiliBvid?.takeIf { it.isNotBlank() }
                     )
@@ -8339,6 +8429,9 @@ class PlayerViewModel @Inject constructor(
                 val mediaItem = MediaItem.Builder()
                     .setMediaId(id)
                     .setUri(sanitizedUrl)
+                    .apply {
+                        if (!mimeType.isNullOrBlank()) setMimeType(mimeType)
+                    }
                     .setMediaMetadata(mediaMetadata)
                     .build()
 
@@ -8366,6 +8459,23 @@ class PlayerViewModel @Inject constructor(
         playbackStateHolder.seekTo(position)
     }
 
+    /**
+     * P2P 流出错的提示延迟发出：引擎若在这段时间内重连成功（会话仍在、位置可续）就不再打扰用户。
+     */
+    private fun scheduleSoulseekErrorNotice(mediaId: String) {
+        soulseekErrorNoticeJob?.cancel()
+        soulseekErrorNoticeJob = viewModelScope.launch {
+            delay(SOULSEEK_ERROR_NOTICE_DELAY_MS)
+            val controller = mediaController ?: return@launch
+            val stillFailing = runCatching {
+                controller.currentMediaItem?.mediaId == mediaId && !controller.isPlaying
+            }.getOrDefault(false)
+            if (stillFailing) {
+                _toastEvents.emit(AppLocaleManager.getString(R.string.soulseek_playback_interrupted))
+            }
+        }
+    }
+
     /** 有效时长（外部拉起冷启动时 StateFlow 可能为 0，内部会回落到引擎 player）。 */
     fun currentEffectiveDurationMs(): Long = playbackStateHolder.effectiveDurationMs()
 
@@ -8376,6 +8486,7 @@ class PlayerViewModel @Inject constructor(
 
         /** 长音频续播阈值：10 分钟以上视为播客 / 有声书 / 长混音。 */
         private const val LONG_AUDIO_MIN_DURATION_MS = 10 * 60 * 1000L
+        private const val SOULSEEK_ERROR_NOTICE_DELAY_MS = 1_500L
 
         // 媒体库默认 tab 顺序（历史 tab 会始终追加展示）
         private val defaultLibraryTabKeys =
@@ -9775,7 +9886,9 @@ class PlayerViewModel @Inject constructor(
                 playbackStateHolder.nextSong()
             }
         }
+        val wasPlayingBeforeSkip = playbackStateHolder.stablePlayerState.value.isPlaying
         performManualSkipFadeIfNeeded { skipNext() }
+        if (autoplayOnSkip && !wasPlayingBeforeSkip) playPause()
     }
 
     fun previousSong() {
@@ -9783,10 +9896,15 @@ class PlayerViewModel @Inject constructor(
         fun skipPrevious() {
             // ⚡ 同 nextSong：时间线与 UI 队列失步时自愈（见 repairQueueIfNeededAndSkip 注释）
             if (!repairQueueIfNeededAndSkip(forward = false)) {
-                playbackStateHolder.previousSong()
+                playbackStateHolder.previousSong(
+                    alwaysPrevious = previousButtonBehavior ==
+                        com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior.PREVIOUS_TRACK
+                )
             }
         }
+        val wasPlayingBeforeSkip = playbackStateHolder.stablePlayerState.value.isPlaying
         performManualSkipFadeIfNeeded { skipPrevious() }
+        if (autoplayOnSkip && !wasPlayingBeforeSkip) playPause()
     }
 
     /**

@@ -8,9 +8,13 @@ import com.theveloper.pixelplay.data.soulseek.SoulseekCredentialStore
 import com.theveloper.pixelplay.data.soulseek.SoulseekFormatFilter
 import com.theveloper.pixelplay.data.soulseek.SoulseekSearchResult
 import com.theveloper.pixelplay.data.soulseek.SoulseekSortOrder
+import com.theveloper.pixelplay.data.soulseek.SoulseekStreamPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +23,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
+
+/** 加载行当前处于哪个阶段，UI 据此换文案。 */
+enum class SoulseekLoadingPhase { CONNECTING, QUEUED, BUFFERING }
+
+/** 点播放失败的原因，UI 映射成本地化文案。 */
+enum class SoulseekPlayError { PEER_UNAVAILABLE, ALL_PEERS_FAILED }
 
 data class SoulseekUiState(
     val keyword: String = "",
@@ -29,8 +40,12 @@ data class SoulseekUiState(
     val freeSlotsOnly: Boolean = false,
     val connection: SoulseekConnectionState = SoulseekConnectionState.Disconnected,
     val consentAccepted: Boolean = false,
-    val error: String? = null,
+    val error: SoulseekPlayError? = null,
     val loadingSongId: String? = null,
+    val loadingPhase: SoulseekLoadingPhase = SoulseekLoadingPhase.CONNECTING,
+    val loadingQueuePlace: Int = 0,
+    /** 正在尝试的是同名同文件的备选 peer，而不是用户点的那一个。 */
+    val loadingAlternate: Boolean = false,
 )
 
 @HiltViewModel
@@ -39,32 +54,48 @@ class SoulseekViewModel @Inject constructor(
     private val credentials: SoulseekCredentialStore,
 ) : ViewModel() {
 
-    private val filter = MutableStateFlow(SoulseekFormatFilter.ALL)
-    private val sort = MutableStateFlow(SoulseekSortOrder.AVAILABILITY)
-    private val freeSlotsOnly = MutableStateFlow(false)
-    private val consent = MutableStateFlow(credentials.hasAcceptedConsent())
-    private val loadingSongId = MutableStateFlow<String?>(null)
-    private val error = MutableStateFlow<String?>(null)
+    private data class LoadingState(
+        val songId: String? = null,
+        val phase: SoulseekLoadingPhase = SoulseekLoadingPhase.CONNECTING,
+        val queuePlace: Int = 0,
+        val alternate: Boolean = false,
+    )
 
     private data class FilterState(
         val filter: SoulseekFormatFilter,
         val sort: SoulseekSortOrder,
         val freeSlotsOnly: Boolean,
         val consentAccepted: Boolean,
-        val loadingSongId: String?,
+        val loading: LoadingState,
     )
 
     private data class ClientState(
-        val error: String?,
+        val error: SoulseekPlayError?,
         val connection: SoulseekConnectionState,
         val searching: Boolean,
         val raw: List<SoulseekSearchResult>,
     )
 
+    private sealed interface OpenOutcome {
+        data class Ready(val url: String) : OpenOutcome
+        data class Failed(val error: SoulseekPlayError) : OpenOutcome
+    }
+
+    private val filter = MutableStateFlow(SoulseekFormatFilter.ALL)
+    private val sort = MutableStateFlow(SoulseekSortOrder.AVAILABILITY)
+    private val freeSlotsOnly = MutableStateFlow(false)
+    private val consent = MutableStateFlow(credentials.hasAcceptedConsent())
+    private val loading = MutableStateFlow(LoadingState())
+    private val error = MutableStateFlow<SoulseekPlayError?>(null)
+
+    private var playJob: Job? = null
+    private var playGeneration = 0
+    private var lastAttempt: Pair<SoulseekSearchResult, SoulseekOpenPlayerCallback>? = null
+
     private val filterState = combine(
-        filter, sort, freeSlotsOnly, consent, loadingSongId,
-    ) { f, s, free, accepted, loading ->
-        FilterState(f, s, free, accepted, loading)
+        filter, sort, freeSlotsOnly, consent, loading,
+    ) { f, s, free, accepted, currentLoading ->
+        FilterState(f, s, free, accepted, currentLoading)
     }
 
     private val clientState = combine(
@@ -111,7 +142,10 @@ class SoulseekViewModel @Inject constructor(
             connection = clientState.connection,
             consentAccepted = filters.consentAccepted,
             error = clientState.error,
-            loadingSongId = filters.loadingSongId,
+            loadingSongId = filters.loading.songId,
+            loadingPhase = filters.loading.phase,
+            loadingQueuePlace = filters.loading.queuePlace,
+            loadingAlternate = filters.loading.alternate,
         )
     }.stateIn(
         viewModelScope,
@@ -164,47 +198,136 @@ class SoulseekViewModel @Inject constructor(
         return (if (positive == 0L) 1L else positive).toString()
     }
 
+    /** 重试上一次失败的点击（错误提示条上的「重试」）。 */
+    fun retryLastAttempt() {
+        lastAttempt?.let { (result, callback) -> playResult(result, callback) }
+    }
+
     /**
      * 打开流式会话并回调本地代理 URL；不下载整首，边下边播。
+     *
+     * 用户点的那个 peer 拿不到数据（排队 / 离线 / 拒绝）时，自动改试同名同大小的其它 peer，
+     * 全部失败才报错。先等到首字节并攒一小段起播缓冲再交给播放器，
+     * 避免 ExoPlayer 在 peer 排队期间空转、读超时后报错。
      */
-    fun playResult(
-        result: SoulseekSearchResult,
-        onOpenPlayer: (url: String, title: String, artist: String, cover: String, songId: String) -> Unit,
-    ) {
+    fun playResult(result: SoulseekSearchResult, onOpenPlayer: SoulseekOpenPlayerCallback) {
         if (!consent.value) return
-        loadingSongId.value = result.id
+        // 同一条还在加载时重复点击不重启：重启会丢掉已经排到的队列位置
+        if (loading.value.songId == result.id && playJob?.isActive == true) return
+        lastAttempt = result to onOpenPlayer
+        val generation = ++playGeneration
+        playJob?.cancel()
         error.value = null
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { client.openStream(result) }
-                .onSuccess { url ->
-                    // ⚡ 等首字节再交给播放器（对齐 YoPlayer）：peer 排队/建连期间
-                    //    不让 ExoPlayer 空转读超时。超时不取消会话 —— 传输仍在后台
-                    //    继续，重试时 openStream 直接命中已有会话。
-                    val ready = client.awaitFirstBytes(url, 25_000L)
-                    loadingSongId.value = null
-                    if (ready) {
-                        withContext(Dispatchers.Main) {
-                            onOpenPlayer(
-                                url,
-                                result.parsedTitle(),
-                                result.parsedArtist(),
-                                "",
-                                getStableSongId(result),
-                            )
+        loading.value = LoadingState(songId = result.id)
+        playJob = viewModelScope.launch(Dispatchers.IO) {
+            var candidate: SoulseekSearchResult? = null
+            var handedOff = false
+            var lastError = SoulseekPlayError.PEER_UNAVAILABLE
+            try {
+                val candidates = SoulseekStreamPolicy.playCandidates(uiState.value.results, result)
+                for ((index, next) in candidates.withIndex()) {
+                    candidate = next
+                    if (index > 0) {
+                        loading.update {
+                            it.copy(alternate = true, queuePlace = 0, phase = SoulseekLoadingPhase.CONNECTING)
                         }
-                    } else {
-                        error.value = "Peer is queued or not responding, try again"
+                    }
+                    Timber.i(
+                        "Soulseek play attempt %d/%d: %s @ %s",
+                        index + 1,
+                        candidates.size,
+                        next.displayName,
+                        next.username
+                    )
+                    val allowMs = if (index == 0) FIRST_BYTES_TIMEOUT_MS else ALTERNATE_TIMEOUT_MS
+                    when (val outcome = openForPlayback(next, allowMs)) {
+                        is OpenOutcome.Ready -> {
+                            // 上一首 P2P 歌的后台下载不再需要，把带宽让出来
+                            client.cancelAllStreamsExcept(outcome.url)
+                            withContext(Dispatchers.Main) {
+                                handedOff = true
+                                if (playGeneration == generation) {
+                                    onOpenPlayer(outcome.url, next, getStableSongId(next))
+                                }
+                            }
+                            return@launch
+                        }
+                        is OpenOutcome.Failed -> {
+                            client.cancelStreamFor(next)
+                            lastError = outcome.error
+                        }
                     }
                 }
-                .onFailure { throwable ->
-                    loadingSongId.value = null
-                    error.value = throwable.message
+                error.value = if (candidates.size > 1) {
+                    SoulseekPlayError.ALL_PEERS_FAILED
+                } else {
+                    lastError
                 }
+            } catch (e: CancellationException) {
+                // 用户点了别的结果 / 离开了页面：这次尝试的会话没人要了
+                if (!handedOff) candidate?.let { client.cancelStreamFor(it) }
+                throw e
+            } finally {
+                if (playGeneration == generation) loading.value = LoadingState()
+            }
         }
     }
+
+    private suspend fun openForPlayback(candidate: SoulseekSearchResult, allowMs: Long): OpenOutcome =
+        coroutineScope {
+            val url = try {
+                client.openStream(candidate)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Timber.w(t, "Soulseek openStream failed for ${candidate.displayName}")
+                return@coroutineScope OpenOutcome.Failed(SoulseekPlayError.PEER_UNAVAILABLE)
+            }
+            val stateFlow = client.sessionStateFor(url)
+            // 排队位随 peer 的 PlaceInQueueResponse 变化，边等边刷给 UI
+            val tracker = launch {
+                stateFlow?.collect { state ->
+                    loading.update {
+                        it.copy(
+                            queuePlace = state.queuePlace,
+                            phase = when {
+                                state.downloadedBytes > 0L -> SoulseekLoadingPhase.BUFFERING
+                                state.queuePlace > 0 -> SoulseekLoadingPhase.QUEUED
+                                else -> SoulseekLoadingPhase.CONNECTING
+                            },
+                        )
+                    }
+                }
+            }
+            try {
+                if (!client.awaitFirstBytes(url, allowMs)) {
+                    return@coroutineScope OpenOutcome.Failed(SoulseekPlayError.PEER_UNAVAILABLE)
+                }
+                // 尽力多攒一点起播缓冲；超时也照常交给播放器，边下边播会继续
+                client.awaitBuffered(
+                    url,
+                    SoulseekStreamPolicy.startCushionBytes(candidate.sizeBytes, candidate.bitrateKbps),
+                    CUSHION_TIMEOUT_MS,
+                )
+                OpenOutcome.Ready(url)
+            } finally {
+                tracker.cancel()
+            }
+        }
 
     override fun onCleared() {
         client.cleanupIdleSessions()
         super.onCleared()
     }
+
+    companion object {
+        /** 用户亲自点的那个 peer 多等一会儿（可能正在排队）；备选 peer 不值得久等。 */
+        private const val FIRST_BYTES_TIMEOUT_MS = 35_000L
+        private const val ALTERNATE_TIMEOUT_MS = 25_000L
+        private const val CUSHION_TIMEOUT_MS = 3_000L
+    }
 }
+
+/** (代理 URL, 搜索结果, 稳定 songId)。 */
+typealias SoulseekOpenPlayerCallback =
+    (url: String, result: SoulseekSearchResult, songId: String) -> Unit

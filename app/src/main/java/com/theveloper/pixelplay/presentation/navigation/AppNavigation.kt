@@ -1249,6 +1249,9 @@ fun AppNavigation(
             bottomInset = LocalMiniPlayerSlotHeight.current +
                 WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         )
+        com.theveloper.pixelplay.presentation.components.SmartMixHost(
+            playerViewModel = playerViewModel
+        )
         }
     }
     }

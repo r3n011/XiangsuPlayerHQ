@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,9 +34,27 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Cloud
@@ -199,8 +218,63 @@ private fun PhoneSettingsScreen(
     val useSmoothCorners by settingsViewModel.useSmoothCorners.collectAsStateWithLifecycle()
 
     var showCornerRadiusOverlay by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    val searchPlaceholder = stringResource(R.string.settings_search_placeholder)
+    var searchFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(""))
+    }
+    val searchQuery = searchFieldValue.text
+    var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    val searchHistory by settingsViewModel.settingsSearchHistory.collectAsStateWithLifecycle()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val searchFocusRequester = remember { FocusRequester() }
+    var shouldFocusSearch by remember { mutableStateOf(false) }
+    LaunchedEffect(shouldFocusSearch) {
+        if (shouldFocusSearch) {
+            if (searchFieldValue.selection != TextRange(searchFieldValue.text.length)) {
+                searchFieldValue = searchFieldValue.copy(selection = TextRange(searchFieldValue.text.length))
+            }
+            kotlinx.coroutines.delay(150)
+            searchFocusRequester.requestFocus()
+            shouldFocusSearch = false
+        }
+    }
+    val closeSearch = {
+        isSearchActive = false
+        shouldFocusSearch = false
+        searchFieldValue = TextFieldValue("")
+    }
+    BackHandler(enabled = isSearchActive) { closeSearch() }
+
+    val settingsCategoryTitles = getSettingsCategoryTitles()
+    val keywordItems = getSettingsKeywordItems()
+    val settingItemIndex = getSettingsItemIndex()
+    val searchToggles = rememberSettingsSearchToggles(uiState, settingsViewModel)
+    val categorySubtitle = stringResource(R.string.settings_search_category_subtitle)
+    val categorySettingsFormat = stringResource(R.string.settings_search_category_settings_format)
+    val bestMatchesTitle = stringResource(R.string.settings_search_section_top_matches)
+    val relatedTitle = stringResource(R.string.settings_search_section_related)
+    val searchSections = remember(
+        searchQuery, settingsCategoryTitles, keywordItems, settingItemIndex, searchToggles,
+        categorySubtitle, categorySettingsFormat, bestMatchesTitle, relatedTitle
+    ) {
+        buildSettingsSearchSections(
+            query = searchQuery,
+            categoryTitles = settingsCategoryTitles,
+            keywordItems = keywordItems,
+            settingItems = settingItemIndex,
+            toggles = searchToggles,
+            categorySubtitle = categorySubtitle,
+            categorySettingsFormat = categorySettingsFormat,
+            bestTitle = bestMatchesTitle,
+            relatedTitle = relatedTitle
+        )
+    }
+    val openSearchEntry: (SettingsSearchEntry) -> Unit = { entry ->
+        settingsViewModel.recordSettingsSearch(searchQuery)
+        val category = entry.category
+        if (category != null) {
+            navController.navigateSettingsCategory(category)
+        }
+    }
 
     val topBarHeight = remember { Animatable(maxTopBarHeightPx) }
     var collapseFraction by remember { mutableStateOf(0f) }
@@ -294,110 +368,56 @@ private fun PhoneSettingsScreen(
                 modifier = Modifier.fillMaxSize().hazeSource(MainActivity.LocalHazeState.current)
         ) {
             item {
-                // 搜索框（与 SearchScreen 样式一致）
-                val searchBarInputFieldColors = SearchBarDefaults.inputFieldColors(
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    cursorColor = MaterialTheme.colorScheme.primary
-                )
-                Box(
-                    Modifier
+                // 常驻搜索入口：点击展开全屏搜索 overlay（与上游一致）
+                Surface(
+                    onClick = {
+                        isSearchActive = true
+                        shouldFocusSearch = true
+                    },
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp)
+                        .height(56.dp)
+                        .padding(bottom = 0.dp)
                 ) {
-                    DockedSearchBar(
-                        inputField = {
-                            SearchBarDefaults.InputField(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                onSearch = {},
-                                expanded = false,
-                                onExpandedChange = {},
-                                placeholder = {
-                                    Text(
-                                        text = searchPlaceholder,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Search,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (searchQuery.isNotBlank()) {
-                                        IconButton(
-                                            onClick = { searchQuery = "" },
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
-                                                )
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                },
-                                colors = searchBarInputFieldColors
-                            )
-                        },
-                        expanded = false,
-                        onExpandedChange = {},
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(28.dp)),
-                        colors = SearchBarDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                            dividerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                            inputFieldColors = searchBarInputFieldColors
-                        ),
-                        content = {}
-                    )
-                }
-
-                // 设置推荐栏（仅未搜索时显示，模仿 Rhythm 设置页顶部的推荐轮播）
-                if (searchQuery.isBlank()) {
-                    SettingsTipsCarousel(
-                        tips = rememberSettingsTips(uiState),
-                        onTipClick = { tip ->
-                            if (tip.category == SettingsCategory.EQUALIZER) {
-                                navController.navigateSafely(Screen.Equalizer.route)
-                            } else {
-                                navController.navigateSafely(Screen.SettingsCategory.createRoute(tip.category.id))
-                            }
-                        },
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                }
-
-                // 搜索结果切换显示
-                AnimatedContent(
-                    targetState = searchQuery.isNotBlank(),
-                    label = "settings_search_transition"
-                ) { isSearching ->
-                    if (isSearching) {
-                        SettingsSearchResults(
-                            query = searchQuery,
-                            navController = navController
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = stringResource(R.string.settings_search_hint),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
                         )
-                    } else {
-                        val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-                        SettingsCategoryGrid(
-                            navController = navController,
-                            isDark = isDark
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = stringResource(R.string.settings_search_hint),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                         )
                     }
                 }
+
+                // 设置推荐栏（模仿 Rhythm 设置页顶部的推荐轮播）
+                SettingsTipsCarousel(
+                    tips = rememberSettingsTips(uiState),
+                    onTipClick = { tip ->
+                        if (tip.category == SettingsCategory.EQUALIZER) {
+                            navController.navigateSafely(Screen.Equalizer.route)
+                        } else {
+                            navController.navigateSafely(Screen.SettingsCategory.createRoute(tip.category.id))
+                        }
+                    },
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+
+                val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                SettingsCategoryGrid(
+                    navController = navController,
+                    isDark = isDark
+                )
 
                 Spacer(modifier = Modifier.height(32.dp))
             }
@@ -408,6 +428,117 @@ private fun PhoneSettingsScreen(
                 headerHeight = currentTopBarHeightDp,
                 onBackClick = onNavigationIconClick
         )
+
+        // 全屏展开搜索 overlay（自动聚焦，与上游一致）
+        AnimatedVisibility(
+            visible = isSearchActive,
+            enter = fadeIn(tween(250)) + slideInVertically(initialOffsetY = { -it / 4 }),
+            exit = fadeOut(tween(200)) + slideOutVertically(targetOffsetY = { -it / 4 }),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(100f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.fillMaxSize().imePadding()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .statusBarsPadding()
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .padding(horizontal = 8.dp)
+                        ) {
+                            IconButton(onClick = closeSearch) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = stringResource(R.string.auth_cd_back),
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            OutlinedTextField(
+                                value = searchFieldValue,
+                                onValueChange = { searchFieldValue = it },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(R.string.settings_search_hint),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                    )
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = {
+                                    settingsViewModel.recordSettingsSearch(searchQuery)
+                                    keyboardController?.hide()
+                                }),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(searchFocusRequester)
+                            )
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchFieldValue = TextFieldValue("") }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.cd_clear_search_query),
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val overlayBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                        MiniPlayerHeight + 16.dp
+                    val searchContentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 16.dp,
+                        bottom = overlayBottomPadding
+                    )
+                    Crossfade(
+                        targetState = searchQuery.isBlank(),
+                        modifier = Modifier.weight(1f),
+                        label = "settings_search_content"
+                    ) { idle ->
+                        if (idle) {
+                            SettingsSearchIdleContent(
+                                history = searchHistory,
+                                onPick = { picked ->
+                                    searchFieldValue = TextFieldValue(picked, TextRange(picked.length))
+                                    settingsViewModel.recordSettingsSearch(picked)
+                                },
+                                onRemove = settingsViewModel::removeSettingsSearch,
+                                onClearHistory = settingsViewModel::clearSettingsSearchHistory,
+                                contentPadding = searchContentPadding,
+                            )
+                        } else {
+                            SettingsSearchResultsContent(
+                                query = searchQuery,
+                                sections = searchSections,
+                                categoryTitles = settingsCategoryTitles,
+                                contentPadding = searchContentPadding,
+                                onResultClick = openSearchEntry,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         // Block interaction during transition
         var isTransitioning by remember { mutableStateOf(true) }
@@ -432,7 +563,7 @@ private fun PhoneSettingsScreen(
 }
 
 // 搜索索引项：标题、副标题、点击跳转路由
-private data class SettingsSearchItem(
+internal data class SettingsSearchItem(
     val title: String,
     val subtitle: String,
     val categoryTitle: String,
@@ -443,7 +574,7 @@ private data class SettingsSearchItem(
  * 获取设置分类标题映射（使用字符串资源支持多语言）
  */
 @Composable
-private fun getSettingsCategoryTitles(): Map<String, String> {
+internal fun getSettingsCategoryTitles(): Map<String, String> {
     return mapOf(
         SettingsCategory.AI_INTEGRATION.id to stringResource(R.string.settings_search_category_ai_integration),
         SettingsCategory.RESEARCH.id to stringResource(R.string.settings_category_research_title),
@@ -470,7 +601,7 @@ private fun getSettingsCategoryTitles(): Map<String, String> {
  * 获取设置关键词列表（用于搜索匹配）
  */
 @Composable
-private fun getSettingsKeywordItems(): List<Pair<String, SettingsCategory>> {
+internal fun getSettingsKeywordItems(): List<Pair<String, SettingsCategory>> {
     return listOf(
         stringResource(R.string.settings_search_keyword_appearance) to SettingsCategory.APPEARANCE,
         stringResource(R.string.settings_search_keyword_theme) to SettingsCategory.APPEARANCE,
@@ -559,7 +690,7 @@ private fun getSettingsKeywordItems(): List<Pair<String, SettingsCategory>> {
  * 使设置搜索能覆盖到所有真实设置项（多语言自动跟随）。
  */
 @Composable
-private fun getSettingsItemIndex(): List<Pair<String, SettingsCategory>> = listOf(
+internal fun getSettingsItemIndex(): List<Pair<String, SettingsCategory>> = listOf(
     // AI 集成
     stringResource(R.string.setcat_ai_provider_section) to SettingsCategory.AI_INTEGRATION,
     stringResource(R.string.setcat_model_selection) to SettingsCategory.AI_INTEGRATION,
@@ -672,6 +803,37 @@ private fun getSettingsItemIndex(): List<Pair<String, SettingsCategory>> = listO
     // 关于
     stringResource(R.string.setcat_application) to SettingsCategory.ABOUT,
     stringResource(R.string.setcat_about_xiangsuplayer_title) to SettingsCategory.ABOUT,
+    // 播放 - 上游 1:1 新增项
+    stringResource(R.string.setcat_keep_screen_awake_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.long_audio_resume_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.engine_loudness_analysis_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.engine_loudness_scan_now_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.surround_downmix_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.engine_skip_silence_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.engine_rhythm_haptics_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.setcat_bluetooth_autoplay_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.setcat_bluetooth_autoplay_source_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.setcat_qs_tile_source_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.automation_allow_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.setcat_smart_crossfade_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.setcat_play_fade_duration) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.setcat_pause_fade_duration) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.setcat_playback_speed) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.setcat_audio_output_mode_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.shuffle_mode_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.shuffle_rule_favor_liked_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.shuffle_rule_spread_artists_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.search_continuous_playback) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.settings_circular_queue_title) to SettingsCategory.PLAYBACK,
+    stringResource(R.string.settings_keep_playing_title) to SettingsCategory.PLAYBACK,
+    // 交互 - 上游 1:1 新增项
+    stringResource(R.string.setcat_mini_player_swipe_to_skip_title) to SettingsCategory.BEHAVIOR,
+    stringResource(R.string.setcat_swipe_to_queue_title) to SettingsCategory.BEHAVIOR,
+    stringResource(R.string.setcat_song_tap_action_title) to SettingsCategory.BEHAVIOR,
+    stringResource(R.string.song_menu_title) to SettingsCategory.BEHAVIOR,
+    stringResource(R.string.setcat_autoplay_on_skip_title) to SettingsCategory.BEHAVIOR,
+    stringResource(R.string.setcat_previous_button_title) to SettingsCategory.BEHAVIOR,
+    stringResource(R.string.settings_chapter_skip_title) to SettingsCategory.BEHAVIOR,
     // 均衡器 / 设备能力
     stringResource(R.string.settings_category_equalizer_title) to SettingsCategory.EQUALIZER,
     stringResource(R.string.settings_category_device_capabilities_title) to SettingsCategory.DEVICE_CAPABILITIES
@@ -2048,7 +2210,7 @@ private fun toPinyinInitials(text: String): String {
  * 匹配层级：完全相等 > 子串（越靠前越高）> 反向包含 > 拼音全拼 > 拼音简拼 >
  * 字符顺序（跳字）> 编辑距离（错字容错）。
  */
-private fun fuzzyMatchScore(rawQuery: String, rawCandidate: String): Int {
+internal fun fuzzyMatchScore(rawQuery: String, rawCandidate: String): Int {
     val q = normalizeForSearch(rawQuery)
     val c = normalizeForSearch(rawCandidate)
     if (q.isEmpty() || c.isEmpty()) return 0

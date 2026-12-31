@@ -9,6 +9,7 @@ import java.io.RandomAccessFile
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -16,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -54,6 +57,18 @@ class SoulseekClient @Inject constructor(
         private const val SEARCH_WINDOW_MS = 18_000L
         private const val SERVER_READ_TIMEOUT_MS = 90_000
         private const val STREAM_IDLE_TIMEOUT_MS = 90_000L
+        /** 已收到数据的会话（暂停中 / 已播完）保留得更久：暂停几分钟再播不该直接 404。 */
+        private const val STREAM_DATA_IDLE_TIMEOUT_MS = 15 * 60_000L
+        private const val STREAM_CACHE_DIR = "soulseek_stream"
+        private const val PEER_CONNECT_TIMEOUT_MS = 10_000
+        /** 排队期间 peer 可能长时间不说话：读超时不算断线，readPeerMessages 借此顺带刷新排队位置。 */
+        private const val PEER_CONTROL_READ_TIMEOUT_MS = 20_000
+        private const val PEER_CLOSED_GRACE_MS = 3_000L
+        private const val TRANSFER_WAIT_TIMEOUT_MS = 120_000L
+        private const val TRANSFER_READ_TIMEOUT_MS = 30_000
+        private const val TRANSFER_BUFFER_BYTES = 64 * 1024
+        private const val MAX_TRANSFER_ATTEMPTS = 3
+        private val RESUME_BACKOFF_MS = longArrayOf(1_000L, 3_000L)
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -92,6 +107,8 @@ class SoulseekClient @Inject constructor(
 
     init {
         SoulseekStreamProxy.install { sessionId -> sessions[sessionId] }
+        // 上次进程被杀时留下的半成品文件已经没有会话引用，启动即清，否则缓存目录只增不减。
+        runCatching { streamCacheDir.listFiles()?.forEach { it.delete() } }
         scope.launch {
             while (isActive) {
                 delay(30_000)
@@ -99,6 +116,9 @@ class SoulseekClient @Inject constructor(
             }
         }
     }
+
+    private val streamCacheDir: File
+        get() = File(context.cacheDir, STREAM_CACHE_DIR).apply { mkdirs() }
 
     private data class PendingTransfer(
         val sessionId: String,
@@ -339,20 +359,42 @@ class SoulseekClient @Inject constructor(
         ensureConnected()
         val existing = sessions.values.firstOrNull { it.result.id == result.id }
         if (existing != null) {
-            existing.touch()
-            return existing.localUrl
+            // 失败/已取消的会话不能复用：否则重试会直接命中死会话，要等空闲回收才能重建。
+            if (SoulseekStreamPolicy.isSessionReusable(existing.state.value, existing.isCancelled)) {
+                existing.touch()
+                return existing.localUrl
+            }
+            cancelStream(existing.id)
         }
         val session = StreamSession(result)
         sessions[session.id] = session
-        _streamStates.update { it + (session.id to session.state.value) }
-        scope.launch { runTransfer(session) }
+        updateStreamState(session.id, session.state.value)
+        session.job = scope.launch { runTransfer(session) }
         return session.localUrl
     }
 
     fun cancelStream(sessionId: String) {
-        sessions.remove(sessionId)?.cancel()
+        val session = sessions.remove(sessionId) ?: return
+        session.cancel()
         _streamStates.update { it - sessionId }
     }
+
+    /** 取消某条搜索结果背后的会话（放弃一次播放尝试时调用）。 */
+    fun cancelStreamFor(result: SoulseekSearchResult) {
+        sessions.values.filter { it.result.id == result.id }.forEach { cancelStream(it.id) }
+    }
+
+    /** 新的 P2P 歌曲开始播放后，其它 Soulseek 会话都不再需要：停掉后台下载，把带宽让出来。 */
+    fun cancelAllStreamsExcept(url: String) {
+        val keep = SoulseekStreamProxy.sessionIdOf(url)
+        sessions.values.filter { it.id != keep }.forEach { cancelStream(it.id) }
+    }
+
+    /** 会话的实时状态（排队位 / 已下载字节），供 UI 展示；会话不存在时返回 null。 */
+    fun sessionStateFor(url: String): StateFlow<SoulseekStreamState>? = sessionFor(url)?.state
+
+    private fun sessionFor(url: String): StreamSession? =
+        sessions[SoulseekStreamProxy.sessionIdOf(url)]
 
     /**
      * ⚡ 等待流式会话收到首字节数据（对齐 YoPlayer「先拿到数据再播」的口径）。
@@ -363,34 +405,95 @@ class SoulseekClient @Inject constructor(
      *
      * @return true = 已有数据可播；false = 超时或对端失败
      */
-    suspend fun awaitFirstBytes(url: String, timeoutMs: Long = 25_000L): Boolean {
-        val sessionId = url.substringAfterLast('/').substringBefore('?')
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            val state = _streamStates.value[sessionId] ?: return false
-            if (state.downloadedBytes > 0L) return true
-            if (state.status == SoulseekStreamStatus.FAILED || state.status == SoulseekStreamStatus.COMPLETED) {
-                return state.downloadedBytes > 0L
-            }
-            delay(200)
-        }
-        return false
+    suspend fun awaitFirstBytes(url: String, timeoutMs: Long = 25_000L): Boolean =
+        awaitDownloadedAtLeast(url, 1L, timeoutMs)
+
+    /**
+     * 尽力多攒到 [minBytes] 再交给播放器（起播缓冲垫），失败 / 完成 / 超时都立即返回。
+     * 已下载 ≥ [minBytes] 即为 true —— 文件本身比目标小的情况同样算就绪。
+     */
+    suspend fun awaitBuffered(url: String, minBytes: Long, timeoutMs: Long): Boolean =
+        awaitDownloadedAtLeast(url, minBytes, timeoutMs)
+
+    private suspend fun awaitDownloadedAtLeast(url: String, minBytes: Long, timeoutMs: Long): Boolean {
+        val session = sessionFor(url) ?: return false
+        val state = withTimeoutOrNull(timeoutMs) {
+            session.state.first { it.downloadedBytes >= minBytes || isTerminal(it.status) }
+        } ?: return false
+        return state.downloadedBytes >= minBytes
     }
 
+    private fun isTerminal(status: SoulseekStreamStatus): Boolean =
+        status == SoulseekStreamStatus.FAILED || status == SoulseekStreamStatus.COMPLETED
+
+    private enum class ReceiveOutcome { COMPLETED, INTERRUPTED, CANCELLED }
+
+    /**
+     * 建立传输 → 接收；连接中途断开 / 停滞时按已下载偏移量重新请求
+     * （[receiveFile] 握手时发送的就是当前已下载字节数，对端会从该处续传），
+     * 最多 [MAX_TRANSFER_ATTEMPTS] 次。
+     */
     private suspend fun runTransfer(session: StreamSession) {
         val result = session.result
         try {
-            session.updateState { it.copy(status = SoulseekStreamStatus.CONNECTING) }
-            val address = lookupPeerAddress(result.username) ?: run {
-                session.fail("Peer offline")
-                return
+            var attempt = 0
+            while (scope.isActive && !session.isCancelled) {
+                attempt++
+                session.updateState { it.copy(status = SoulseekStreamStatus.CONNECTING) }
+                val transferSocket = establishTransfer(session)
+                    ?: break // establishTransfer 已标记失败，或会话已被取消
+                when (receiveFile(transferSocket, session)) {
+                    ReceiveOutcome.COMPLETED, ReceiveOutcome.CANCELLED -> break
+                    ReceiveOutcome.INTERRUPTED -> {
+                        if (attempt >= MAX_TRANSFER_ATTEMPTS || session.isCancelled) {
+                            session.fail("Connection lost before file completed")
+                            break
+                        }
+                        val backoffMs = RESUME_BACKOFF_MS[minOf(attempt - 1, RESUME_BACKOFF_MS.lastIndex)]
+                        Timber.tag(TAG).w(
+                            "Transfer interrupted at %d/%d bytes — re-requesting from offset in %dms (attempt %d/%d)",
+                            session.downloadedBytes,
+                            session.totalBytes,
+                            backoffMs,
+                            attempt + 1,
+                            MAX_TRANSFER_ATTEMPTS,
+                        )
+                        delay(backoffMs)
+                    }
+                }
             }
-            val peerSocket = Socket()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Timber.tag(TAG).w(t, "Stream transfer failed for ${result.displayName}")
+            session.fail(t.message ?: "Transfer failed")
+        } finally {
+            session.detachSockets()
+            transferSocketWaiters.remove(session.id)
+            transferByToken.values.removeAll { it.sessionId == session.id }
+        }
+    }
+
+    /**
+     * 查 peer 地址 → 连 P 连接 → QueueUpload → 等 uploader 建立 F 连接。
+     * 失败时已把会话标记为 FAILED 并返回 null。
+     */
+    private suspend fun establishTransfer(session: StreamSession): Socket? {
+        val result = session.result
+        val address = lookupPeerAddress(result.username)
+        if (address == null) {
+            session.fail("Peer offline")
+            return null
+        }
+        val peerSocket = Socket()
+        session.attachPeerSocket(peerSocket)
+        val initToken = tokenCounter.incrementAndGet()
+        var peerJob: Job? = null
+        try {
             peerSocket.tcpNoDelay = true
-            peerSocket.connect(InetSocketAddress(address.first, address.second), 10_000)
-            peerSocket.soTimeout = 90_000
+            peerSocket.connect(InetSocketAddress(address.first, address.second), PEER_CONNECT_TIMEOUT_MS)
+            peerSocket.soTimeout = PEER_CONTROL_READ_TIMEOUT_MS
             val out = peerSocket.getOutputStream()
-            val initToken = tokenCounter.incrementAndGet()
             transferByToken[initToken] = PendingTransfer(session.id, result.username, result.filename, result.sizeBytes)
             out.write(SoulseekProtocol.buildPeerInitPacket(credentialStore.guestUsername(), "P", initToken))
             out.write(SoulseekProtocol.buildQueueUploadPacket(result.filename))
@@ -402,78 +505,111 @@ class SoulseekClient @Inject constructor(
 
             // 并行读取 peer 控制消息（TransferRequest / 排队位置），
             // 同时等待 uploader 主动连回来的 F 连接。
-            val peerJob = scope.launch {
-                runCatching { readPeerMessages(peerSocket, session, initToken) }
-            }
-
-            val transferSocket = withTimeoutOrNull(120_000L) { socketWaiter.await() }
-            if (transferSocket == null) {
-                peerJob.cancel()
+            peerJob = scope.launch { readPeerMessages(peerSocket, session) }
+            val transferSocket = withTimeoutOrNull(TRANSFER_WAIT_TIMEOUT_MS) { socketWaiter.await() }
+            if (transferSocket == null && !session.isTerminal) {
                 session.fail("Transfer timed out")
-                return
             }
-            receiveFile(transferSocket, session)
-            peerJob.cancel()
+            return transferSocket
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
-            Timber.tag(TAG).w(t, "Stream transfer failed for ${result.displayName}")
-            session.fail(t.message ?: "Transfer failed")
+            if (!session.isTerminal) session.fail(t.message ?: "Transfer failed")
+            return null
         } finally {
+            peerJob?.cancel()
+            runCatching { peerSocket.close() }
+            session.attachPeerSocket(null)
             transferSocketWaiters.remove(session.id)
-            transferByToken.values.removeAll { it.sessionId == session.id }
+            transferByToken.remove(initToken)
         }
     }
 
-    private suspend fun readPeerMessages(socket: Socket, session: StreamSession, initToken: Int) {
+    /** 下载侧的 P 连接读循环：回应 TransferRequest、跟踪排队位置；文件数据不走这条连接。 */
+    private suspend fun readPeerMessages(socket: Socket, session: StreamSession) {
         val input = socket.getInputStream()
         val out = socket.getOutputStream()
-        while (scope.isActive && !socket.isClosed) {
-            val frame = SoulseekProtocol.readMessageFrame(input) ?: break
-            if (frame.size < 4) continue
-            val reader = SlskReader(frame)
-            when (val code = reader.readInt()) {
-                SoulseekProtocol.PEER_TRANSFER_REQUEST -> {
-                    val direction = runCatching { reader.readInt() }.getOrNull() ?: continue
-                    val token = runCatching { reader.readInt() }.getOrNull() ?: continue
-                    val filename = runCatching { reader.readString() }.getOrNull() ?: continue
-                    if (direction == 1 && filename == session.result.filename) {
-                        transferByToken[token] = PendingTransfer(
-                            session.id, session.result.username, filename, session.result.sizeBytes
-                        )
-                        out.write(SoulseekProtocol.buildTransferResponsePacket(token, allowed = true))
+        try {
+            while (scope.isActive && !socket.isClosed && !session.isTerminal) {
+                val frame = try {
+                    SoulseekProtocol.readMessageFrame(input) ?: break
+                } catch (_: SocketTimeoutException) {
+                    // 排队期间 peer 可能一直不说话：读超时不是断线，顺手再问一次排队位置
+                    runCatching {
+                        out.write(SoulseekProtocol.buildPlaceInQueueRequestPacket(session.result.filename))
                         out.flush()
-                    } else {
-                        out.write(
-                            SoulseekProtocol.buildTransferResponsePacket(
-                                token, allowed = false, reason = "Cancelled"
+                    }
+                    continue
+                }
+                if (frame.size < 4) continue
+                val reader = SlskReader(frame)
+                when (val code = reader.readInt()) {
+                    SoulseekProtocol.PEER_TRANSFER_REQUEST -> {
+                        val direction = runCatching { reader.readInt() }.getOrNull() ?: continue
+                        val token = runCatching { reader.readInt() }.getOrNull() ?: continue
+                        val filename = runCatching { reader.readString() }.getOrNull() ?: continue
+                        if (direction == 1 && filename == session.result.filename) {
+                            // 对端在请求里声明的文件大小才是这次传输的真实长度
+                            runCatching { reader.readLong() }.getOrNull()?.takeIf { it > 0L }?.let {
+                                session.reportedSizeBytes = it
+                            }
+                            transferByToken[token] = PendingTransfer(
+                                session.id, session.result.username, filename, session.totalBytes
                             )
-                        )
-                        out.flush()
+                            out.write(SoulseekProtocol.buildTransferResponsePacket(token, allowed = true))
+                            out.flush()
+                        } else {
+                            out.write(
+                                SoulseekProtocol.buildTransferResponsePacket(
+                                    token, allowed = false, reason = "Cancelled"
+                                )
+                            )
+                            out.flush()
+                        }
                     }
-                }
 
-                SoulseekProtocol.PEER_PLACE_IN_QUEUE_RESPONSE -> {
-                    val filename = runCatching { reader.readString() }.getOrNull() ?: continue
-                    val place = runCatching { reader.readInt() }.getOrNull() ?: 0
-                    if (filename == session.result.filename) {
-                        session.updateState { it.copy(queuePlace = place) }
+                    SoulseekProtocol.PEER_PLACE_IN_QUEUE_RESPONSE -> {
+                        val filename = runCatching { reader.readString() }.getOrNull() ?: continue
+                        val place = runCatching { reader.readInt() }.getOrNull() ?: 0
+                        if (filename == session.result.filename) {
+                            session.updateState { it.copy(queuePlace = place) }
+                        }
                     }
-                }
 
-                SoulseekProtocol.PEER_UPLOAD_DENIED -> {
-                    session.fail("Peer denied the transfer")
-                    runCatching { socket.close() }
-                    return
-                }
+                    SoulseekProtocol.PEER_UPLOAD_DENIED -> {
+                        failPeer(session, "Peer denied the transfer")
+                        return
+                    }
 
-                SoulseekProtocol.PEER_UPLOAD_FAILED -> {
-                    session.fail("Peer transfer failed")
-                    runCatching { socket.close() }
-                    return
-                }
+                    SoulseekProtocol.PEER_UPLOAD_FAILED -> {
+                        failPeer(session, "Peer transfer failed")
+                        return
+                    }
 
-                else -> Unit
+                    else -> Unit
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // 控制连接被任一端关闭是常态（F 连接建立后 establishTransfer 会主动关它）
+        } finally {
+            runCatching { socket.close() }
+            // 控制连接先于 F 连接断开：留一小段宽限给已经在路上的 F 连接，仍没有就是对方已离开
+            if (!session.hasTransferSocket && !session.isTerminal) {
+                delay(PEER_CLOSED_GRACE_MS)
+                if (!session.hasTransferSocket && !session.isTerminal) {
+                    transferSocketWaiters[session.id]
+                        ?.completeExceptionally(IOException("Peer closed the connection"))
+                }
             }
         }
+    }
+
+    private fun failPeer(session: StreamSession, message: String) {
+        session.fail(message)
+        // 别让 establishTransfer 傻等满 120s
+        transferSocketWaiters[session.id]?.completeExceptionally(IOException(message))
     }
 
     private suspend fun handleIncomingPeer(socket: Socket) {
@@ -665,38 +801,59 @@ class SoulseekClient @Inject constructor(
         }
     }
 
-    private suspend fun receiveFile(socket: Socket, session: StreamSession) {
+    /**
+     * 在 F 连接上接收文件数据并追加到会话文件。
+     * 返回 [ReceiveOutcome.INTERRUPTED] 表示连接在收满前断开或停滞，由 [runTransfer] 按偏移量续传。
+     */
+    private fun receiveFile(socket: Socket, session: StreamSession): ReceiveOutcome {
+        var stalled = false
         try {
+            // F 连接可能来自 listen socket 或 ConnectToPeer，各自带着不同的 soTimeout，这里统一
+            socket.soTimeout = TRANSFER_READ_TIMEOUT_MS
+            session.attachTransferSocket(socket)
             val input = socket.getInputStream()
             val out = socket.getOutputStream()
             val tokenBytes = ByteArray(4)
             if (!SoulseekProtocol.readFully(input, tokenBytes, 0, 4)) {
-                session.fail("Transfer handshake failed")
-                return
+                return if (session.isCancelled) ReceiveOutcome.CANCELLED else ReceiveOutcome.INTERRUPTED
             }
             val transferToken = ByteBuffer.wrap(tokenBytes).order(ByteOrder.LITTLE_ENDIAN).int
             // ⚡ 归属校验（配合 routeTransferSocket 的竞态兜底）：token 已知但指向
-            //    其它会话 → 这个连接不是本会话的，立即失败，避免把 A 会话的数据写进 B。
+            //    其它会话 → 这个连接不是本会话的，关掉让上层重试，避免把 A 会话的数据写进 B。
             val claimed = transferByToken.remove(transferToken)
             if (claimed != null && claimed.sessionId != session.id) {
-                session.fail("Transfer socket routed to wrong session")
-                runCatching { socket.close() }
-                return
+                Timber.tag(TAG).w(
+                    "Transfer socket for session %s arrived on session %s — discarding",
+                    claimed.sessionId,
+                    session.id
+                )
+                return if (session.isCancelled) ReceiveOutcome.CANCELLED else ReceiveOutcome.INTERRUPTED
             }
 
+            // 下载方告诉对端从哪里开始发 —— 已下载字节数即续传偏移
             val startOffset = session.downloadedBytes
             val offset = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(startOffset).array()
             out.write(offset)
             out.flush()
 
+            val total = session.totalBytes
             session.updateState {
-                it.copy(status = SoulseekStreamStatus.STREAMING, totalBytes = session.result.sizeBytes)
+                it.copy(status = SoulseekStreamStatus.STREAMING, totalBytes = total, downloadedBytes = startOffset)
             }
 
-            val buffer = ByteArray(64 * 1024)
+            val buffer = ByteArray(TRANSFER_BUFFER_BYTES)
             var downloaded = startOffset
-            while (scope.isActive && !socket.isClosed) {
-                val read = input.read(buffer)
+            while (true) {
+                if (session.isCancelled) return ReceiveOutcome.CANCELLED
+                // 收满即止：按协议由下载方关闭连接，不能靠等 EOF 判断完成
+                // （对端不关连接的话会一直卡到读超时，把下载完的文件误判成失败）。
+                if (total > 0L && downloaded >= total) break
+                val read = try {
+                    input.read(buffer)
+                } catch (_: SocketTimeoutException) {
+                    stalled = true
+                    break
+                }
                 if (read < 0) break
                 if (read == 0) continue
                 session.append(buffer, read)
@@ -705,20 +862,27 @@ class SoulseekClient @Inject constructor(
                     it.copy(
                         status = SoulseekStreamStatus.STREAMING,
                         downloadedBytes = downloaded,
-                        totalBytes = maxOf(session.result.sizeBytes, downloaded),
+                        totalBytes = maxOf(total, downloaded),
                     )
                 }
             }
-            if (downloaded >= session.result.sizeBytes || session.result.sizeBytes <= 0L) {
+            if (session.isCancelled) return ReceiveOutcome.CANCELLED
+            return if (total <= 0L || (!stalled && downloaded >= total)) {
                 session.updateState {
                     it.copy(status = SoulseekStreamStatus.COMPLETED, downloadedBytes = downloaded)
                 }
+                ReceiveOutcome.COMPLETED
             } else {
-                session.fail("Connection closed before file completed")
+                ReceiveOutcome.INTERRUPTED
             }
+        } catch (_: SocketTimeoutException) {
+            return if (session.isCancelled) ReceiveOutcome.CANCELLED else ReceiveOutcome.INTERRUPTED
         } catch (t: Throwable) {
-            session.fail(t.message ?: "Transfer failed")
+            if (session.isCancelled) return ReceiveOutcome.CANCELLED
+            Timber.tag(TAG).w(t, "Transfer connection lost for ${session.result.displayName}")
+            return ReceiveOutcome.INTERRUPTED
         } finally {
+            session.attachTransferSocket(null)
             runCatching { socket.close() }
         }
     }
@@ -780,7 +944,8 @@ class SoulseekClient @Inject constructor(
                 val extension = extRaw.lowercase().ifBlank {
                     displayName.substringAfterLast('.', "").lowercase()
                 }
-                if (extension !in SoulseekSearchResult.AUDIO_EXTENSIONS || size <= 10_000L) continue
+                // 只收能经本地 http 代理流式播放的格式：dsf/ape/wma 等点了一定放不出来
+                if (extension !in SoulseekStreamPolicy.STREAMABLE_EXTENSIONS || size <= 10_000L) continue
 
                 val key = "$peerUsername|$filename"
                 if (!seenResultKeys.add(key)) continue
@@ -824,12 +989,16 @@ class SoulseekClient @Inject constructor(
         }
     }
 
-    /** 清理空闲会话（代理 90s 无读取时调用）。 */
+    /**
+     * 清理空闲会话：从没收到数据的保留 90s（代理 90s 无读取即回收）；
+     * 已有数据的保留 15 分钟 —— 暂停久了再播、或播完想重听，都不该直接 404。
+     */
     fun cleanupIdleSessions() {
         val now = System.currentTimeMillis()
-        sessions.values.filter { now - it.lastAccessMs > STREAM_IDLE_TIMEOUT_MS }.forEach {
-            cancelStream(it.id)
-        }
+        sessions.values.filter { session ->
+            val idleLimit = if (session.downloadedBytes > 0L) STREAM_DATA_IDLE_TIMEOUT_MS else STREAM_IDLE_TIMEOUT_MS
+            now - session.lastAccessMs > idleLimit
+        }.forEach { cancelStream(it.id) }
     }
 
     private fun updateStreamState(sessionId: String, state: SoulseekStreamState) {
@@ -840,13 +1009,19 @@ class SoulseekClient @Inject constructor(
 
     inner class StreamSession(val result: SoulseekSearchResult) : SoulseekStreamProxy.Source {
         val id: String = UUID.randomUUID().toString().replace("-", "").take(12)
-        private val file = File(
-            File(context.cacheDir, "soulseek_stream").apply { mkdirs() },
-            "$id.part"
-        )
+        private val file = File(streamCacheDir, "$id.part")
         private val lock = Object()
         private var raf: RandomAccessFile? = null
-        private var cancelled = false
+
+        @Volatile private var cancelled = false
+        @Volatile private var peerSocket: Socket? = null
+        @Volatile private var transferSocket: Socket? = null
+
+        /** TransferRequest 里对端声明的文件大小；>0 时比搜索结果里的值更可信。 */
+        @Volatile var reportedSizeBytes: Long = 0L
+
+        /** 承载本次传输的协程，[cancel] 时取消它。 */
+        @Volatile var job: Job? = null
 
         @Volatile var lastAccessMs: Long = System.currentTimeMillis()
             private set
@@ -854,13 +1029,29 @@ class SoulseekClient @Inject constructor(
         val state = MutableStateFlow(SoulseekStreamState())
         val localUrl: String get() = SoulseekStreamProxy.urlFor(id)
 
-        override val totalBytes: Long get() = result.sizeBytes
+        override val totalBytes: Long
+            get() = reportedSizeBytes.takeIf { it > 0L } ?: result.sizeBytes
 
         override val isFailed: Boolean
             get() = state.value.status == SoulseekStreamStatus.FAILED
 
         override val isCompleted: Boolean
             get() = state.value.status == SoulseekStreamStatus.COMPLETED
+
+        override val isCancelled: Boolean get() = cancelled
+
+        val isTerminal: Boolean get() = isFailed || isCompleted
+
+        val hasTransferSocket: Boolean get() = transferSocket != null
+
+        fun attachPeerSocket(socket: Socket?) { peerSocket = socket }
+
+        fun attachTransferSocket(socket: Socket?) { transferSocket = socket }
+
+        fun detachSockets() {
+            peerSocket = null
+            transferSocket = null
+        }
 
         override val downloadedBytes: Long
             get() = synchronized(lock) { raf?.length() ?: file.length() }
@@ -871,7 +1062,8 @@ class SoulseekClient @Inject constructor(
 
         fun updateState(transform: (SoulseekStreamState) -> SoulseekStreamState) {
             state.update(transform)
-            updateStreamState(id, state.value)
+            // 已从会话表移除的（取消 / 回收）不再往全局表回写，否则条目永远清不掉
+            if (sessions[id] === this) updateStreamState(id, state.value)
         }
 
         fun append(buffer: ByteArray, length: Int) {
@@ -885,12 +1077,22 @@ class SoulseekClient @Inject constructor(
         }
 
         fun fail(message: String) {
+            if (cancelled) return
             updateState { it.copy(status = SoulseekStreamStatus.FAILED, errorMessage = message) }
             synchronized(lock) { lock.notifyAll() }
         }
 
+        /**
+         * 取消会话：停协程、关两条连接、删文件。
+         * 只置标志不停传输的话，被放弃的下载会继续跑到 EOF，白白占着带宽。
+         */
         fun cancel() {
             cancelled = true
+            job?.cancel()
+            runCatching { peerSocket?.close() }
+            runCatching { transferSocket?.close() }
+            // 等在首字节上的调用方要能立刻醒过来
+            state.update { it.copy(status = SoulseekStreamStatus.FAILED, errorMessage = "Cancelled") }
             synchronized(lock) {
                 runCatching { raf?.close() }
                 raf = null
@@ -920,7 +1122,9 @@ class SoulseekClient @Inject constructor(
 
         override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
             synchronized(lock) {
-                val input = raf ?: runCatching { RandomAccessFile(file, "r").also { raf = it } }
+                if (cancelled) return -1
+                // 以读写模式打开：同一个句柄也会被 append 用来写
+                val input = raf ?: runCatching { RandomAccessFile(file, "rw").also { raf = it } }
                     .getOrNull() ?: return -1
                 val available = input.length() - position
                 if (available <= 0) return 0
@@ -930,15 +1134,6 @@ class SoulseekClient @Inject constructor(
         }
 
         override val mimeType: String
-            get() = when (result.extension) {
-                "flac" -> "audio/flac"
-                "mp3" -> "audio/mpeg"
-                "m4a", "aac", "alac" -> "audio/mp4"
-                "ogg", "opus" -> "audio/ogg"
-                "wav" -> "audio/wav"
-                "aiff", "aif" -> "audio/aiff"
-                "dsf", "dff" -> "audio/dsd"
-                else -> "audio/*"
-            }
+            get() = SoulseekStreamPolicy.mimeTypeFor(result.extension) ?: "application/octet-stream"
     }
 }

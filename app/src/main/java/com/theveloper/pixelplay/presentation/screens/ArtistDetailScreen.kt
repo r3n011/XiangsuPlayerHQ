@@ -547,6 +547,15 @@ fun ArtistDetailScreen(
                             onBackPressed = { navController.popBackStack() },
                             onPlayClick = {
                                 if (songs.isNotEmpty()) {
+                                    playerViewModel.playSongs(
+                                        songsToPlay = songs,
+                                        startSong = songs.first(),
+                                        queueName = artist.name
+                                    )
+                                }
+                            },
+                            onShuffleClick = {
+                                if (songs.isNotEmpty()) {
                                     playerViewModel.playSongsShuffled(
                                         songs,
                                         artist.name,
@@ -1010,6 +1019,7 @@ private fun CustomCollapsingTopBar(
     headerImageRequestSize: Size,
     onBackPressed: () -> Unit,
     onPlayClick: () -> Unit,
+    onShuffleClick: () -> Unit,
     onChangeImage: () -> Unit,
     onClearCustomImage: () -> Unit
 ) {
@@ -1201,20 +1211,61 @@ private fun CustomCollapsingTopBar(
                     }
                 }
 
-                // Botón de Play
-                LargeExtendedFloatingActionButton(
-                    onClick = onPlayClick,
-                    shape = RoundedStarShape(sides = 8, curve = 0.05, rotation = 0f),
+                // 上游 MediaDetailHero 风格的连体操作按钮：随机 + 播放
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(16.dp)
+                        .height(52.dp)
                         .graphicsLayer {
                             scaleX = fabScale
                             scaleY = fabScale
                             alpha = fabScale
-                        }
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.cd_shuffle_play_album))
+                    Surface(
+                        onClick = onShuffleClick,
+                        shape = RoundedCornerShape(
+                            topStart = 26.dp, bottomStart = 26.dp,
+                            topEnd = 10.dp, bottomEnd = 10.dp
+                        ),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ) {
+                        Box(
+                            modifier = Modifier.width(52.dp).fillMaxHeight(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Shuffle,
+                                contentDescription = stringResource(R.string.cd_shuffle_play_album)
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onPlayClick,
+                        shape = RoundedCornerShape(
+                            topStart = 10.dp, bottomStart = 10.dp,
+                            topEnd = 26.dp, bottomEnd = 26.dp
+                        ),
+                        color = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxHeight().padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(24.dp))
+                            Text(
+                                text = stringResource(R.string.cd_play),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
         }

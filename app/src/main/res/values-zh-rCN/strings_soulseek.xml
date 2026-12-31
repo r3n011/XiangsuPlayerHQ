@@ -49,4 +49,12 @@
     <string name="soulseek_share_error_consent">请先阅读并同意共享说明</string>
     <string name="soulseek_share_error_folder">请先选择要共享的目录</string>
     <string name="soulseek_share_error_account_invalid">用户名和密码不能为空</string>
+
+    <!-- 流式播放状态 / 错误 -->
+    <string name="soulseek_queued_at">对方排队中，第 %1$d 位…</string>
+    <string name="soulseek_buffering">缓冲中…</string>
+    <string name="soulseek_trying_alternate">正在尝试其它节点…</string>
+    <string name="soulseek_play_failed">对方节点排队中或无响应，请重试或选择其它结果</string>
+    <string name="soulseek_play_failed_all">暂时没有节点能提供这个文件，请稍后再试</string>
+    <string name="soulseek_playback_interrupted">P2P 来源已中断</string>
 </resources>

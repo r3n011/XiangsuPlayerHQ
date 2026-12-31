@@ -329,11 +329,8 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
                 //   allowHardware(false) 会让每张封面都走软件位图（Skia 每帧上传纹理），
                 //   列表快速上滑（媒体库网格/歌曲列表）时会明显掉帧 —— 这是原版没有的设置。
                 .allowHardware(true)
-                .memoryCache {
-                    MemoryCache.Builder(this)
-                        .maxSizePercent(0.20)
-                        .build()
-                }
+                // newBuilder() 已沿用 Hilt 那个 loader 的 MemoryCache，这里不要再 new 一个：
+                //   否则两个各占 20% 堆的缓存并存，同一张封面可能存两份。
                 .components {
                     runCatching { add(localArtworkCoilFetcherFactory.get()) }
                         .onFailure { android.util.Log.e("PixelPlay", "Failed to add localArtwork fetcher: ${it.message}") }

@@ -299,42 +299,48 @@ class PlaybackStateHolder @Inject constructor(
         //    startProgressUpdates 内部有 `if (progressJob?.isActive == true) return`，重复调用安全。
         startProgressUpdates()
 
-        // Observe transcoding progress and update player state
-        scope?.launch {
-            TranscodeProgressManager.progress.collect { progress ->
-                _stablePlayerState.update { state ->
-                    state.copy(
-                        isTranscoding = progress.isTranscoding,
-                        transcodeProgressPercent = progress.progressPercent,
-                        transcodeStage = progress.stage,
-                        transcodeFileName = progress.fileName
-                    )
+        // ⚡ initialize() 每个 PlayerViewModel 都会调一次（主 Activity + 外部播放器），
+        //    这两个收集器只需挂一次，否则每多一个 Activity 就多一份转码进度收集和一次冷启动快照解析。
+        if (!sharedCollectorsStarted) {
+            sharedCollectorsStarted = true
+
+            // Observe transcoding progress and update player state
+            scope?.launch {
+                TranscodeProgressManager.progress.collect { progress ->
+                    _stablePlayerState.update { state ->
+                        state.copy(
+                            isTranscoding = progress.isTranscoding,
+                            transcodeProgressPercent = progress.progressPercent,
+                            transcodeStage = progress.stage,
+                            transcodeFileName = progress.fileName
+                        )
+                    }
                 }
             }
-        }
 
-        scope?.launch {
-            val snapshot = runCatching {
-                userPreferencesRepository.getPlaybackQueueSnapshotOnce()
-            }.getOrNull() ?: return@launch
+            scope?.launch {
+                val snapshot = runCatching {
+                    userPreferencesRepository.getPlaybackQueueSnapshotOnce()
+                }.getOrNull() ?: return@launch
 
-            val snapshotMediaId = snapshot.currentMediaId
-                ?: snapshot.items.getOrNull(snapshot.currentIndex)?.mediaId
-                ?: return@launch
-            val snapshotPositionMs = snapshot.currentPositionMs.coerceAtLeast(0L)
-            if (snapshotPositionMs <= 0L) return@launch
-            if (!rememberColdStartSnapshot(snapshotMediaId, snapshotPositionMs)) {
-                return@launch
-            }
+                val snapshotMediaId = snapshot.currentMediaId
+                    ?: snapshot.items.getOrNull(snapshot.currentIndex)?.mediaId
+                    ?: return@launch
+                val snapshotPositionMs = snapshot.currentPositionMs.coerceAtLeast(0L)
+                if (snapshotPositionMs <= 0L) return@launch
+                if (!rememberColdStartSnapshot(snapshotMediaId, snapshotPositionMs)) {
+                    return@launch
+                }
 
-            val controller = mediaController
-            if (
-                controller != null &&
-                !controller.isPlaying &&
-                controller.currentMediaItem?.mediaId == snapshotMediaId &&
-                _currentPosition.value == 0L
-            ) {
-                _currentPosition.value = snapshotPositionMs
+                val controller = mediaController
+                if (
+                    controller != null &&
+                    !controller.isPlaying &&
+                    controller.currentMediaItem?.mediaId == snapshotMediaId &&
+                    _currentPosition.value == 0L
+                ) {
+                    _currentPosition.value = snapshotPositionMs
+                }
             }
         }
     }
@@ -688,16 +694,18 @@ class PlaybackStateHolder @Inject constructor(
         }
     }
 
-    fun previousSong() {
+    fun previousSong(alwaysPrevious: Boolean = false) {
         val castSession = castStateHolder.castSession.value
         if (castSession != null && castSession.remoteMediaClient != null) {
             castStateHolder.castPlayer?.previous()
         } else {
             val controller = activeLocalPlayer()
-             if (controller.currentPosition > 10000) { // 10 seconds
-                 controller.seekTo(0)
+            if (!alwaysPrevious && controller.currentPosition > 10000) {
+                controller.seekTo(0)
+            } else if (alwaysPrevious && controller.hasPreviousMediaItem()) {
+                controller.seekToPreviousMediaItem()
             } else {
-                 controller.seekToPrevious()
+                controller.seekToPrevious()
             }
         }
     }
@@ -772,6 +780,7 @@ class PlaybackStateHolder @Inject constructor(
     /* -------------------------------------------------------------------------- */
     
     private var progressJob: kotlinx.coroutines.Job? = null
+    private var sharedCollectorsStarted = false
 
     /**
      * Reconciles duration reported by the player with the current song metadata duration.
@@ -964,6 +973,18 @@ class PlaybackStateHolder @Inject constructor(
                     }
                 }
                 delay(tickMs)
+            }
+        }?.also { job ->
+            // ⚡ 循环体里任何一次采样抛异常都会让协程悄悄结束、进度永久冻结（退出重进才恢复）。
+            //    这里兜底：非取消原因结束时记日志并在 1s 后重启循环。
+            job.invokeOnCompletion { cause ->
+                if (cause != null && cause !is kotlinx.coroutines.CancellationException) {
+                    Timber.tag(TAG).w(cause, "Progress loop died — restarting in 1s")
+                    scope?.launch {
+                        delay(1_000L)
+                        startProgressUpdates()
+                    }
+                }
             }
         }
     }

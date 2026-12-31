@@ -96,7 +96,10 @@ fun rememberSmoothProgress(
                 // 有概率完全卡住、退出重进才恢复。改为有限轮询：每次重新求值条件，
                 // 满足立即恢复采样；位置变化（如暂停时拖进度）也能及时恢复。
                 var restored = false
-                while (isActive && !restored) {
+                // 外部拉起时 isPlaying 可能迟迟不变 true：最多等 3s 就先恢复一次采样，
+                // 别让全屏进度条死等到「暂停再播放」才动。
+                val waitStartedAt = android.os.SystemClock.elapsedRealtime()
+                while (isActive && !restored && android.os.SystemClock.elapsedRealtime() - waitStartedAt < 3_000L) {
                     delay(200L)
                     restored =
                         latestIsVisible &&

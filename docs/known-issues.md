@@ -51,13 +51,21 @@
 
 **现象**：搜索能出结果，点击播放后无法加载出声音（上一轮「很慢/放不出来」的延续）。
 
+**状态（2027-01-01）：代码级根因已定位并修复，待真机复验。** 日志过滤建议：`adb logcat -s SoulseekClient:S SoulseekStreamProxy:D DualPlayerEngine:W`。
+
+**已修根因**（详见 CHANGELOG「Unreleased → P2P」）：
+- 失败会话粘滞：`openStream` 对已 FAILED 的会话照样复用并 `touch()`，要等 90s 空闲回收才能重建 → 同一结果 90s 内怎么点都没反应。
+- `SoulseekViewModel.error` 从未渲染 → 全程静默。
+- dsf/dff/ape/wv/wma/aiff 经 http 无法解码却可点击 → 解析失败 → 重试 3 次 → 静默停止。现在搜索结果只收可流式格式。
+- 引擎把 `127.0.0.1` 错误一律当代理故障：清空全部 URL 缓存、重置端口、无退避重试。现在 Soulseek URL 走独立分支。
+- 暂停 >90s 再播必坏（空闲回收删文件），且已取消会话在代理里进入空转死循环。
+- 下载完成靠等 EOF 判定；`cancelStream` 不停传输；P socket 从不关闭；启动无 `.part` 清理。
+
 **已做**（commit `844ea502`）：本地代理立即回 HTTP 响应头（原来等 256KB 预缓冲，最长 20s）+ 逐块 flush；播放链路独立 OkHttp 客户端，连接 15s / 读 30s。
 
-**待查线索**（响应头时序已排除，问题在更深处）：
-- 传输建立链路本身：`SoulseekClient.runTransfer` —— peer 地址查询（≤8s）→ 连 peer → `QueueUpload` → 等对方连回 F 连接（`withTimeoutOrNull(120_000)`）→ `receiveFile`。peer 排队期间整个链路静止，播放器 30s 读超时就会断。
-- **先拿日志再动手**：`adb logcat` 过滤 `SoulseekStreamProxy` / `DffDecoder` / ExoPlayer error code（`MediaCodec`/`HttpDataSource`）；关键看有没有走到 `DSF: ...` / `DFF streaming` / `Stream transfer failed` / `Transfer timed out`。
-- 若日志显示代理侧已收到字节而播放器仍断 → 查 ExoPlayer 对 `audio/dsd` mime 的 extractor 选择（DSF 走本地代理 URL 时 `mimeType` 是 `audio/dsd`，Media3 可能不认，需要靠 `.dsf` 后缀或 `WavConversionDataSource` 链路）。
-- 若日志显示 transfer 从未开始 → 排队/协议问题，考虑「结果预连接」或把排队状态暴露给 UI。
+**复验要点**：① 同一结果失败后立刻重点能重试；② 排队时显示「排队第 N 位」；③ 暂停 3 分钟后恢复播放；④ 切歌后 logcat 里旧传输被取消；⑤ 进程被杀后重启 `cache/soulseek_stream/` 已清空。
+
+**未做（后续）**：前跳 seek 到未下载位置仍需等顺序下载追上（多段文件 + 按偏移重启传输的方案已设计，未实现）。
 
 ---
 

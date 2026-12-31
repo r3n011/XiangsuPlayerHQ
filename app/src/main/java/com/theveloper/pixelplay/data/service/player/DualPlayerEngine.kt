@@ -77,6 +77,7 @@ import com.theveloper.pixelplay.data.service.transition.TransitionAudioProcessor
 import com.theveloper.pixelplay.data.service.transition.TransitionDspSnapshot
 import com.theveloper.pixelplay.data.navidrome.NavidromeStreamProxy
 import com.theveloper.pixelplay.data.qqmusic.QqMusicStreamProxy
+import com.theveloper.pixelplay.data.soulseek.SoulseekStreamProxy
 import androidx.core.net.toUri
 import com.theveloper.pixelplay.data.diagnostics.AdvancedPerformanceDiagnostics
 
@@ -250,9 +251,19 @@ class DualPlayerEngine @Inject constructor(
     private val audioVisualizer: com.theveloper.pixelplay.data.service.visualizer.AudioVisualizer,
     private val onlineSourceResolver: com.theveloper.pixelplay.data.playback.OnlineSourceResolver,
     private val playbackUrlCache: com.theveloper.pixelplay.data.playback.PlaybackUrlCache,
+    private val surroundDownmixPreferences: com.theveloper.pixelplay.data.preferences.PlaybackExtrasPreferences,
 ) {
+
+    @Volatile
+    private var skipSilenceEnabled: Boolean = false
+
+    @Volatile
+    private var surroundDownmixLevel: com.theveloper.pixelplay.data.preferences.SurroundDownmixLevel =
+        com.theveloper.pixelplay.data.preferences.SurroundDownmixLevel.CLIP_SAFE
     private companion object {
         private const val AUDIO_OFFLOAD_STALL_FALLBACK_MS = 4_000L
+        /** 内部淡入起点：-60dB，听感为静音，同时避免触发依赖 volume == 0f 的暂停逻辑 */
+        private const val MIN_AUDIBLE_FADE_VOLUME = 0.001f
         // Grace window after a crossfade/transition during which the STATE_BUFFERING
         // "HAL offload reset" heuristic is suppressed. Right after the player swap the new
         // master (the former auxiliary) has just started, so a brief buffering blip there
@@ -284,6 +295,23 @@ class DualPlayerEngine @Inject constructor(
     )
 
     private var scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+
+    init {
+        scope.launch {
+            surroundDownmixPreferences.surroundDownmixLevel.collect { surroundDownmixLevel = it }
+        }
+        scope.launch {
+            surroundDownmixPreferences.skipSilenceEnabled.collect { setSkipSilenceEnabled(it) }
+        }
+    }
+
+    fun setSkipSilenceEnabled(enabled: Boolean) {
+        skipSilenceEnabled = enabled
+        if (::playerA.isInitialized) playerA.skipSilenceEnabled = enabled
+        playerB?.skipSilenceEnabled = enabled
+    }
+
+    fun setPlaybackRate(speed: Float) = setPlaybackSpeed(speed)
     var hiFiModeEnabled: Boolean = false
         private set
     private var hiFiEngineProcessor: com.theveloper.pixelplay.data.service.audioengine.HiFiEngineAudioProcessor? = null
@@ -359,6 +387,7 @@ class DualPlayerEngine @Inject constructor(
     private var lastKnownTelegramPort: Int = 0
     private val mediaItemRetryCount = ConcurrentHashMap<String, Int>()
     private val MAX_RETRIES_PER_ITEM = 3
+    private val SOULSEEK_RETRY_BACKOFF_MS = 400L
 
     private lateinit var playerA: ExoPlayer
     private var preferredAudioDevice: android.media.AudioDeviceInfo? = null
@@ -992,6 +1021,9 @@ class DualPlayerEngine @Inject constructor(
                         playerA.playbackParameters = PlaybackParameters(desiredPlaybackSpeed, desiredPlaybackPitch)
                     }
                     scheduleAudioOffloadFallbackIfNeeded(playerA)
+                    // 成功进入可播放状态后清零该流此前的失败计数，
+                    // 避免长时间收听时历史偶发断流耗尽重试额度导致后续无法自动重连。
+                    playerA.currentMediaItem?.mediaId?.let { mediaItemRetryCount.remove(it) }
                     // ⚡ 冷启动首播：在首个音频样本写出到 HAL 之前把音量压到 0，
                     //    短淡入由 onIsPlayingChanged(true) 起步（见 startColdStartFadeIn）。
                     //    淡入目标用**压 0 前的实际音量快照**（可能已含 ReplayGain / 用户
@@ -1003,7 +1035,7 @@ class DualPlayerEngine @Inject constructor(
                         if (coldStartFadeTargetVolume > 0.001f) {
                             lastAudibleVolume = coldStartFadeTargetVolume
                         }
-                        playerA.volume = 0f
+                        playerA.volume = MIN_AUDIBLE_FADE_VOLUME
                     }
                 }
                 Player.STATE_IDLE -> {
@@ -1262,6 +1294,15 @@ class DualPlayerEngine @Inject constructor(
     /** 最近一次「可听见」的 master 音量（>0），用于修复音量被意外压在 0 的静音故障 */
     @Volatile
     private var lastAudibleVolume: Float = 1f
+
+    /**
+     * 内部淡入（电台/冷启动/重连）期间为 true。
+     * MusicService 的「音量归零自动暂停」需要忽略这类内部音量自动化，
+     * 否则淡入起始的 0 音量会被误判成用户把音量调到 0 而立刻暂停播放。
+     */
+    private val internalFadeInCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    fun isInternalFadeInActive(): Boolean = internalFadeInCount.get() > 0
 
     /** Base volume chosen by the user (0..1), unaffected by temporary focus ducking. */
     val currentVolume: Float
@@ -1836,6 +1877,46 @@ class DualPlayerEngine @Inject constructor(
         runCatching { jellyfinStreamProxy.invalidateAll() }
     }
 
+    /**
+     * Soulseek 流出错：会话还在（peer 短暂停顿、客户端正在续传）就带退避原地重试，
+     * 同一条 URL、位置保留；会话已经没了（对端离线 / 被取消）就直接交给 UI 提示，不做无谓重试。
+     */
+    private fun handleSoulseekStreamError(
+        player: ExoPlayer,
+        mediaId: String,
+        failingUriString: String,
+        retries: Int,
+        wasPlaying: Boolean,
+    ) {
+        val sessionAlive = SoulseekStreamProxy.canServe(failingUriString)
+        if (!sessionAlive || retries >= MAX_RETRIES_PER_ITEM - 1) {
+            Timber.tag("DualPlayerEngine").w(
+                "Soulseek stream failed for %s (sessionAlive=%s, retries=%d) — giving up",
+                mediaId,
+                sessionAlive,
+                retries
+            )
+            mediaItemRetryCount.remove(mediaId)
+            return
+        }
+        mediaItemRetryCount[mediaId] = retries + 1
+        Timber.tag("DualPlayerEngine").w(
+            "Soulseek stream stalled for %s — re-preparing in %dms (retry %d)",
+            mediaId,
+            SOULSEEK_RETRY_BACKOFF_MS * (retries + 1),
+            retries + 1
+        )
+        scope.launch(Dispatchers.Main) {
+            delay(SOULSEEK_RETRY_BACKOFF_MS * (retries + 1))
+            if (player.currentMediaItem?.mediaId != mediaId) return@launch
+            if (!SoulseekStreamProxy.canServe(failingUriString)) return@launch
+            runCatching {
+                player.prepare()
+                if (wasPlaying) player.playWhenReady = true
+            }.onFailure { Timber.tag("DualPlayerEngine").w(it, "Soulseek re-prepare failed for %s", mediaId) }
+        }
+    }
+
     private fun isLocalhostProxyConnectionError(error: androidx.media3.common.PlaybackException): Boolean {
         if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
             error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED) {
@@ -1987,6 +2068,13 @@ class DualPlayerEngine @Inject constructor(
                     }
                 }
             }
+            return
+        }
+
+        // Soulseek（P2P）流：地址永远是本机代理，出错只可能是 peer 断开 / 排队 / 超时。
+        // 清 URL 缓存、重置各音源的代理端口对它毫无意义，只会拖慢其它在线音源。
+        if (SoulseekStreamProxy.isSoulseekUrl(failingUriString)) {
+            handleSoulseekStreamError(player, mediaId, failingUriString, retries, wasPlaying)
             return
         }
 
@@ -2260,7 +2348,7 @@ class DualPlayerEngine @Inject constructor(
                         .setAudioProcessorChain(
                             DefaultAudioSink.DefaultAudioProcessorChain(
                                 HiResSampleRateCapAudioProcessor(),
-                                SurroundDownmixProcessor(),
+                                SurroundDownmixProcessor { surroundDownmixLevel },
                                 com.theveloper.pixelplay.data.service.audioengine.HiFiEngineAudioProcessor().also {
                                     hiFiEngineProcessor = it
                                     it.applyCrossfeed(crossfeedEnabled, crossfeedLevel, crossfeedMode)
@@ -2473,6 +2561,7 @@ class DualPlayerEngine @Inject constructor(
                 .setAudioOffloadPreferences(offloadPreferences)
                 .build()
             setHandleAudioBecomingNoisy(true)
+            skipSilenceEnabled = this@DualPlayerEngine.skipSilenceEnabled
             setWakeMode(C.WAKE_MODE_LOCAL)
             preferredAudioDevice?.let { setPreferredAudioDevice(it) }
             playWhenReady = false
@@ -2491,6 +2580,22 @@ class DualPlayerEngine @Inject constructor(
                     android.util.Log.d("LxPlayer", "onPlayWhenReadyChanged: playWhenReady=$playWhenReady, reason=$reason")
                 }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    val failingPlayer: ExoPlayer = this@apply
+                    // ⚡ 只有主播放器的错误才走恢复。副播放器只用来预载下一首，它加载失败很常见
+                    //    （在线流 / 云歌曲），旧实现一律按 playerA 去恢复，等于 stop/clear
+                    //    正在播放的主播放器。
+                    val isMaster = this@DualPlayerEngine::playerA.isInitialized && failingPlayer === playerA
+                    if (!isMaster) {
+                        Timber.tag("DualPlayerEngine").w(
+                            "Auxiliary player error (%s: %s) — dropping the preload, master untouched",
+                            error.errorCodeName,
+                            error.message
+                        )
+                        this@DualPlayerEngine.scope.launch(Dispatchers.Main) {
+                            this@DualPlayerEngine.cancelNext()
+                        }
+                        return
+                    }
                     android.util.Log.e("LxPlayer", "=== PLAYER ERROR ===")
                     android.util.Log.e("LxPlayer", "errorCode: ${error.errorCode}")
                     android.util.Log.e("LxPlayer", "errorCodeName: ${error.errorCodeName}")
@@ -2508,7 +2613,7 @@ class DualPlayerEngine @Inject constructor(
                     val wasPlaying = playWhenReady
                     this@DualPlayerEngine.scope.launch(Dispatchers.Main) {
                         this@DualPlayerEngine.tryRecoverFromError(
-                            player = playerA,
+                            player = failingPlayer,
                             error = error,
                             wasPlaying = wasPlaying
                         )
@@ -2603,25 +2708,30 @@ class DualPlayerEngine @Inject constructor(
         player.play()
     }
 
-    /** 音量淡入：从 0 渐变到 1，约 160ms，掩盖 AudioTrack 启动/重连时的瞬时爆音 */
+    /** 音量淡入：从最低可听值渐变到 1，约 160ms，掩盖 AudioTrack 启动/重连时的瞬时爆音 */
     private fun fadeInVolume(player: Player, mediaId: String) {
-        player.volume = 0f
+        internalFadeInCount.incrementAndGet()
+        player.volume = MIN_AUDIBLE_FADE_VOLUME
         scope.launch(Dispatchers.Main) {
-            val startMs = SystemClock.uptimeMillis()
-            while (true) {
-                // 播放期间切台：放弃本次淡入，不干扰新流的淡入（但音量不能停在 0）
-                if (player.currentMediaItem?.mediaId != mediaId) {
-                    if (player.volume <= 0.001f) {
-                        player.volume = lastAudibleVolume.coerceIn(0f, 1f)
+            try {
+                val startMs = SystemClock.uptimeMillis()
+                while (true) {
+                    // 播放期间切台：放弃本次淡入，不干扰新流的淡入（但音量不能停在 0）
+                    if (player.currentMediaItem?.mediaId != mediaId) {
+                        if (player.volume <= MIN_AUDIBLE_FADE_VOLUME) {
+                            player.volume = lastAudibleVolume.coerceIn(0f, 1f)
+                        }
+                        return@launch
                     }
-                    return@launch
+                    if (player.volume >= 1f) break
+                    val progress = ((SystemClock.uptimeMillis() - startMs) / 160f).coerceIn(0f, 1f)
+                    player.volume = progress.coerceAtLeast(MIN_AUDIBLE_FADE_VOLUME)
+                    delay(16)
                 }
-                if (player.volume >= 1f) break
-                val progress = ((SystemClock.uptimeMillis() - startMs) / 160f).coerceIn(0f, 1f)
-                player.volume = progress
-                delay(16)
+                player.volume = 1f
+            } finally {
+                internalFadeInCount.decrementAndGet()
             }
-            player.volume = 1f
         }
     }
 
@@ -2670,7 +2780,7 @@ class DualPlayerEngine @Inject constructor(
                     return@launch
                 }
                 val progress = ((SystemClock.uptimeMillis() - startMs) / 160f).coerceIn(0f, 1f)
-                val value = target * progress
+                val value = (target * progress).coerceAtLeast(MIN_AUDIBLE_FADE_VOLUME)
                 player.volume = value
                 lastWritten = value
                 if (progress >= 1f) break

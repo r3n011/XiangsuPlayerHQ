@@ -213,6 +213,8 @@ class MusicService : MediaLibraryService() {
     @Inject
     lateinit var bluetoothLyricsManager: com.theveloper.pixelplay.data.service.bluetooth.BluetoothLyricsManager
     @Inject
+    lateinit var rhythmHapticsController: com.theveloper.pixelplay.data.haptics.RhythmHapticsController
+    @Inject
     lateinit var audioEngineSettings: com.theveloper.pixelplay.data.service.audioengine.AudioEngineSettings
     @Inject
     lateinit var usbDacManager: com.theveloper.pixelplay.data.service.usb.UsbDacManager
@@ -402,6 +404,8 @@ class MusicService : MediaLibraryService() {
         }
     }
 
+    private var floatingLyricsSwapListener: ((Player) -> Unit)? = null
+
     private val playerSwapListener: (Player) -> Unit = { newPlayer ->
         publishMediaSessionPlayer(newPlayer, "Swapped MediaSession player to new instance.")
         replayGainProcessor.prepareForTransition(newPlayer)
@@ -525,6 +529,7 @@ class MusicService : MediaLibraryService() {
         engine.addTransitionFinishedListener(transitionFinishedListener)
 
         controller.initialize()
+        rhythmHapticsController.attach(serviceScope)
         serviceScope.launch {
             delay(DEFERRED_SERVICE_STARTUP_WORK_DELAY_MS)
             if (!isPlaybackUnloadInProgress && mediaSession != null) {
@@ -1076,7 +1081,9 @@ class MusicService : MediaLibraryService() {
 
         // 悬浮歌词：直接绑定播放器，UI 进程/ViewModel 停止更新时仍能拿到当前歌曲与进度
         floatingLyricsController.attachPlayer(engine.masterPlayer)
-        engine.addPlayerSwapListener { floatingLyricsController.attachPlayer(it) }
+        // engine 是 @Singleton，匿名 listener 没法反注册，服务每次重启都会多挂一个
+        floatingLyricsSwapListener = { floatingLyricsController.attachPlayer(it) }
+        engine.addPlayerSwapListener(floatingLyricsSwapListener!!)
 
         // 蓝牙歌词：绑定 MediaSession 并读取用户偏好
         bluetoothLyricsManager.attachMediaSession(mediaSession)
@@ -1452,7 +1459,7 @@ class MusicService : MediaLibraryService() {
     private val playerListener = object : Player.Listener {
         override fun onVolumeChanged(volume: Float) {
             replayGainProcessor.onPlayerVolumeChanged(volume)
-            if (pauseOnVolumeZeroEnabled && volume == 0f) {
+            if (pauseOnVolumeZeroEnabled && volume == 0f && !engine.isInternalFadeInActive()) {
                 val player = mediaSession?.player ?: engine.masterPlayer
                 if (player.isPlaying) {
                     player.pause()
@@ -1563,12 +1570,18 @@ class MusicService : MediaLibraryService() {
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             widgetUpdateManager.requestFullUpdate(true)
-            schedulePlaybackSnapshotPersist(immediate = timeline.isEmpty)
-            // Pre-fetch RG for the next track so the cache is warm before playback starts
-            val player = engine.masterPlayer
-            val nextIndex = player.nextMediaItemIndex
-            if (nextIndex != androidx.media3.common.C.INDEX_UNSET) {
-                runCatching { replayGainProcessor.prefetch(player.getMediaItemAt(nextIndex)) }
+            // 蓝牙歌词每换一行就 replaceMediaItem 一次：那不是队列变化，没必要每句歌词
+            // 都遍历整个队列重建快照再写 DataStore。
+            val lyricsSelfPush = reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED &&
+                bluetoothLyricsManager.isRecentSelfPush()
+            if (!lyricsSelfPush) {
+                schedulePlaybackSnapshotPersist(immediate = timeline.isEmpty)
+                // Pre-fetch RG for the next track so the cache is warm before playback starts
+                val player = engine.masterPlayer
+                val nextIndex = player.nextMediaItemIndex
+                if (nextIndex != androidx.media3.common.C.INDEX_UNSET) {
+                    runCatching { replayGainProcessor.prefetch(player.getMediaItemAt(nextIndex)) }
+                }
             }
         }
 
@@ -1743,14 +1756,18 @@ class MusicService : MediaLibraryService() {
             // Some devices/apps deliver title/artist/art after transition callback.
             // Force an immediate publish for real-time watch metadata.
             widgetUpdateManager.requestFullUpdate(true)
-            mediaSession?.let { refreshMediaSessionUiWithFollowUp(it) }
+            // 歌词自推送只改了标题：按钮配置没变，通知栏会自己随 metadata 刷新，
+            // 不必再走两次 setMediaButtonPreferences 的 follow-up 重建（每次都重解码封面）。
+            if (!bluetoothLyricsManager.isRecentSelfPush()) {
+                mediaSession?.let { refreshMediaSessionUiWithFollowUp(it) }
+                // Only recompute RG if the track actually changed — onMediaMetadataChanged
+                // also fires on queue edits (add/remove) without a track change, which would
+                // launch a redundant IO coroutine and cause a brief volume spike.
+                replayGainProcessor.onMediaMetadataChanged(mediaSession?.player?.currentMediaItem)
+            }
             // ⚡ 防回写守护：歌词广播期间若标题被其它路径改回歌名，立即重推歌词，
             //    避免通知栏在歌名与歌词之间来回切换（最长要等 500ms 轮询才纠正）。
             bluetoothLyricsManager.onExternalMetadataChanged(mediaMetadata.title?.toString())
-            // Only recompute RG if the track actually changed — onMediaMetadataChanged
-            // also fires on queue edits (add/remove) without a track change, which would
-            // launch a redundant IO coroutine and cause a brief volume spike.
-            replayGainProcessor.onMediaMetadataChanged(mediaSession?.player?.currentMediaItem)
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -1882,10 +1899,16 @@ class MusicService : MediaLibraryService() {
         //    播放快照会丢失 → 下次打开播放器无法续播上次的（在线）歌曲。
         if (!isPlaybackUnloadInProgress && isRestoringPlaybackSnapshot.not()) {
             runCatching {
-                kotlinx.coroutines.runBlocking {
-                    val snapshot = capturePlaybackSnapshotFromPlayer(playWhenReadyOverride = null)
-                    if (snapshot != null) {
-                        userPreferencesRepository.setPlaybackQueueSnapshot(snapshot)
+                // 快照只能在主线程取（要读 player）；JSON 编码 + DataStore 落盘放 IO，
+                // 并设 1s 上限 —— 这里是 onDestroy，不能让大队列的序列化拖住主线程。
+                val snapshot = capturePlaybackSnapshotFromPlayer(playWhenReadyOverride = null)
+                if (snapshot != null) {
+                    kotlinx.coroutines.runBlocking {
+                        kotlinx.coroutines.withTimeoutOrNull(1_000L) {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                userPreferencesRepository.setPlaybackQueueSnapshot(snapshot)
+                            }
+                        }
                     }
                 }
             }
@@ -1912,6 +1935,8 @@ class MusicService : MediaLibraryService() {
         bluetoothLyricsManager.stop()
 
         engine.removePlayerSwapListener(playerSwapListener)
+        floatingLyricsSwapListener?.let { engine.removePlayerSwapListener(it) }
+        floatingLyricsSwapListener = null
         engine.removeTransitionDisplayPlayerListener(transitionDisplayPlayerListener)
         engine.removeTransitionFinishedListener(transitionFinishedListener)
         engine.setOnPlayerAboutToBeReleasedListener {}

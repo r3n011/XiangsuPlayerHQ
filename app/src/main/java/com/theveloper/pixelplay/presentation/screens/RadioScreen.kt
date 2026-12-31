@@ -284,7 +284,10 @@ fun RadioScreen(
                                                 title = station.name,
                                                 artist = station.country.orEmpty().ifBlank { "Radio" },
                                                 cover = station.favicon.orEmpty(),
-                                                songId = RadioStationMedia.mediaId(station.uuid)
+                                                songId = RadioStationMedia.mediaId(station.uuid),
+                                                mimeType = if (station.isHls) {
+                                                    androidx.media3.common.MimeTypes.APPLICATION_M3U8
+                                                } else null
                                             )
                                         }
                                     )
@@ -661,7 +664,7 @@ private fun RadioStation.toSong(): Song = Song(
     contentUriString = streamUrl,
     albumArtUriString = favicon,
     duration = 0L,
-    mimeType = if (isHls) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else "audio/*",
+    mimeType = if (isHls) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else null,
     bitrate = bitrateKbps.takeIf { it > 0 }?.times(1000),
     sampleRate = null
 )

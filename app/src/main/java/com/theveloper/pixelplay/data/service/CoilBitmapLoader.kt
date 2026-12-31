@@ -16,6 +16,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import com.theveloper.pixelplay.data.diagnostics.PerformanceMetrics
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
@@ -38,7 +39,8 @@ class CoilBitmapLoader(private val context: Context, private val scope: Coroutin
     private fun loadBitmapInternal(data: Any): ListenableFuture<Bitmap> {
         val future = SettableFuture.create<Bitmap>()
 
-        scope.launch {
+        // 解码后的 toBitmap() 是整张图的拷贝（最大 1024² ARGB），不能放在 serviceScope 的主线程上
+        scope.launch(Dispatchers.IO) {
             val startNanos = System.nanoTime()
             try {
                 val request = ImageRequest.Builder(context)

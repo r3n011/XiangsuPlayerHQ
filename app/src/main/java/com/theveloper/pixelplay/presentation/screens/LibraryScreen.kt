@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Deselect
@@ -83,6 +84,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
@@ -484,7 +486,8 @@ fun LibraryScreen(
     songInfoBottomSheetViewModel: SongInfoBottomSheetViewModel = hiltViewModel(),
     neteaseDashboardViewModel: NeteaseDashboardViewModel = hiltViewModel(),
     qqMusicDashboardViewModel: QqMusicDashboardViewModel = hiltViewModel(),
-    accountsViewModel: AccountsViewModel = hiltViewModel()
+    accountsViewModel: AccountsViewModel = hiltViewModel(),
+    audioBookmarksViewModel: com.theveloper.pixelplay.presentation.viewmodel.AudioBookmarksViewModel = hiltViewModel()
 ) {
     // La recolección de estados de alto nivel se mantiene mínima.
     val context = LocalContext.current // Added context
@@ -496,6 +499,29 @@ fun LibraryScreen(
     val favoriteIds by playerViewModel.favoriteSongIds.collectAsStateWithLifecycle() // Reintroducir favoriteIds aquí
     val playlistUiState by playlistViewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope() // Mantener si se usa para acciones de UI
+    val audioBookmarks by audioBookmarksViewModel.allBookmarks.collectAsStateWithLifecycle()
+    var showBookmarksSheet by remember { mutableStateOf(false) }
+    if (showBookmarksSheet) {
+        com.theveloper.pixelplay.presentation.components.player.AudioBookmarksSheet(
+            bookmarks = audioBookmarks,
+            onDismiss = { showBookmarksSheet = false },
+            onPlay = { bookmark ->
+                scope.launch {
+                    val target = audioBookmarksViewModel.findSong(bookmark.songId)
+                    if (target != null) {
+                        playerViewModel.playSongs(listOf(target), target, "书签")
+                        showBookmarksSheet = false
+                        kotlinx.coroutines.delay(350)
+                        playerViewModel.seekTo(bookmark.timestampMs)
+                    } else {
+                        playerViewModel.sendToast("歌曲已不在媒体库中")
+                    }
+                }
+            },
+            onRename = audioBookmarksViewModel::renameBookmark,
+            onDelete = audioBookmarksViewModel::deleteBookmark,
+        )
+    }
     val syncManager = playerViewModel.syncManager
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -1111,6 +1137,15 @@ fun LibraryScreen(
                                     )
                                 }
                             }
+                        }
+                        IconButton(
+                            onClick = { showBookmarksSheet = true }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bookmarks,
+                                contentDescription = "音频书签",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                         },
                     colors = TopAppBarDefaults.topAppBarColors(

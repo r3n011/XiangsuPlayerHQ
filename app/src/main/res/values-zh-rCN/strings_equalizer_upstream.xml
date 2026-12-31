@@ -1,0 +1,37 @@
+<resources>
+    <string name="advanced_audio_title">高级音频</string>
+    <string name="advanced_audio_entry_subtitle">参数均衡器、耳机校正、交叉馈送与夜间模式</string>
+    <string name="audio_value_db">%1$s dB</string>
+    <string name="audio_value_hz">%1$s Hz</string>
+    <string name="audio_value_khz">%1$s kHz</string>
+    <string name="crossfeed_title">交叉馈送</string>
+    <string name="eq_advanced_active">已开启：%1$s</string>
+    <string name="eq_all_bands">所有频段</string>
+    <string name="eq_band_frequency_cd">%1$s 赫兹</string>
+    <string name="eq_band_gain_cd">%1$s 分贝</string>
+    <string name="eq_compare">对比</string>
+    <string name="eq_editor_compare">按住对比</string>
+    <string name="eq_editor_compare_state_adjusted">正在启用音效播放</string>
+    <string name="eq_editor_compare_state_original">正在无音效播放</string>
+    <string name="eq_editor_comparing">原声</string>
+    <string name="eq_editor_reset_band">重置到 0 dB</string>
+    <string name="eq_editor_undo">撤销</string>
+    <string name="eq_playlist_preset_active">歌单：%1$s</string>
+    <string name="eq_playlist_preset_use_personal">使用我的设置</string>
+    <string name="eq_preset_custom">自定义</string>
+    <string name="eq_presets_built_in">内置</string>
+    <string name="eq_state_edited">已修改</string>
+    <string name="eq_state_flat">声音未改变</string>
+    <string name="eq_state_not_saved">未保存</string>
+    <string name="eq_state_playlist">来自此播放列表</string>
+    <string name="eq_preset_delete_title">删除“%1$s”？</string>
+    <string name="eq_preset_delete_body">该预设也会从均衡器页面以及所有使用它的歌单中移除。此操作无法撤销。</string>
+    <string name="eq_preset_name_taken">已存在同名的预设</string>
+    <string name="eq_preset_flat">平直</string>
+    <string name="eq_preset_treble_boost">高音增强</string>
+    <string name="eq_preset_vocal">人声</string>
+    <string name="eq_sound_effects">音效</string>
+    <string name="headphone_correction_title">耳机校正</string>
+    <string name="night_mode_title">夜间模式</string>
+    <string name="parametric_eq_title">参数均衡器</string>
+</resources>

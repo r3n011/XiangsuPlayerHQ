@@ -98,6 +98,7 @@ fun AnnualReportScreen(
     HideSystemBars(activity, view)
 
     val payload = state.payload
+    val reportWebViewHolder = remember { mutableStateOf<WebView?>(null) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -116,7 +117,7 @@ fun AnnualReportScreen(
                     json = state.json,
                     year = year,
                     modifier = Modifier.fillMaxSize()
-                )
+                ) { reportWebViewHolder.value = it }
             }
 
             else -> {
@@ -145,7 +146,11 @@ fun AnnualReportScreen(
         }
 
         IconButton(
-            onClick = onClose,
+            onClick = {
+                stopReportMedia(reportWebViewHolder.value)
+                reportWebViewHolder.value = null
+                onClose()
+            },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 10.dp, end = 14.dp)
@@ -167,7 +172,12 @@ fun AnnualReportScreen(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Modifier) {
+private fun AnnualReportWebView(
+    json: String,
+    year: Int,
+    modifier: Modifier = Modifier,
+    onWebViewCreated: (WebView?) -> Unit = {}
+) {
     val context = LocalContext.current
     val jsonRef by rememberUpdatedState(json)
     var webRef by remember { mutableStateOf<WebView?>(null) }
@@ -188,6 +198,20 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(15_000L)
         pageRendered = true
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val web = webRef
+            if (web != null) {
+                stopReportMedia(web)
+                runCatching { web.stopLoading() }
+                runCatching { web.onPause() }
+                web.postDelayed({ runCatching { web.destroy() } }, 80L)
+            }
+            webRef = null
+            onWebViewCreated(null)
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -242,8 +266,7 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
                         request: WebResourceRequest?
                     ): WebResourceResponse? {
                         val uri = request?.url ?: return null
-                        if (!uri.host.equals(REPORT_ASSET_HOST, ignoreCase = true)) return null
-                        return serveReportAsset(ctx, uri)
+                        return interceptReportRequest(ctx, uri)
                     }
                 }
                 webChromeClient = object : android.webkit.WebChromeClient() {
@@ -276,6 +299,7 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
                     if (v.width > 0 && v.height > 0) applyReportFit(this)
                 }
                 webRef = this
+                onWebViewCreated(this)
             }
         },
         update = { web ->
@@ -347,7 +371,64 @@ private fun renderReportScript(json: String): String {
 
 private const val REPORT_ASSET_HOST = "appassets.androidplatform.net"
 private const val REPORT_ASSET_DIR = "annual2027"
-private const val REPORT_BASE_URL = "https://appassets.androidplatform.net/ur/rzPQ7yuR-date/radsjl5104389381"
+private const val REPORT_BASE_URL = "https://appassets.androidplatform.net/"
+private const val REPORT_CDN_PREFIX = "/ur/rzPQ7yuR-date"
+private val REPORT_EXTERNAL_HOSTS = setOf(
+    "m7.music.126.net",
+    "p1.music.126.net",
+    "p5.music.126.net",
+    "p6.music.126.net",
+    "s8.music.126.net",
+    "s9.music.126.net",
+    "vodkgeyttp9.vod.126.net",
+    "sg.music.163.com",
+)
+
+/** 退出报告/切换页面时立即停止网页里的音频/视频，避免背景乐继续播放。 */
+private fun stopReportMedia(web: WebView?) {
+    if (web == null) return
+    runCatching {
+        web.evaluateJavascript(
+            "(function(){try{var m=document.querySelectorAll('audio,video');" +
+                "for(var i=0;i<m.length;i++){try{m[i].pause();m[i].muted=true;m[i].autoplay=false;" +
+                "m[i].removeAttribute('src');m[i].load();}catch(e){}}}catch(e){}})();",
+            null
+        )
+    }
+}
+
+private fun interceptReportRequest(context: Context, uri: Uri): WebResourceResponse? {
+    val host = uri.host?.lowercase() ?: return null
+    val path = uri.path ?: "/"
+    val rel = when {
+        host == REPORT_ASSET_HOST -> when {
+            path == "/" || path.isEmpty() -> "index.html"
+            path.startsWith("$REPORT_CDN_PREFIX/") -> path.removePrefix("$REPORT_CDN_PREFIX/")
+            else -> path.trimStart('/')
+        }
+        host == "sg.music.163.com" && path.startsWith("$REPORT_CDN_PREFIX/") ->
+            path.removePrefix("$REPORT_CDN_PREFIX/")
+        host in REPORT_EXTERNAL_HOSTS -> "external/$host/${path.trimStart('/')}"
+        else -> return null
+    }
+    return serveReportAssetFile(context, rel)
+}
+
+private fun serveReportAssetFile(context: Context, rel: String): WebResourceResponse {
+    if (rel.contains("..") || rel.contains('\\')) {
+        return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    }
+    val mime = reportAssetMime(rel)
+    val encoding = if (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json")) "utf-8" else null
+    val assetPath = "$REPORT_ASSET_DIR/$rel"
+    return try {
+        val stream = context.applicationContext.assets.open(assetPath)
+        WebResourceResponse(mime, encoding, 200, "OK", mapOf("Cache-Control" to "no-cache"), stream)
+    } catch (e: Exception) {
+        Timber.tag("AnnualReport").w(e, "Missing report asset: %s", assetPath)
+        WebResourceResponse(mime, encoding, 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    }
+}
 
 /** 网易样式年度回顾（本地播放数据版）：HTML 内直接注入 AnnualReportPayload。 */
 private fun buildReportHtml(context: Context, json: String): String {

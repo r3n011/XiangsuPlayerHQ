@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
@@ -168,6 +170,7 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                 }
                 val navBarBlurEnabled by playerViewModel.navBarBlurEnabled.collectAsStateWithLifecycle()
                 val disableBlurAllOver by playerViewModel.disableBlurAllOver.collectAsStateWithLifecycle()
+                val miniSwipeToSkip by playerViewModel.miniPlayerSwipeToSkip.collectAsStateWithLifecycle()
                 MiniPlayerContentInternal(
                     song = activeSong, // Use activeSong
                     isPlaying = infrequentPlayerState.isPlaying,
@@ -189,7 +192,21 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                         } else {
                             Modifier
                         }
-                    ),
+                    ).pointerInput(miniSwipeToSkip, isMiniPlayerVisible) {
+                        if (!miniSwipeToSkip || !isMiniPlayerVisible) return@pointerInput
+                        var dragged = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragged = 0f },
+                            onDragEnd = {
+                                if (dragged < -120f) playerViewModel.nextSong()
+                                else if (dragged > 120f) playerViewModel.previousSong()
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragged += dragAmount
+                            },
+                        )
+                    },
                     currentPositionProvider = currentPositionProvider,
                     totalDurationProvider = { infrequentPlayerState.totalDuration },
                     expansionFractionProvider = expansionFractionProvider,

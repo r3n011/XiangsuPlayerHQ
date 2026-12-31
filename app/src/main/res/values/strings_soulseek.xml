@@ -50,4 +50,12 @@
     <string name="soulseek_share_error_consent">Please read and accept the sharing disclosure first</string>
     <string name="soulseek_share_error_folder">Choose a folder to share first</string>
     <string name="soulseek_share_error_account_invalid">Username and password cannot be empty</string>
+
+    <!-- Streaming playback status / errors -->
+    <string name="soulseek_queued_at">Queued #%1$d…</string>
+    <string name="soulseek_buffering">Buffering…</string>
+    <string name="soulseek_trying_alternate">Trying another peer…</string>
+    <string name="soulseek_play_failed">The peer is queued or not responding. Try again or pick another result.</string>
+    <string name="soulseek_play_failed_all">No peer could deliver this file right now. Try again later.</string>
+    <string name="soulseek_playback_interrupted">P2P stream interrupted</string>
 </resources>

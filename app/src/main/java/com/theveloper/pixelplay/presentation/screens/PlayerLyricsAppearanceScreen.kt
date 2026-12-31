@@ -15,6 +15,11 @@ import com.theveloper.pixelplay.data.preferences.MiniPlayerStyle
 import com.theveloper.pixelplay.data.preferences.MINI_PLAYER_STYLE_PREF_KEY
 import com.theveloper.pixelplay.data.preferences.MINI_PLAYER_CORNER_RADIUS_PREF_KEY
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.theveloper.pixelplay.ui.theme.LyricsFontDisplayNames
+import com.theveloper.pixelplay.ui.theme.LyricsFontFamilies
 import kotlinx.coroutines.flow.map
 import com.theveloper.pixelplay.data.ai.provider.AiProvider
 import java.util.Locale
@@ -1173,6 +1178,148 @@ fun PlayerLyricsAppearanceScreen(
                         onCheckedChange = { settingsViewModel.setShowLyricsTrackInfo(it) },
                         leadingIcon = { Icon(painterResource(R.drawable.rounded_music_note_24), null, tint = MaterialTheme.colorScheme.secondary) }
                     )
+
+                    // ── 上游风格歌词排版设置：字体 / 字号 / 对齐 / 当前行放大 / 字重 / 描边 ──
+                    val lyricsFontSizePref by remember(context) {
+                        context.dataStore.data.map { it[stringPreferencesKey("lyrics_font_size")] ?: "DEFAULT" }
+                    }.collectAsStateWithLifecycle(initialValue = "DEFAULT")
+                    val lyricsFontFamilyPref by remember(context) {
+                        context.dataStore.data.map { it[stringPreferencesKey("lyrics_font_family")] ?: "DEFAULT" }
+                    }.collectAsStateWithLifecycle(initialValue = "DEFAULT")
+                    val lyricsAlignmentPref by remember(context) {
+                        context.dataStore.data.map { it[stringPreferencesKey("lyrics_alignment")] ?: "left" }
+                    }.collectAsStateWithLifecycle(initialValue = "left")
+                    val lyricsExtraSize by remember(context) {
+                        context.dataStore.data.map { it[floatPreferencesKey("lyrics_current_extra_size_sp")] ?: 0f }
+                    }.collectAsStateWithLifecycle(initialValue = 0f)
+                    val lyricsWeightPref by remember(context) {
+                        context.dataStore.data.map { it[intPreferencesKey("lyrics_text_weight")] ?: 0 }
+                    }.collectAsStateWithLifecycle(initialValue = 0)
+                    val lyricsEffectPref by remember(context) {
+                        context.dataStore.data.map { it[stringPreferencesKey("lyrics_text_effect")] ?: "FILLED" }
+                    }.collectAsStateWithLifecycle(initialValue = "FILLED")
+                    var lyricsExtraDraft by remember(lyricsExtraSize) { mutableStateOf(lyricsExtraSize) }
+                    val lyricsLetterSpacing by remember(context) {
+                        context.dataStore.data.map { it[floatPreferencesKey("lyrics_letter_spacing_em")] ?: 0f }
+                    }.collectAsStateWithLifecycle(initialValue = 0f)
+                    val lyricsLineSpacing by remember(context) {
+                        context.dataStore.data.map { it[floatPreferencesKey("lyrics_line_spacing_multiplier")] ?: 1.4f }
+                    }.collectAsStateWithLifecycle(initialValue = 1.4f)
+                    var lyricsLetterDraft by remember(lyricsLetterSpacing) { mutableStateOf(lyricsLetterSpacing) }
+                    var lyricsLineDraft by remember(lyricsLineSpacing) { mutableStateOf(lyricsLineSpacing) }
+
+                    SettingsSubsection(title = "歌词排版") {
+                        ThemeSelectorItem(
+                            label = "歌词字体",
+                            description = "当前歌词行与未唱行共用字体",
+                            options = LyricsFontFamilies.keys.associateWith { LyricsFontDisplayNames[it] ?: it },
+                            selectedKey = lyricsFontFamilyPref,
+                            onSelectionChanged = { key ->
+                                startupScope.launch {
+                                    context.dataStore.edit { it[stringPreferencesKey("lyrics_font_family")] = key }
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) }
+                        )
+                        ThemeSelectorItem(
+                            label = "歌词字号",
+                            description = "切歌与歌词载入时实时生效",
+                            options = linkedMapOf(
+                                "SMALL" to "小",
+                                "DEFAULT" to "默认",
+                                "LARGE" to "大",
+                                "EXTRA_LARGE" to "超大"
+                            ),
+                            selectedKey = lyricsFontSizePref,
+                            onSelectionChanged = { key ->
+                                startupScope.launch {
+                                    context.dataStore.edit { it[stringPreferencesKey("lyrics_font_size")] = key }
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.FormatSize, null, tint = MaterialTheme.colorScheme.secondary) }
+                        )
+                        ThemeSelectorItem(
+                            label = "对齐方式",
+                            description = "左对齐 / 居中 / 右对齐",
+                            options = linkedMapOf("left" to "左对齐", "center" to "居中", "right" to "右对齐"),
+                            selectedKey = lyricsAlignmentPref,
+                            onSelectionChanged = { key ->
+                                startupScope.launch {
+                                    context.dataStore.edit { it[stringPreferencesKey("lyrics_alignment")] = key }
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Explore, null, tint = MaterialTheme.colorScheme.secondary) }
+                        )
+                        SliderSettingsItem(
+                            label = "当前行放大",
+                            value = lyricsExtraDraft,
+                            valueRange = 0f..12f,
+                            steps = 11,
+                            onValueChange = { lyricsExtraDraft = it },
+                            onValueChangeFinished = {
+                                startupScope.launch {
+                                    context.dataStore.edit {
+                                        it[floatPreferencesKey("lyrics_current_extra_size_sp")] = lyricsExtraDraft.coerceIn(0f, 12f)
+                                    }
+                                }
+                            },
+                            valueText = { value -> "+${"%.1f".format(value)} sp" }
+                        )
+                        SliderSettingsItem(
+                            label = "字间距",
+                            value = lyricsLetterDraft,
+                            valueRange = 0f..0.2f,
+                            steps = 19,
+                            onValueChange = { lyricsLetterDraft = it },
+                            onValueChangeFinished = {
+                                startupScope.launch {
+                                    context.dataStore.edit {
+                                        it[floatPreferencesKey("lyrics_letter_spacing_em")] = lyricsLetterDraft.coerceIn(0f, 0.2f)
+                                    }
+                                }
+                            },
+                            valueText = { value -> "${"%.2f".format(value)} em" }
+                        )
+                        SliderSettingsItem(
+                            label = "行间距",
+                            value = lyricsLineDraft,
+                            valueRange = 1.0f..2.0f,
+                            steps = 19,
+                            onValueChange = { lyricsLineDraft = it },
+                            onValueChangeFinished = {
+                                startupScope.launch {
+                                    context.dataStore.edit {
+                                        it[floatPreferencesKey("lyrics_line_spacing_multiplier")] = lyricsLineDraft.coerceIn(1.0f, 2.0f)
+                                    }
+                                }
+                            },
+                            valueText = { value -> "${"%.2f".format(value)}×" }
+                        )
+                        ThemeSelectorItem(
+                            label = "未唱行字重",
+                            description = "自动会随演唱状态切换粗细",
+                            options = linkedMapOf("0" to "自动", "400" to "常规", "500" to "中等", "700" to "粗体"),
+                            selectedKey = lyricsWeightPref.toString(),
+                            onSelectionChanged = { key ->
+                                startupScope.launch {
+                                    context.dataStore.edit { it[intPreferencesKey("lyrics_text_weight")] = key.toIntOrNull() ?: 0 }
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Bolt, null, tint = MaterialTheme.colorScheme.secondary) }
+                        )
+                        ThemeSelectorItem(
+                            label = "文字效果",
+                            description = "填充或描边显示歌词",
+                            options = linkedMapOf("FILLED" to "填充", "OUTLINE" to "描边"),
+                            selectedKey = lyricsEffectPref,
+                            onSelectionChanged = { key ->
+                                startupScope.launch {
+                                    context.dataStore.edit { it[stringPreferencesKey("lyrics_text_effect")] = key }
+                                }
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.BlurOn, null, tint = MaterialTheme.colorScheme.secondary) }
+                        )
+                    }
                 }
 
             // 底部避让迷你播放条

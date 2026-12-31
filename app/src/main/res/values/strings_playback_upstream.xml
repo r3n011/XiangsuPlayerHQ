@@ -1,0 +1,155 @@
+<resources>
+    <string name="setcat_keep_screen_awake_title">Keep screen awake while playing</string>
+    <string name="setcat_keep_screen_awake_subtitle">Prevents the screen from sleeping while music is actively playing and the app is in the foreground.</string>
+    <string name="setcat_toast_battery_already_disabled">Battery optimization is already disabled</string>
+    <string name="setcat_toast_battery_settings_unavailable">Could not open battery settings</string>
+
+    <string name="long_audio_resume_title">Resume long audio</string>
+    <string name="long_audio_resume_desc">Continue audiobooks, podcasts and mixes where you left them.</string>
+    <string name="long_audio_resume_mode_off">Off</string>
+    <string name="long_audio_resume_mode_off_desc">Songs always start from the beginning.</string>
+    <string name="long_audio_resume_mode_ask">Ask</string>
+    <string name="long_audio_resume_mode_ask_desc">Starts from the beginning and offers to continue.</string>
+    <string name="long_audio_resume_mode_automatic">Automatic</string>
+    <string name="long_audio_resume_mode_automatic_desc">Continues without asking.</string>
+    <string name="long_audio_resume_min_length">Minimum length</string>
+    <string name="long_audio_resume_minutes">%1$d min</string>
+    <string name="long_audio_resume_rewind">Rewind on resume</string>
+    <string name="long_audio_resume_rewind_desc">Go back a little to pick up the thread.</string>
+    <string name="long_audio_resume_rewind_none">No rewind</string>
+    <string name="long_audio_resume_prompt">Continue from %1$s?</string>
+    <string name="long_audio_resume_continue">Continue</string>
+    <string name="long_audio_resume_start_over">Start over</string>
+
+    <string name="engine_skip_silence_title">Skip silence</string>
+    <string name="engine_skip_silence_subtitle">Skips quiet parts at the start, end and middle of songs. Not applied with 32-bit float or bit-perfect output.</string>
+    <string name="engine_playback_extras_section">Playback extras</string>
+    <string name="engine_rhythm_haptics_title">Rhythm haptics</string>
+    <string name="engine_rhythm_haptics_subtitle">Your phone vibrates along with the music.</string>
+    <string name="engine_rhythm_haptics_unsupported">This device can\'t vibrate along with music.</string>
+    <string name="engine_loudness_analysis_title">Analyze loudness of untagged songs</string>
+    <string name="engine_loudness_analysis_subtitle">Measures songs without ReplayGain tags while your phone charges, so ReplayGain evens them out too.</string>
+    <string name="engine_loudness_scan_now_title">Analyze now</string>
+    <string name="engine_loudness_scan_started">Loudness analysis started</string>
+    <string name="engine_loudness_scan_waiting_battery">Starts once the battery is no longer low</string>
+    <string name="engine_loudness_scan_running_title">Analyzing loudness…</string>
+    <plurals name="engine_loudness_scan_now_subtitle">
+        <item quantity="one">%1$d song measured. Analyze the rest now instead of waiting for the charger.</item>
+        <item quantity="other">%1$d songs measured. Analyze the rest now instead of waiting for the charger.</item>
+    </plurals>
+    <plurals name="engine_loudness_scan_running_subtitle">
+        <item quantity="one">%1$d of %2$d song checked</item>
+        <item quantity="other">%1$d of %2$d songs checked</item>
+    </plurals>
+
+    <string name="surround_downmix_title">Surround volume in stereo</string>
+    <string name="surround_downmix_desc">How loud 5.1 and 7.1 songs play on stereo speakers and headphones.</string>
+    <string name="surround_downmix_clip_safe">Clip-safe</string>
+    <string name="surround_downmix_clip_safe_desc">The quietest. Peaks always fit without being changed.</string>
+    <string name="surround_downmix_balanced">Balanced</string>
+    <string name="surround_downmix_balanced_desc">4.6 dB louder. The loudest peaks are softened.</string>
+    <string name="surround_downmix_full">Full</string>
+    <string name="surround_downmix_full_desc">7.7 dB louder. Peaks are softened more often.</string>
+
+    <string name="setcat_bluetooth_autoplay_title">Bluetooth auto play</string>
+    <string name="setcat_bluetooth_autoplay_subtitle">Start playing when Bluetooth headphones or speakers connect.</string>
+    <string name="setcat_bluetooth_autoplay_source_title">When Bluetooth connects</string>
+    <string name="setcat_bluetooth_autoplay_source_description">What starts when your headphones connect.</string>
+    <string name="setcat_bluetooth_autoplay_source_last">Resume last queue</string>
+    <string name="setcat_bluetooth_autoplay_source_shuffle">Shuffle all songs</string>
+    <string name="setcat_bluetooth_autoplay_source_missing">Playlist unavailable — the last queue will play</string>
+    <string name="setcat_bluetooth_autoplay_permission_required">Bluetooth permission is needed to detect connections</string>
+
+    <string name="setcat_qs_tile_section">Quick Settings tile</string>
+    <string name="setcat_qs_tile_source_title">Play music tile</string>
+    <string name="setcat_qs_tile_hint">What the Play music Quick Settings tile starts.</string>
+    <string name="tile_play_music">Play music</string>
+    <string name="automation_allow_title">Allow automation apps</string>
+    <string name="automation_allow_subtitle">Let Tasker, Automate, MacroDroid and similar apps control playback. Any app on the device can then send playback commands to PixelPlay.</string>
+
+    <string name="setcat_smart_crossfade_title">Smart crossfade</string>
+    <string name="setcat_smart_crossfade_subtitle">Match the crossfade length to the songs\' tempo when their BPM tags are compatible.</string>
+    <string name="setcat_play_fade_duration">Fade in on play</string>
+    <string name="setcat_play_fade_duration_desc">How long playback fades in after you press play.</string>
+    <string name="setcat_pause_fade_duration">Fade out on pause</string>
+    <string name="setcat_pause_fade_duration_desc">How long playback fades out before pausing.</string>
+    <string name="setcat_play_pause_fade_duration_value">%1$d ms</string>
+
+    <string name="setcat_playback_speed">Playback speed</string>
+    <string name="playback_speed_description">Pitch stays the same. Applies to everything you play.</string>
+    <string name="playback_speed_value">%1$s×</string>
+    <string name="playback_speed_multiplier_suffix">×</string>
+    <string name="playback_speed_state_description">%1$s× speed</string>
+    <string name="playback_speed_decrease">Decrease playback speed</string>
+    <string name="playback_speed_increase">Increase playback speed</string>
+    <string name="playback_speed_presets">Presets</string>
+    <string name="playback_speed_custom_action">Enter exact speed</string>
+    <string name="playback_speed_custom_title">Exact playback speed</string>
+    <string name="playback_speed_custom_field_label">Speed</string>
+    <string name="playback_speed_custom_error">Enter a speed from %1$s× to %2$s×</string>
+    <string name="playback_speed_custom_supporting">From %1$s× to %2$s×, up to two decimals</string>
+    <string name="playback_speed_current_song_only">This song only</string>
+    <string name="playback_speed_current_song_only_description">Other songs play at your usual speed.</string>
+
+    <string name="setcat_audio_output_mode_title">Audio output mode</string>
+    <string name="setcat_audio_output_mode_description">Choose how decoded PCM is sent to Android. Changing mode briefly restarts the audio output.</string>
+    <string name="setcat_audio_output_mode_system_default">System default</string>
+    <string name="setcat_audio_output_mode_system_default_description">Best compatibility. Android may mix or resample audio.</string>
+    <string name="setcat_audio_output_mode_direct">Direct output (experimental)</string>
+    <string name="setcat_audio_output_mode_direct_description">Attempts to use the same sample rate as the audio on most devices to avoid unnecessary resampling.</string>
+    <string name="setcat_audio_output_mode_pcm_float">32-bit float PCM</string>
+    <string name="setcat_audio_output_mode_pcm_float_description">More processing headroom for high-resolution PCM. Android may still resample it.</string>
+    <string name="setcat_audio_output_mode_pcm_float_unsupported">Unavailable because this device could not initialize a PCM_FLOAT AudioTrack.</string>
+    <string name="setcat_audio_output_mode_bit_perfect_usb">Bit-perfect USB (experimental)</string>
+    <string name="setcat_audio_output_mode_bit_perfect_usb_description">Sends each track to a USB DAC unchanged, at its own sample rate.</string>
+    <string name="setcat_audio_output_mode_bit_perfect_usb_unsupported">Requires Android 14 or newer and PCM_FLOAT output support.</string>
+
+    <string name="shuffle_mode_title">Shuffle mode</string>
+    <string name="shuffle_mode_current_queue">Current queue</string>
+    <string name="shuffle_mode_library">Whole library</string>
+    <string name="shuffle_mode_current_queue_description">Mix the songs in the current queue. The playing song moves to the start.</string>
+    <string name="shuffle_mode_library_description">Keep this song playing, then shuffle your entire music library.</string>
+    <string name="shuffle_mode_search_description">Choose between the current queue and the whole music library</string>
+    <string name="shuffle_mode_note">Applies the next time you turn shuffle on.</string>
+    <string name="shuffle_mode_library_queue_name">All songs</string>
+    <string name="shuffle_mode_preview">See how it works</string>
+    <string name="shuffle_mode_before">Original order</string>
+    <string name="shuffle_mode_after">After shuffle</string>
+    <string name="shuffle_mode_keeps_playing">Current song keeps playing</string>
+    <string name="shuffle_mode_replay">Replay example</string>
+    <string name="shuffle_mode_library_preview_description">The queue becomes your whole library. The playing song moves to the start and every other song follows in random order.</string>
+    <string name="shuffle_mode_current_queue_preview_description">The playing song moves to the start. The other queued songs follow in random order.</string>
+    <string name="shuffle_mode_preview_apply_current_queue">Only your queue is mixed. The playing song moves to the start.</string>
+    <string name="shuffle_mode_preview_apply_library">Your whole library joins the queue and the playing song moves to the start.</string>
+    <string name="shuffle_mode_step_apply">Applying %1$s</string>
+    <plurals name="shuffle_mode_preview_before">
+        <item quantity="one">Your queue has %1$d song. The rest of your library isn’t part of it.</item>
+        <item quantity="other">Your queue has %1$d songs. The rest of your library isn’t part of it.</item>
+    </plurals>
+    <plurals name="shuffle_mode_preview_after_current_queue">
+        <item quantity="one">Same %1$d song, right after the playing song.</item>
+        <item quantity="other">Same %1$d songs, new order, right after the playing song.</item>
+    </plurals>
+    <plurals name="shuffle_mode_preview_after_library">
+        <item quantity="one">%1$d song plays right after the playing song.</item>
+        <item quantity="other">All %1$d songs are mixed together, right after the playing song.</item>
+    </plurals>
+    <string name="shuffle_rule_favor_liked_title">Favor liked songs</string>
+    <string name="shuffle_rule_favor_liked_subtitle">Shuffle plays your liked songs earlier more often</string>
+    <string name="shuffle_rule_spread_artists_title">Spread out artists</string>
+    <string name="shuffle_rule_spread_artists_subtitle">Shuffle avoids playing the same artist twice in a row</string>
+
+    <string name="search_continuous_playback">Continuous playback from search</string>
+    <string name="search_continuous_playback_description">When you play a search result, play the rest of your library after the matching songs.</string>
+    <string name="search_continuous_playback_unavailable">Couldn’t load the rest of the library. Playing search results only.</string>
+
+    <string name="settings_circular_queue_title">Circular queue playback</string>
+    <string name="settings_circular_queue_subtitle">When the queue ends, keep playing from the first song</string>
+    <string name="settings_keep_playing_title">Keep playing</string>
+    <string name="settings_keep_playing_subtitle">When the queue is about to end, add similar songs. Songs from Navidrome / Subsonic use your server\'s suggestions.</string>
+    <string name="keep_playing_circular_queue_note">Unavailable while %1$s is on</string>
+    <string name="keep_playing_added_label">Added by Keep playing</string>
+    <string name="keep_playing_clear_action">Clear Keep playing songs</string>
+    <string name="keep_playing_start_radio">Start radio</string>
+    <string name="keep_playing_radio_queue_name">%1$s radio</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_card_continue_listening">Continue listening</string>
+    <string name="home_card_jump_back_in">Jump back in</string>
+    <string name="home_card_recently_added">Recently added</string>
+    <string name="home_continue_track_of">Track %1$d of %2$d</string>
+    <string name="home_continue_time_left">%1$s left</string>
+    <string name="home_continue_resume">Resume</string>
+    <string name="home_jump_back_in_title">Jump back in</string>
+    <string name="home_recently_added_title">Recently added</string>
+    <string name="home_recently_added_play_cd">Play all recently added</string>
+    <string name="home_recently_play_song">Play %1$s</string>
+</resources>

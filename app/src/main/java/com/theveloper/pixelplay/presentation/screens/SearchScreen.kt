@@ -149,6 +149,7 @@ import com.theveloper.pixelplay.data.model.SearchHistoryItem
 import com.theveloper.pixelplay.data.soulseek.SoulseekConnectionState
 import com.theveloper.pixelplay.data.soulseek.SoulseekFormatFilter
 import com.theveloper.pixelplay.data.soulseek.SoulseekSearchResult
+import com.theveloper.pixelplay.data.soulseek.SoulseekStreamPolicy
 import com.theveloper.pixelplay.data.model.SearchResultItem
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.presentation.components.AutoScrollingText
@@ -165,6 +166,8 @@ import com.theveloper.pixelplay.presentation.viewmodel.LxUiState
 import com.theveloper.pixelplay.presentation.viewmodel.QQMusicViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.QQSearchUiState
 import com.theveloper.pixelplay.presentation.viewmodel.BilibiliMusicViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.SoulseekLoadingPhase
+import com.theveloper.pixelplay.presentation.viewmodel.SoulseekPlayError
 import com.theveloper.pixelplay.presentation.viewmodel.SoulseekViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.SoulseekUiState
 import com.theveloper.pixelplay.presentation.viewmodel.BilibiliUiState
@@ -1222,13 +1225,26 @@ fun SearchScreen(
                                     onFilterChange = { soulseekViewModel.setFilter(it) },
                                     onFreeSlotsChange = { soulseekViewModel.setFreeSlotsOnly(it) },
                                     onPlayResult = { result ->
-                                        soulseekViewModel.playResult(result) { url, title, artist, cover, songId ->
-                                            playerViewModel.playUrl(url, title, artist, cover, songId)
+                                        soulseekViewModel.playResult(result) { url, opened, songId ->
+                                            playerViewModel.playUrl(
+                                                url = url,
+                                                title = opened.parsedTitle(),
+                                                artist = opened.parsedArtist(),
+                                                cover = "",
+                                                songId = songId,
+                                                // 搜索结果自带的格式信息直接写入歌曲，音质标签无需再探测播放地址
+                                                mimeType = SoulseekStreamPolicy.mimeTypeFor(opened.extension),
+                                                bitrate = opened.bitrateKbps.takeIf { it > 0 },
+                                                sampleRate = opened.sampleRateHz.takeIf { it > 0 },
+                                            )
                                         }
                                     },
                                     currentPlayingSongId = stablePlayerState.currentSong?.id,
                                     isPlaying = stablePlayerState.isPlaying,
                                     loadingSongId = soulseekState.loadingSongId,
+                                    loadingLabel = soulseekLoadingLabel(soulseekState),
+                                    onRetryPlay = { soulseekViewModel.retryLastAttempt() },
+                                    playError = soulseekState.error,
                                     stableIdFn = { soulseekViewModel.getStableSongId(it) }
                                 )
                             } else if (isEmpty as Boolean) {
@@ -3443,6 +3459,16 @@ private fun UnifiedOnlineSongItem(
     )
 }
 
+/** 加载行的文案：连接 / 排队第 N 位 / 缓冲中，备选 peer 时点明。 */
+@Composable
+private fun soulseekLoadingLabel(state: SoulseekUiState): String = when {
+    state.loadingAlternate -> stringResource(R.string.soulseek_trying_alternate)
+    state.loadingPhase == SoulseekLoadingPhase.QUEUED && state.loadingQueuePlace > 0 ->
+        stringResource(R.string.soulseek_queued_at, state.loadingQueuePlace)
+    state.loadingPhase == SoulseekLoadingPhase.BUFFERING -> stringResource(R.string.soulseek_buffering)
+    else -> stringResource(R.string.soulseek_connecting_peer)
+}
+
 @Composable
 private fun SoulseekSearchResults(
     state: SoulseekUiState,
@@ -3455,6 +3481,9 @@ private fun SoulseekSearchResults(
     currentPlayingSongId: String?,
     isPlaying: Boolean,
     loadingSongId: String?,
+    loadingLabel: String,
+    onRetryPlay: () -> Unit,
+    playError: SoulseekPlayError?,
     stableIdFn: (SoulseekSearchResult) -> String,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -3509,6 +3538,41 @@ private fun SoulseekSearchResults(
                 }
             }
             else -> Unit
+        }
+
+        // 点播放失败的原因：以前只写进 state.error 却从未渲染，表现为「点了没反应」
+        if (playError != null) {
+            val message = stringResource(
+                when (playError) {
+                    SoulseekPlayError.PEER_UNAVAILABLE -> R.string.soulseek_play_failed
+                    SoulseekPlayError.ALL_PEERS_FAILED -> R.string.soulseek_play_failed_all
+                }
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.PriorityHigh,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TextButton(onClick = onRetryPlay) {
+                    Text(stringResource(R.string.soulseek_retry))
+                }
+            }
         }
 
         Row(
@@ -3594,7 +3658,7 @@ private fun SoulseekSearchResults(
                             isPlaying = isPlaying && currentPlayingSongId == stableId,
                             isCurrentSong = currentPlayingSongId == stableId,
                             showLoading = loadingSongId == result.id,
-                            loadingLabel = stringResource(R.string.soulseek_connecting_peer),
+                            loadingLabel = loadingLabel,
                             onClick = { onPlayResult(result) }
                         )
                     }

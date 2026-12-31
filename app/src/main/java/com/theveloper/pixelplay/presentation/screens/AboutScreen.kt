@@ -1091,6 +1091,8 @@ private fun ContributorAvatar(
                     placeholderResId = iconRes ?: R.drawable.ic_music_placeholder,
                     errorResId = R.drawable.rounded_broken_image_24,
                     targetSize = Size(96, 96),
+                    // 下面要 toBitmap() 读像素，硬件位图不能拷到软件画布
+                    allowHardware = false,
                     onState = { state ->
                         if (state is AsyncImagePainter.State.Success) {
                             cachedBitmap = state.result.drawable.toBitmap().asImageBitmap()
@@ -1445,6 +1447,7 @@ private fun AcknowledgementsCard(modifier: Modifier = Modifier) {
     val rhythmUrl = "https://github.com/cromaguy/Rhythm"
     val yoPlayerUrl = "https://github.com/RDKGL/YoPlayer"
     val musicLiUrl = "https://github.com/dr-liki/MusicLi"
+    val lyricKtUrl = "https://github.com/Zennmn/LyricKt"
 
     Surface(
         modifier = modifier,
@@ -1480,6 +1483,14 @@ private fun AcknowledgementsCard(modifier: Modifier = Modifier) {
             }
 
             Spacer(modifier = Modifier.height(14.dp))
+
+            AcknowledgementItem(
+                description = stringResource(R.string.about_acknowledgements_lyrickt_desc),
+                url = lyricKtUrl,
+                context = context
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             AcknowledgementItem(
                 description = stringResource(R.string.about_acknowledgements_yoplayer_desc),

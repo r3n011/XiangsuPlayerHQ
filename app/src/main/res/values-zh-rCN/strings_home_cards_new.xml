@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_card_continue_listening">继续收听</string>
+    <string name="home_card_jump_back_in">继续探索</string>
+    <string name="home_card_recently_added">最近添加</string>
+    <string name="home_continue_track_of">第 %1$d / %2$d 首</string>
+    <string name="home_continue_time_left">剩余 %1$s</string>
+    <string name="home_continue_resume">继续播放</string>
+    <string name="home_jump_back_in_title">继续探索</string>
+    <string name="home_recently_added_title">最近添加</string>
+    <string name="home_recently_added_play_cd">播放全部最近添加</string>
+    <string name="home_recently_play_song">播放 %1$s</string>
+</resources>

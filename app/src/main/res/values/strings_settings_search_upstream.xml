@@ -1,0 +1,10 @@
+<resources>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_recent_title">Recent searches</string>
+    <string name="settings_search_clear_history">Clear</string>
+    <string name="settings_search_remove_recent">Remove %1$s</string>
+    <string name="settings_search_suggestions_title">Try searching for</string>
+    <string name="settings_search_section_top_matches">Best matches</string>
+    <string name="settings_search_section_related">Related settings</string>
+    <string name="settings_search_no_results_query">No settings found for “%1$s”</string>
+</resources>

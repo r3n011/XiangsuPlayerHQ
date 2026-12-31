@@ -30,9 +30,10 @@ data class TrackAnalysis(
     val barMs: Double get() = BeatGridMath.barMs(bpm, barBeats)
     val hasBeatGrid: Boolean get() = bpm != null
 
-    /** 整曲平均能量（0..1），用于风格判定。 */
-    val averageEnergy: Double
-        get() = if (energyCurve.isEmpty()) 0.0 else energyCurve.average()
+    /** 整曲平均能量（0..1），用于风格判定。首次访问后缓存：过渡引擎每 tick / 每混音帧都会读它。 */
+    val averageEnergy: Double by lazy {
+        if (energyCurve.isEmpty()) 0.0 else energyCurve.average()
+    }
 
     companion object {
         const val ENERGY_WINDOW_MS = 20L

@@ -40,6 +40,14 @@ import com.theveloper.pixelplay.data.preferences.ThemePreferencesRepository
 import com.theveloper.pixelplay.data.preferences.PlayerBackgroundMode
 import com.theveloper.pixelplay.data.preferences.TabletPlayerLayout
 import com.theveloper.pixelplay.data.preferences.PlayerStyle
+import com.theveloper.pixelplay.data.preferences.PlaybackExtrasPreferences
+import com.theveloper.pixelplay.data.preferences.LongAudioResumeMode
+import com.theveloper.pixelplay.data.preferences.LongAudioResumeSettings
+import com.theveloper.pixelplay.data.preferences.SurroundDownmixLevel
+import com.theveloper.pixelplay.data.preferences.AutoPlaySource
+import com.theveloper.pixelplay.data.preferences.PlayPauseFadeDurations
+import com.theveloper.pixelplay.data.preferences.ShuffleMode
+import com.theveloper.pixelplay.data.preferences.AudioOutputMode
 import com.theveloper.pixelplay.presentation.components.PlayerProgressStyle
 import com.theveloper.pixelplay.presentation.components.PlayerThumbStyle
 import com.theveloper.pixelplay.data.repository.LyricsRepository
@@ -180,6 +188,36 @@ data class SettingsUiState(
     val minTracksPerAlbum: Int = 1,
     val replayGainEnabled: Boolean = false,
     val replayGainUseAlbumGain: Boolean = false,
+    val keepScreenAwakeWhilePlaying: Boolean = false,
+    val longAudioResumeSettings: LongAudioResumeSettings = LongAudioResumeSettings(),
+    val surroundDownmixLevel: SurroundDownmixLevel = SurroundDownmixLevel.CLIP_SAFE,
+    val loudnessAnalysisEnabled: Boolean = false,
+    val skipSilenceEnabled: Boolean = false,
+    val rhythmHapticsEnabled: Boolean = false,
+    val bluetoothAutoPlay: Boolean = false,
+    val bluetoothAutoPlaySource: AutoPlaySource = AutoPlaySource.DEFAULT,
+    val qsTilePlaySource: AutoPlaySource = AutoPlaySource.DEFAULT,
+    val allowAutomationApps: Boolean = false,
+    val smartCrossfadeEnabled: Boolean = false,
+    val playPauseFadeDurations: PlayPauseFadeDurations = PlayPauseFadeDurations(),
+    val shuffleMode: ShuffleMode = ShuffleMode.CURRENT_QUEUE,
+    val shuffleFavorLiked: Boolean = false,
+    val shuffleSpreadArtists: Boolean = false,
+    val searchContinuousPlayback: Boolean = false,
+    val circularQueuePlayback: Boolean = false,
+    val keepPlayingSimilarSongs: Boolean = false,
+    val audioOutputMode: AudioOutputMode = AudioOutputMode.SYSTEM_DEFAULT,
+    val miniPlayerSwipeToSkip: Boolean = true,
+    val swipeToQueueAction: com.theveloper.pixelplay.data.preferences.SwipeToQueueAction =
+        com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.DEFAULT,
+    val songTapAction: com.theveloper.pixelplay.data.preferences.SongTapAction =
+        com.theveloper.pixelplay.data.preferences.SongTapAction.DEFAULT,
+    val songMenu: com.theveloper.pixelplay.data.preferences.SongMenu =
+        com.theveloper.pixelplay.data.preferences.SongMenu.DEFAULT,
+    val autoplayOnSkip: Boolean = false,
+    val previousButtonBehavior: com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior =
+        com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior.DEFAULT,
+    val chapterSkipEnabled: Boolean = true,
     val isSafeTokenLimitEnabled: Boolean = true,
     val showScrollbar: Boolean = true,
     val songFilterEnabled: Boolean = false,
@@ -343,11 +381,314 @@ class SettingsViewModel @Inject constructor(
     private val backupManager: BackupManager,
     @ApplicationContext private val context: Context,
     private val audioEngineSettings: com.theveloper.pixelplay.data.service.audioengine.AudioEngineSettings,
+    private val playbackExtrasPreferences: PlaybackExtrasPreferences,
+    private val playlistPreferencesRepository: com.theveloper.pixelplay.data.preferences.PlaylistPreferencesRepository,
     private val lxJsEngine: LxJsEngine
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    // 设置搜索历史（与上游一致：最近优先、可单条删除、可清空）
+    private val searchHistoryPrefs = context.getSharedPreferences("settings_search_history", Context.MODE_PRIVATE)
+    private val _settingsSearchHistory = MutableStateFlow(
+        searchHistoryPrefs.getStringSet(KEY_SEARCH_HISTORY, emptySet()).orEmpty().toList()
+    )
+    val settingsSearchHistory: StateFlow<List<String>> = _settingsSearchHistory.asStateFlow()
+
+    fun recordSettingsSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        val updated = (listOf(trimmed) + _settingsSearchHistory.value.filterNot { it.equals(trimmed, ignoreCase = true) })
+            .take(MAX_SEARCH_HISTORY)
+        _settingsSearchHistory.value = updated
+        searchHistoryPrefs.edit().putStringSet(KEY_SEARCH_HISTORY, updated.toSet()).apply()
+    }
+
+    fun removeSettingsSearch(query: String) {
+        val updated = _settingsSearchHistory.value.filterNot { it == query }
+        _settingsSearchHistory.value = updated
+        searchHistoryPrefs.edit().putStringSet(KEY_SEARCH_HISTORY, updated.toSet()).apply()
+    }
+
+    fun clearSettingsSearchHistory() {
+        _settingsSearchHistory.value = emptyList()
+        searchHistoryPrefs.edit().remove(KEY_SEARCH_HISTORY).apply()
+    }
+
+    private companion object {
+        const val KEY_SEARCH_HISTORY = "recent_queries"
+        const val MAX_SEARCH_HISTORY = 12
+    }
+
+    // ─── Playback settings ported 1:1 from upstream ──────────────────────────
+    val playbackSpeed: StateFlow<Float> = playbackExtrasPreferences.playbackSpeed
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
+
+    val autoPlayPlaylistOptions: StateFlow<List<com.theveloper.pixelplay.data.model.Playlist>> =
+        playlistPreferencesRepository.userPlaylistsFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            playbackExtrasPreferences.keepScreenAwakeWhilePlaying.collect { value ->
+                _uiState.update { it.copy(keepScreenAwakeWhilePlaying = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.longAudioResumeSettings.collect { value ->
+                _uiState.update { it.copy(longAudioResumeSettings = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.surroundDownmixLevel.collect { value ->
+                _uiState.update { it.copy(surroundDownmixLevel = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.loudnessAnalysisEnabled.collect { value ->
+                _uiState.update { it.copy(loudnessAnalysisEnabled = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.skipSilenceEnabled.collect { value ->
+                _uiState.update { it.copy(skipSilenceEnabled = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.rhythmHapticsEnabled.collect { value ->
+                _uiState.update { it.copy(rhythmHapticsEnabled = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.bluetoothAutoPlay.collect { value ->
+                _uiState.update { it.copy(bluetoothAutoPlay = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.bluetoothAutoPlaySource.collect { value ->
+                _uiState.update { it.copy(bluetoothAutoPlaySource = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.qsTilePlaySource.collect { value ->
+                _uiState.update { it.copy(qsTilePlaySource = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.allowAutomationApps.collect { value ->
+                _uiState.update { it.copy(allowAutomationApps = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.smartCrossfadeEnabled.collect { value ->
+                _uiState.update { it.copy(smartCrossfadeEnabled = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.playPauseFadeDurations.collect { value ->
+                _uiState.update { it.copy(playPauseFadeDurations = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.shuffleMode.collect { value ->
+                _uiState.update { it.copy(shuffleMode = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.shuffleFavorLiked.collect { value ->
+                _uiState.update { it.copy(shuffleFavorLiked = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.shuffleSpreadArtists.collect { value ->
+                _uiState.update { it.copy(shuffleSpreadArtists = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.searchContinuousPlayback.collect { value ->
+                _uiState.update { it.copy(searchContinuousPlayback = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.circularQueuePlayback.collect { value ->
+                _uiState.update { it.copy(circularQueuePlayback = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.keepPlayingSimilarSongs.collect { value ->
+                _uiState.update { it.copy(keepPlayingSimilarSongs = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.audioOutputMode.collect { mode ->
+                _uiState.update { it.copy(audioOutputMode = mode) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.miniPlayerSwipeToSkip.collect { value ->
+                _uiState.update { it.copy(miniPlayerSwipeToSkip = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.swipeToQueueAction.collect { value ->
+                _uiState.update { it.copy(swipeToQueueAction = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.songTapAction.collect { value ->
+                _uiState.update { it.copy(songTapAction = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.songMenu.collect { value ->
+                _uiState.update { it.copy(songMenu = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.autoplayOnSkip.collect { value ->
+                _uiState.update { it.copy(autoplayOnSkip = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.previousButtonBehavior.collect { value ->
+                _uiState.update { it.copy(previousButtonBehavior = value) }
+            }
+        }
+        viewModelScope.launch {
+            playbackExtrasPreferences.chapterSkipEnabled.collect { value ->
+                _uiState.update { it.copy(chapterSkipEnabled = value) }
+            }
+        }
+    }
+
+    fun setMiniPlayerSwipeToSkip(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setMiniPlayerSwipeToSkip(enabled) }
+    }
+
+    fun setSwipeToQueueAction(action: com.theveloper.pixelplay.data.preferences.SwipeToQueueAction) {
+        viewModelScope.launch { playbackExtrasPreferences.setSwipeToQueueAction(action) }
+    }
+
+    fun setSongTapAction(action: com.theveloper.pixelplay.data.preferences.SongTapAction) {
+        viewModelScope.launch { playbackExtrasPreferences.setSongTapAction(action) }
+    }
+
+    fun setSongMenu(menu: com.theveloper.pixelplay.data.preferences.SongMenu) {
+        viewModelScope.launch { playbackExtrasPreferences.setSongMenu(menu) }
+    }
+
+    fun resetSongMenu() {
+        viewModelScope.launch { playbackExtrasPreferences.resetSongMenu() }
+    }
+
+    fun setAutoplayOnSkip(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setAutoplayOnSkip(enabled) }
+    }
+
+    fun setPreviousButtonBehavior(
+        behavior: com.theveloper.pixelplay.data.preferences.PreviousButtonBehavior,
+    ) {
+        viewModelScope.launch { playbackExtrasPreferences.setPreviousButtonBehavior(behavior) }
+    }
+
+    fun setChapterSkipEnabled(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setChapterSkipEnabled(enabled) }
+    }
+
+    fun setKeepScreenAwakeWhilePlaying(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setKeepScreenAwakeWhilePlaying(enabled) }
+    }
+
+    fun setLongAudioResumeMode(mode: LongAudioResumeMode) {
+        viewModelScope.launch { playbackExtrasPreferences.setLongAudioResumeMode(mode) }
+    }
+
+    fun setLongAudioResumeMinMinutes(minutes: Int) {
+        viewModelScope.launch { playbackExtrasPreferences.setLongAudioResumeMinMinutes(minutes) }
+    }
+
+    fun setLongAudioResumeRewindSeconds(seconds: Int) {
+        viewModelScope.launch { playbackExtrasPreferences.setLongAudioResumeRewindSeconds(seconds) }
+    }
+
+    fun setSurroundDownmixLevel(level: SurroundDownmixLevel) {
+        viewModelScope.launch { playbackExtrasPreferences.setSurroundDownmixLevel(level) }
+    }
+
+    fun setLoudnessAnalysisEnabled(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setLoudnessAnalysisEnabled(enabled) }
+    }
+
+    fun setSkipSilenceEnabled(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setSkipSilenceEnabled(enabled) }
+    }
+
+    fun setRhythmHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setRhythmHapticsEnabled(enabled) }
+    }
+
+    fun setBluetoothAutoPlay(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setBluetoothAutoPlay(enabled) }
+    }
+
+    fun setBluetoothAutoPlaySource(source: AutoPlaySource) {
+        viewModelScope.launch { playbackExtrasPreferences.setBluetoothAutoPlaySource(source) }
+    }
+
+    fun setQsTilePlaySource(source: AutoPlaySource) {
+        viewModelScope.launch { playbackExtrasPreferences.setQsTilePlaySource(source) }
+    }
+
+    fun setAllowAutomationApps(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setAllowAutomationApps(enabled) }
+    }
+
+    fun setSmartCrossfadeEnabled(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setSmartCrossfadeEnabled(enabled) }
+    }
+
+    fun setPlayFadeDurationMs(durationMs: Int) {
+        viewModelScope.launch { playbackExtrasPreferences.setPlayFadeDurationMs(durationMs) }
+    }
+
+    fun setPauseFadeDurationMs(durationMs: Int) {
+        viewModelScope.launch { playbackExtrasPreferences.setPauseFadeDurationMs(durationMs) }
+    }
+
+    fun setShuffleMode(mode: ShuffleMode) {
+        viewModelScope.launch { playbackExtrasPreferences.setShuffleMode(mode) }
+    }
+
+    fun setShuffleFavorLiked(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setShuffleFavorLiked(enabled) }
+    }
+
+    fun setShuffleSpreadArtists(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setShuffleSpreadArtists(enabled) }
+    }
+
+    fun setSearchContinuousPlayback(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setSearchContinuousPlayback(enabled) }
+    }
+
+    fun setCircularQueuePlayback(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setCircularQueuePlayback(enabled) }
+    }
+
+    fun setKeepPlayingSimilarSongs(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setKeepPlayingSimilarSongs(enabled) }
+    }
+
+    fun setAudioOutputMode(mode: AudioOutputMode) {
+        viewModelScope.launch { playbackExtrasPreferences.setAudioOutputMode(mode) }
+        setHiFiModeEnabled(mode.usesFloatOutput)
+        if (mode == AudioOutputMode.BIT_PERFECT_USB) setUsbExclusiveModeEnabled(true)
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        viewModelScope.launch { playbackExtrasPreferences.setPlaybackSpeed(speed) }
+    }
 
     // ⚡ 自定义播放进度条偏好（轨道样式 / 滑块样式 / 播放时滑块旋转）
     val playerProgressPreferences: StateFlow<PlayerProgressPreferences> = combine(

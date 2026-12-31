@@ -404,6 +404,7 @@ dependencies {
     implementation(libs.quickjs.wrapper.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.collections.immutable)
+    implementation(project(":lyrickt"))
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.websockets)

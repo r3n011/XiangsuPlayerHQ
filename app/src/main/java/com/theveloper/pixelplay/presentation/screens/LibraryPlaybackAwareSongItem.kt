@@ -63,7 +63,13 @@ internal fun LibraryPlaybackAwareSongItem(
 
     val context = LocalContext.current
     // ⚡ 一起听激活时，非网易云歌曲整行置灰，点击提示"退出一起听即可播放"
-    val togetherActive = playerViewModel.listenTogetherCoordinator.state.value.active
+    //    state 是 StateFlow，要收集才能随变化重组；直接读 .value 只在某次重组时碰巧更新。
+    val listenTogetherCoordinator = playerViewModel.listenTogetherCoordinator
+    val togetherActive by remember(listenTogetherCoordinator) {
+        listenTogetherCoordinator.state.map { it.active }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = listenTogetherCoordinator.state.value.active
+    )
     val dimmedByListenTogether = togetherActive && !song.isNeteaseTogetherSong()
 
     EnhancedSongListItem(

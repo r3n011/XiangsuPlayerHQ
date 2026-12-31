@@ -312,15 +312,18 @@ fun ThemeSelectorItem(
         onSelectionChanged: (String) -> Unit,
         leadingIcon: @Composable () -> Unit,
         optionBadge: (@Composable (optionKey: String) -> Unit)? = null,
-        enabled: Boolean = true
+        enabled: Boolean = true,
+        modifier: Modifier = Modifier,
+        optionDescriptions: Map<String, String> = emptyMap(),
+        disabledOptionKeys: Set<String> = emptySet()
 ) {
     var showSheet by remember { mutableStateOf(false) }
     val selectedOption = options[selectedKey] ?: selectedKey
 
     Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier =
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled) {
+            modifier = modifier
+                    .fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled) {
                         showSheet = true
                     }
     ) {
@@ -393,31 +396,48 @@ fun ThemeSelectorItem(
                 ) {
                     items(options.entries.toList()) { (key, optionLabel) ->
                         val isSelected = key == selectedKey
+                        val isDisabled = key in disabledOptionKeys
                         val containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
                         val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        val optionDescription = optionDescriptions[key]
                         
                         Surface(
                             onClick = {
-                                onSelectionChanged(key)
-                                showSheet = false
+                                if (!isDisabled) {
+                                    onSelectionChanged(key)
+                                    showSheet = false
+                                }
                             },
+                            enabled = !isDisabled,
                             shape = RoundedCornerShape(24.dp),
                             color = containerColor,
-                            modifier = Modifier.fillMaxWidth().height(72.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 72.dp)
+                                .let { if (isDisabled) it.graphicsLayer { alpha = 0.45f } else it }
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 24.dp),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = if (optionDescription != null) 12.dp else 0.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = optionLabel,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = contentColor,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = optionLabel,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = contentColor
+                                    )
+                                    if (optionDescription != null) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = optionDescription,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = contentColor.copy(alpha = 0.75f)
+                                        )
+                                    }
+                                }
                                 
                                 optionBadge?.invoke(key)
 

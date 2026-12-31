@@ -55,7 +55,9 @@ fun SmartImage(
     crossfadeDurationMillis: Int = 300,
     useDiskCache: Boolean = true,
     useMemoryCache: Boolean = true,
-    allowHardware: Boolean = false,
+    // 默认跟随 ImageLoader 的硬件位图设置；软件位图会让每张缩略图首帧都上传纹理、内存翻倍。
+    // 需要读像素（toBitmap / 调色板）的调用点自己显式传 false。
+    allowHardware: Boolean = true,
     targetSize: Size = DefaultSmartImageSize,
     colorFilter: ColorFilter? = null,
     alpha: Float = 1f,

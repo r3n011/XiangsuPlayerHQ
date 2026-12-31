@@ -7,6 +7,7 @@ import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.pow
 
 /**
  * An [AudioProcessor] that downmixes 5.1 (6-channel) and 7.1 (8-channel) surround audio
@@ -31,7 +32,11 @@ import java.nio.ByteOrder
  * All other formats are passed through without modification.
  */
 @UnstableApi
-class SurroundDownmixProcessor : AudioProcessor {
+class SurroundDownmixProcessor(
+    private val levelProvider: () -> com.theveloper.pixelplay.data.preferences.SurroundDownmixLevel = {
+        com.theveloper.pixelplay.data.preferences.SurroundDownmixLevel.CLIP_SAFE
+    },
+) : AudioProcessor {
 
     companion object {
         /** Dolby standard surround downmix coefficient: 1/√2 ≈ 0.707 */
@@ -112,6 +117,8 @@ class SurroundDownmixProcessor : AudioProcessor {
         outputBuffer = ensureOutputBuffer(frameCount * 2 * bytesPerSample)
         val source = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
         val is51 = channelCount == 6
+        val gainDb = levelProvider().gainDb.toFloat()
+        val gain = 10f.pow(gainDb / 20f)
 
         if (isFloat) {
             val floatInput = source.asFloatBuffer()
@@ -119,8 +126,8 @@ class SurroundDownmixProcessor : AudioProcessor {
                 floatInput.get(floatScratch, 0, channelCount)
                 val left = if (is51) downmix51Left(floatScratch) else downmix71Left(floatScratch)
                 val right = if (is51) downmix51Right(floatScratch) else downmix71Right(floatScratch)
-                outputBuffer.putFloat(left.coerceIn(-1f, 1f))
-                outputBuffer.putFloat(right.coerceIn(-1f, 1f))
+                outputBuffer.putFloat(softLimit(left * gain))
+                outputBuffer.putFloat(softLimit(right * gain))
             }
         } else {
             val shortInput = source.asShortBuffer()
@@ -131,8 +138,8 @@ class SurroundDownmixProcessor : AudioProcessor {
                 }
                 val left = if (is51) downmix51Left(floatScratch) else downmix71Left(floatScratch)
                 val right = if (is51) downmix51Right(floatScratch) else downmix71Right(floatScratch)
-                outputBuffer.putShort(toPcm16(left))
-                outputBuffer.putShort(toPcm16(right))
+                outputBuffer.putShort(toPcm16(softLimit(left * gain)))
+                outputBuffer.putShort(toPcm16(softLimit(right * gain)))
             }
         }
         inputBuffer.position(inputBuffer.limit())
@@ -171,6 +178,14 @@ class SurroundDownmixProcessor : AudioProcessor {
         flush()
         inputFormat = AudioFormat.NOT_SET
         outputFormat = AudioFormat.NOT_SET
+    }
+
+    /** Soft limiter for the louder downmix levels: linear below 0.8, smooth knee above it. */
+    private fun softLimit(value: Float): Float {
+        val magnitude = kotlin.math.abs(value)
+        if (magnitude <= 0.8f) return value
+        val limited = 0.8f + 0.2f * kotlin.math.tanh((magnitude - 0.8f) / 0.2f)
+        return if (value < 0f) -limited else limited
     }
 
     /** Float(-1..1) → 16bit，带钳位兜底（归一化后正常不会触发）。 */

@@ -96,6 +96,9 @@ class BluetoothLyricsManager @Inject constructor(
     // 防重入：正在 push 的过程中，不要再被其他事件触发 push。
     @Volatile private var isPushingNow: Boolean = false
 
+    /** 最近一次歌词自推送（replaceMediaItem）的时间，MusicService 用它识别由此引发的回调。 */
+    @Volatile private var lastSelfPushAtMs: Long = 0L
+
     private var pushJob: Job? = null
 
     private var audioManager: AudioManager? = null
@@ -302,6 +305,14 @@ class BluetoothLyricsManager @Inject constructor(
         val oldId = currentMediaItem?.mediaId
         return newId != null && newId == oldId
     }
+
+    /**
+     * 最近 [windowMs] 内是否刚做过歌词自推送。`replaceMediaItem` 会连带触发
+     * onTimelineChanged / onMediaMetadataChanged，MusicService 据此跳过全队列快照、
+     * 按钮配置重建等与歌词无关的重活。
+     */
+    fun isRecentSelfPush(windowMs: Long = 1_000L): Boolean =
+        lastSelfPushAtMs > 0L && System.currentTimeMillis() - lastSelfPushAtMs < windowMs
 
     /**
      * 更新播放位置与播放状态。由 [MusicService] 的播放监听器周期性调用。
@@ -532,6 +543,7 @@ class BluetoothLyricsManager @Inject constructor(
             //   - 就地更新会触发 onTimelineChanged / onMediaMetadataChanged，
             //     MusicService 不会因它们重载歌词（重载入口只有 onMediaItemTransition），
             //     配合 isSelfLyricsTransition 守卫彻底杜绝回环与闪烁。
+            lastSelfPushAtMs = System.currentTimeMillis()
             player.replaceMediaItem(player.currentMediaItemIndex, currentItem.buildUpon().setMediaMetadata(updatedMetadata).build())
         } catch (t: Throwable) {
             Timber.tag(TAG).w(t, "Failed to push Bluetooth lyrics")

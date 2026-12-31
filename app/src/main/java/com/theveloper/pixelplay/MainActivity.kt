@@ -230,6 +230,8 @@ import com.theveloper.pixelplay.presentation.components.resolveNavBarSurfaceHeig
 import com.theveloper.pixelplay.presentation.components.resolveNavigationBarBottomSpacing
 import com.theveloper.pixelplay.presentation.components.sanitizeNavigationBarBottomInset
 import com.theveloper.pixelplay.presentation.components.AutoUpdatePrompt
+import com.theveloper.pixelplay.presentation.splash.PixelPlayerSplash
+import com.theveloper.pixelplay.presentation.splash.PixelPlayerSplashState
 import com.theveloper.pixelplay.presentation.navigation.AppNavigation
 import com.theveloper.pixelplay.presentation.navigation.Screen
 import com.theveloper.pixelplay.presentation.navigation.TabContentHost
@@ -345,6 +347,8 @@ class MainActivity : ComponentActivity() {
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
     @Inject
     lateinit var userPreferencesRepository: UserPreferencesRepository // Inject here
+    @Inject
+    lateinit var playbackExtrasPreferences: com.theveloper.pixelplay.data.preferences.PlaybackExtrasPreferences
     @Inject
     lateinit var themePreferencesRepository: ThemePreferencesRepository
     @Inject
@@ -505,6 +509,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Keep screen awake while actively playing when the upstream setting is enabled.
+        lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(
+                playbackExtrasPreferences.keepScreenAwakeWhilePlaying,
+                playerViewModel.stablePlayerState,
+            ) { keepAwake, state -> keepAwake && state.isPlaying }
+                .collect { awake ->
+                    if (awake) {
+                        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+        }
+
         setContent {
             val systemDarkTheme = isSystemInDarkTheme()
             val appThemeMode by themePreferencesRepository.appThemeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.FOLLOW_SYSTEM)
@@ -590,23 +609,23 @@ class MainActivity : ComponentActivity() {
             //   表现就是「正常启动看不到进入动画」（只有新手引导完成那一刻，因为界面已经可见，
             //   动画才恰好被看到）。
             var brandSplashVisible by remember { mutableStateOf(true) }
+            val splashAnimationState = remember { PixelPlayerSplashState() }
             // 首帧已绘制（系统启动画面即将放行）—— 由下面 PixelPlayTheme 内的
             // LaunchedEffect 在 withFrameNanos 之后置为 true。
             var firstFrameDrawn by remember { mutableStateOf(false) }
-            // 进入动画是否已开始。必须等品牌页淡出走完再置 true，否则动画会被淡出层吃掉。
+            // 进入动画是否已开始。必须等 PixelPlayerSplash 完整播完再置 true。
             var enterAnimationStarted by remember { mutableStateOf(false) }
-            LaunchedEffect(initialSetupDone, firstFrameDrawn) {
-                if (initialSetupDone == null || !firstFrameDrawn) return@LaunchedEffect
-                // 基准测试不额外等待，避免影响启动耗时测量
-                if (!isBenchmarkMode) kotlinx.coroutines.delay(BRAND_SPLASH_VISIBLE_MS)
-                brandSplashVisible = false
-                // ⚡ 必须等品牌页淡出（BRAND_SPLASH_EXIT_MS）结束后再启动进入动画：
-                //   两者同时启动时，淡出层仍不透明地盖在最上层，而进入动画的缓动
-                //   （EaseOutCubic / LinearOutSlowInEasing）把大部分位移集中在最前面的
-                //   约 1/3 时长里 —— 正好全部落在被遮住的这段时间，
-                //   用户感知就是「根本没有进入动画」。
-                kotlinx.coroutines.delay(BRAND_SPLASH_EXIT_MS)
-                enterAnimationStarted = true
+            LaunchedEffect(firstFrameDrawn) {
+                if (!firstFrameDrawn) return@LaunchedEffect
+                if (isBenchmarkMode) {
+                    splashAnimationState.systemSplashGone = true
+                    brandSplashVisible = false
+                    enterAnimationStarted = true
+                } else {
+                    // 等系统启动画面真正开始退场，再把控制权交给 Compose 启动动画。
+                    kotlinx.coroutines.delay(60L)
+                    splashAnimationState.systemSplashGone = true
+                }
             }
 
             // Auto-request permissions when app starts and permissions are not granted
@@ -726,29 +745,17 @@ class MainActivity : ComponentActivity() {
                             //    停留到 [BRAND_SPLASH_VISIBLE_MS] 后淡出，淡出走完
                             //    （[BRAND_SPLASH_EXIT_MS]）才启动主界面的进入动画，
                             //    保证这段动画完整可见。
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = brandSplashVisible,
-                                // ⚡ 放大离场：先「放大」、后「渐隐」，两段刻意错开。
-                                //   之前缩放与渐隐同长同缓动，透明度很快就降到看不见，
-                                //   观感是「文字直接消失」，放大根本来不及被看到。
-                                //   现在 0~FADE_DELAY 期间保持不透明只做放大，之后才开始渐隐，
-                                //   与主界面「从略小放大进入」形成推镜衔接。
-                                //   总时长取 max(缩放, 渐隐延迟+渐隐) = BRAND_SPLASH_EXIT_MS，
-                                //   进入动画等这段走完才启动。
-                                exit = scaleOut(
-                                    targetScale = BRAND_SPLASH_EXIT_SCALE,
-                                    animationSpec = tween(
-                                        durationMillis = BRAND_SPLASH_ZOOM_MS.toInt(),
-                                        easing = EaseInCubic
-                                    )
-                                ) + fadeOut(
-                                    animationSpec = tween(
-                                        durationMillis = BRAND_SPLASH_FADE_MS.toInt(),
-                                        delayMillis = BRAND_SPLASH_FADE_DELAY_MS.toInt()
-                                    )
+                            // 上游 PixelPlayerSplash：形状生长 / 音符与徽标节拍 / Morph / 圆形开孔揭幕
+                            if (brandSplashVisible) {
+                                PixelPlayerSplash(
+                                    state = splashAnimationState,
+                                    isAppReady = firstFrameDrawn,
+                                    onFinished = {
+                                        brandSplashVisible = false
+                                        enterAnimationStarted = true
+                                    },
+                                    modifier = Modifier.fillMaxSize()
                                 )
-                            ) {
-                                StartupBrandSplash()
                             }
                         }
 
@@ -3297,7 +3304,9 @@ private fun StartupBrandSplash() {
                     )
                 }
                 Icon(
-                    painter = painterResource(R.mipmap.ic_launcher),
+                    // 不能用 R.mipmap.ic_launcher：API 26+ 会解析到 anydpi-v26 的自适应图标 XML，
+                    // Compose painterResource 不支持，启动即抛 IllegalArgumentException。
+                    painter = painterResource(R.mipmap.ic_launcher_foreground),
                     contentDescription = null,
                     tint = Color.Unspecified,
                     modifier = Modifier.size(62.dp)

@@ -322,7 +322,8 @@ class PlayerViewModelTest {
             audioVisualizer = mockk(relaxed = true),
             playbackSourceStatusHolder = com.theveloper.pixelplay.data.playback.PlaybackSourceStatusHolder(),
             onlineSourceResolver = mockk(relaxed = true),
-            transitionMixEngine = mockk(relaxed = true)
+            transitionMixEngine = mockk(relaxed = true),
+            longAudioResumeStore = mockk(relaxed = true)
         )
     }
 

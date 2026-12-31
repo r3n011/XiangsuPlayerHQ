@@ -269,7 +269,6 @@ class ListeningStatsTracker @Inject constructor(
         scope = null
     }
 
-    @Suppress("UNUSED_PARAMETER")
     private fun persistPlayback(
         songId: String,
         listened: Long,
@@ -277,6 +276,20 @@ class ListeningStatsTracker @Inject constructor(
         startedAtSec: Long,
         forceSynchronous: Boolean
     ) {
+        if (forceSynchronous) {
+            // onDestroy / 卸载播放时调用：进程随时可能被杀，异步 launch 的写入会丢。
+            // 上限 1s，别把 onDestroy 卡死。
+            runCatching {
+                kotlinx.coroutines.runBlocking {
+                    kotlinx.coroutines.withTimeoutOrNull(1_000L) {
+                        persistPlaybackInternal(songId, listened, timestamp, startedAtSec)
+                    }
+                }
+            }.onFailure { throwable ->
+                Timber.e(throwable, "Failed to persist listening session for song=%s", songId)
+            }
+            return
+        }
         persistenceScope.launch {
             runCatching {
                 persistPlaybackInternal(

@@ -40,7 +40,10 @@ class TransitionController @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val mixEngine: TransitionMixEngine,
 ) {
-    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    // ⚡ 必须是 var：release() 会 scope.cancel()，而本类是 @Singleton，服务重启后
+    //    initialize() 若不重建 scope，之后所有 scope.launch 都落在已取消的作用域上静默不执行
+    //    —— 旧交叉淡入在进程内永久失效。
+    private var scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var transitionListener: Player.Listener? = null
     private var transitionSchedulerJob: Job? = null
     private var currentObservedPlayer: Player? = null
@@ -83,6 +86,8 @@ class TransitionController @Inject constructor(
      */
     fun initialize() {
         if (transitionListener != null) return // Already initialized
+
+        scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
         Timber.tag("TransitionDebug").d("Initializing TransitionController...")
 
@@ -339,6 +344,8 @@ class TransitionController @Inject constructor(
                     }
                     val remaining = transitionPoint - player.currentPosition
                     val sleep = when {
+                        // 用户暂停在曲尾时不该 50ms 空转到天荒地老
+                        !player.isPlaying -> 500L
                         remaining > 5000 -> 1000L
                         remaining > 1000 -> 250L
                         else -> 50L
