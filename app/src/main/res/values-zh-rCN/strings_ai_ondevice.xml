@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 端侧 AI（离线） -->
+
+    <!-- 分区 -->
+    <string name="ai_ondevice_section">端侧 AI（离线）</string>
+    <string name="ai_ondevice_section_note">模型在本机运行，确认后才会下载；播放的内容不会上传。</string>
+    <string name="ai_ondevice_needs_android7">端侧 AI 需要 Android 7.0 或更高版本，这台设备上暂不支持封面景深与人声分离。</string>
+    <string name="ai_ondevice_master_switch_title">启用端侧 AI 功能</string>
+    <string name="ai_ondevice_master_switch_note">关闭后不使用封面景深、人声分离与混音播放等功能；已下载的模型和已有分离结果会保留，随时可以重新打开。</string>
+    <string name="ai_ondevice_master_off_hint">端侧 AI 功能已在「设置 → AI 集成 → 端侧 AI（离线）」中关闭，打开总开关后生效。</string>
+
+    <!-- 模型 -->
+    <string name="ai_ondevice_model_depth">封面景深（Depth Anything V3 Small）</string>
+    <string name="ai_ondevice_model_separation">人声分离（Spleeter 2stems）</string>
+    <string name="ai_ondevice_model_license">许可证：%1$s</string>
+    <string name="ai_ondevice_variant_label">版本</string>
+    <string name="ai_ondevice_variant_fp16">标准版（fp16）</string>
+    <string name="ai_ondevice_variant_fp16_note">体积约为一半，近几年的手机都能跑</string>
+    <string name="ai_ondevice_variant_fp32">兼容版（fp32）</string>
+    <string name="ai_ondevice_variant_fp32_note">体积更大，但所有机型都能运行</string>
+
+    <string name="ai_ondevice_status_not_downloaded">未下载</string>
+    <string name="ai_ondevice_status_downloading">下载中 %1$d%%</string>
+    <string name="ai_ondevice_status_paused">已暂停，已完成 %1$s</string>
+    <string name="ai_ondevice_status_verifying">校验中</string>
+    <string name="ai_ondevice_status_ready">已就绪</string>
+    <string name="ai_ondevice_status_failed">失败：%1$s</string>
+    <string name="ai_ondevice_incompatible">该版本在本机无法运行。请删除后改下载兼容版。</string>
+
+    <string name="ai_ondevice_action_download">下载</string>
+    <string name="ai_ondevice_action_resume">继续</string>
+    <string name="ai_ondevice_action_pause">暂停</string>
+    <string name="ai_ondevice_action_delete">删除</string>
+    <string name="ai_ondevice_cancel">取消</string>
+
+    <string name="ai_ondevice_download_confirm_title">下载模型？</string>
+    <string name="ai_ondevice_download_confirm_body">将下载 %1$s（%2$s）。优先走国内加速镜像，全部失败再用官方源；中断后可续传。</string>
+    <string name="ai_ondevice_download_confirm_wifi">当前不是 Wi-Fi。请先连接 Wi-Fi，或关闭「仅 Wi-Fi 下载」。</string>
+
+    <string name="ai_ondevice_delete_confirm_title">删除模型？</string>
+    <string name="ai_ondevice_delete_confirm_body">依赖它的功能在重新下载前无法使用。</string>
+
+    <string name="ai_ondevice_wifi_only">仅 Wi-Fi 下载</string>
+    <string name="ai_ondevice_wifi_only_note">模型文件较大，不消耗移动数据</string>
+
+    <string name="ai_ondevice_depth_auto_title">自动管理景深缓存</string>
+    <string name="ai_ondevice_depth_auto_note">景深缓存超过 16MB 时自动淘汰最旧的景深图，并在闲置 1 分钟后自动释放推理会话；关闭后全部保留，直到在缓存管理里手动清理。</string>
+
+    <string name="ai_ondevice_fail_no_network">无网络连接</string>
+    <string name="ai_ondevice_fail_wifi_required">需要 Wi-Fi</string>
+    <string name="ai_ondevice_fail_network">连接中断</string>
+    <string name="ai_ondevice_fail_http">服务器返回 HTTP %1$s</string>
+    <string name="ai_ondevice_fail_html_page">镜像返回了错误页</string>
+    <string name="ai_ondevice_fail_checksum">所有来源下载后校验都不通过</string>
+    <string name="ai_ondevice_fail_too_large">文件大小异常</string>
+    <string name="ai_ondevice_fail_unknown">未知错误</string>
+
+    <!-- 前台服务通知 -->
+    <string name="ai_task_channel_name">端侧 AI 任务</string>
+    <string name="ai_task_channel_desc">模型下载与人声分离的进度</string>
+    <string name="ai_task_download_title">正在下载 AI 模型</string>
+    <string name="ai_task_multiple">%1$d 个端侧 AI 任务</string>
+
+    <!-- 封面景深 -->
+    <string name="ai_depth_switch_title">封面景深（视差）</string>
+    <string name="ai_depth_switch_subtitle">当前封面随手机倾斜产生轻微视差；动态封面命中时自动让位</string>
+    <string name="ai_depth_switch_needs_model">需要先下载景深模型</string>
+    <string name="ai_depth_need_model_title">需要先下载景深模型</string>
+    <string name="ai_depth_need_model_body">封面景深依赖端侧 AI 模型。请到「设置 → AI 集成 → 端侧 AI（离线）」里下载后，再回来打开这个开关。</string>
+    <string name="ai_depth_need_model_go">去下载</string>
+
+    <!-- 人声分离 -->
+    <string name="ai_sep_entry_title">提取伴奏 / 人声</string>
+    <string name="ai_sep_sheet_title">人声分离</string>
+    <string name="ai_sep_sheet_note">端侧 AI 会把这首歌拆成「人声」和「伴奏」两路 WAV，全程在本机完成。</string>
+    <string name="ai_sep_sheet_model_line">模型：Spleeter 2stems（MIT）· 约 %1$s</string>
+    <string name="ai_sep_sheet_time_line">耗时取决于歌曲长度与手机性能，通常需要几分钟；期间通知栏会显示进度。</string>
+    <string name="ai_sep_sheet_online_only_msg">在线歌曲请先下载到本机，再来提取。</string>
+    <string name="ai_sep_sheet_need_model">人声分离模型还没下载，请到「设置 → AI 集成 → 端侧 AI（离线）」里下载。</string>
+    <string name="ai_sep_sheet_start">开始分离</string>
+    <string name="ai_sep_started_toast">已开始分离：进度会显示在「提取伴奏 / 人声」下方，完成后可调整人声 / 伴奏音量</string>
+    <string name="ai_sep_progress_hint">进度就显示在这里。完成后播放器会实时混音播放这首歌，可在「人声 / 伴奏音量」里分别调节。</string>
+    <string name="ai_sep_start_failed_toast">没能开始分离：模型未就绪，或当前歌曲不支持</string>
+    <string name="ai_sep_task_title">正在分离人声</string>
+    <string name="ai_sep_error_no_model">分离模型未下载</string>
+    <string name="ai_sep_error_decode">无法解码这个音频文件</string>
+    <string name="ai_sep_results_title">人声分离结果</string>
+    <string name="ai_sep_results_empty">还没有分离结果。在歌曲的选项里点「提取伴奏 / 人声」开始。</string>
+    <string name="ai_sep_settings_entry_subtitle">试听、导出与分享已提取的人声 / 伴奏</string>
+    <string name="ai_sep_status_running">正在分离 %1$d%%</string>
+    <string name="ai_sep_status_interrupted">上次分离被中断（应用被关闭），点「继续」重新分离</string>
+    <string name="ai_sep_status_failed">分离失败：%1$s</string>
+    <string name="ai_sep_status_cancelled">已取消</string>
+    <string name="ai_sep_stem_vocals">人声</string>
+    <string name="ai_sep_stem_accompaniment">伴奏</string>
+    <string name="ai_sep_action_resume">继续</string>
+    <string name="ai_sep_action_cancel">取消</string>
+    <string name="ai_sep_action_play">播放</string>
+    <string name="ai_sep_action_pause">暂停</string>
+    <string name="ai_sep_action_export">导出</string>
+    <string name="ai_sep_action_share">分享</string>
+    <string name="ai_sep_action_delete">删除</string>
+    <string name="ai_sep_delete_confirm_title">删除这次分离结果？</string>
+    <string name="ai_sep_delete_confirm_body">人声与伴奏两个文件都会被删除。</string>
+    <string name="ai_sep_export_done">已导出到 音乐/像素播放器</string>
+    <string name="ai_sep_export_failed">导出失败：%1$s</string>
+    <string name="ai_sep_share_title">分享 %1$s</string>
+    <string name="ai_sep_sheet_online_note">在线歌曲会先解析直链并下载到临时缓存再分离，结束后自动删除临时文件。</string>
+    <string name="ai_sep_sheet_offline_msg">当前没有网络连接，在线歌曲需要联网下载后才能分离。</string>
+    <string name="ai_sep_error_online_resolve">无法解析这首在线歌曲的音源直链</string>
+    <string name="ai_sep_error_online_download">在线音频下载失败：%1$s</string>
+
+    <!-- 混音面板 -->
+    <string name="ai_sep_mixer_title">人声 / 伴奏音量</string>
+    <string name="ai_sep_mixer_note">可以分别调节人声和伴奏的音量。播放器会按当前音量实时混音播放这首歌，拖动滑杆立即生效。</string>
+    <string name="ai_sep_mixer_reset">重置</string>
+    <string name="ai_sep_mixer_close">完成</string>
+
+    <!-- 缓存清理 -->
+    <string name="ai_ondevice_cache_title">清理缓存</string>
+    <string name="ai_ondevice_cache_subtitle">景深缓存 %1$s · 分离临时文件 %2$s</string>
+    <string name="ai_ondevice_cache_confirm_title">清理缓存？</string>
+    <string name="ai_ondevice_cache_confirm_body">将清除封面景深缓存与残留的分离临时文件；已完成的分离结果和已下载的模型不受影响。</string>
+    <string name="ai_ondevice_cache_confirm_action">清理</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="custom_icon_foreground_title">自定义前景图片</string>
+    <string name="custom_icon_foreground_selected">已使用你选择的前景图片</string>
+    <string name="custom_icon_foreground_default">使用内置像素播放器标志</string>
+    <string name="custom_icon_foreground_remove">移除前景图片</string>
+    <string name="custom_icon_foreground_imported">自定义前景已导入</string>
+    <string name="custom_icon_shape_title">图标形状</string>
+    <string name="custom_icon_shape_rounded">圆角方形</string>
+    <string name="custom_icon_shape_circle">圆形</string>
+    <string name="custom_icon_logo_scale_title">前景大小</string>
+</resources>

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -244,7 +245,7 @@ fun HomeFeedTracksScreen(
                 contentPadding = PaddingValues(
                     bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 item(key = "collection_header") {
                     TrackCollectionHeader(
@@ -321,13 +322,15 @@ fun HomeFeedTracksScreen(
                     }
                 }
 
-                items(displaySongs, key = { it.id }) { song ->
+                itemsIndexed(displaySongs, key = { _, song -> song.id }) { index, song ->
                     EnhancedSongListItem(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         song = song,
                         isCurrentSong = stablePlayerState.currentSong?.id == song.id,
                         isPlaying = currentSongId == song.id && isPlaying,
-                        onClick = { playAt(displaySongs.indexOf(song).coerceAtLeast(0)) },
+                        groupIndex = index,
+                        groupCount = displaySongs.size,
+                        onClick = { playAt(index) },
                         onMoreOptionsClick = {
                             playerViewModel.selectSongForInfo(song)
                             showSongInfoSheet = true

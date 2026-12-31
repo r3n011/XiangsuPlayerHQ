@@ -12,6 +12,7 @@ import com.google.gson.Gson
 import com.kyant.taglib.TagLib
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.cloudsearch.BuiltInSourceSearchApi
+import com.theveloper.pixelplay.data.ai.ondevice.DiagLog
 import com.theveloper.pixelplay.data.database.MusicDao
 import com.theveloper.pixelplay.data.lx.LxSongInfo
 import com.theveloper.pixelplay.data.lx.toLxMusicInfoMap
@@ -383,8 +384,12 @@ class LyricsRepositoryImpl @Inject constructor(
         // Check in-memory cache unless force refresh (early return - matching Rhythm)
         if (!forceRefresh && !isNeteaseTrack && !isBilibiliTrack) {
             lyricsCache.get(cacheKey)?.let { cached ->
-                Log.d(TAG, "===== RETURNING IN-MEMORY CACHED LYRICS =====")
-                return@withContext cached
+                if (!LyricsUtils.hasSuspiciousWordTimings(cached)) {
+                    Log.d(TAG, "===== RETURNING IN-MEMORY CACHED LYRICS =====")
+                    return@withContext cached
+                }
+                lyricsCache.remove(cacheKey)
+                Log.d(TAG, "===== DROPPING MEMORY CACHE WITH SUSPICIOUS WORD TIMINGS =====")
             }
             Log.d(TAG, "===== NO IN-MEMORY CACHE HIT, proceeding to fetch =====")
         } else if (!forceRefresh && (isNeteaseTrack || isBilibiliTrack)) {
@@ -395,9 +400,12 @@ class LyricsRepositoryImpl @Inject constructor(
 
         if (!forceRefresh && !isNeteaseTrack && !isBilibiliTrack) {
             loadStoredLyrics(song, cacheKey, includeMemoryCache = false)?.let { stored ->
-                lyricsCache.put(cacheKey, stored.first)
-                Log.d(TAG, "===== RETURNING STORED LYRICS WITHOUT REMOTE FETCH =====")
-                return@withContext stored.first
+                if (!LyricsUtils.hasSuspiciousWordTimings(stored.first)) {
+                    lyricsCache.put(cacheKey, stored.first)
+                    Log.d(TAG, "===== RETURNING STORED LYRICS WITHOUT REMOTE FETCH =====")
+                    return@withContext stored.first
+                }
+                Log.d(TAG, "===== DROPPING STORED LYRICS WITH SUSPICIOUS WORD TIMINGS =====")
             }
         } else if (!forceRefresh && (isNeteaseTrack || isBilibiliTrack)) {
             // 网易云歌曲：跳过数据库/JSON 陈旧缓存，直接从 Netease API 获取
@@ -1509,6 +1517,11 @@ class LyricsRepositoryImpl @Inject constructor(
             if (data.hasLyrics()) {
                 val rawLyrics = data.wordByWordLyrics ?: data.syncedLyrics ?: data.plainLyrics
                 val parsed = LyricsUtils.parseLyrics(rawLyrics)
+                if (LyricsUtils.hasSuspiciousWordTimings(parsed)) {
+                    // 旧解析器把 YRC 绝对词时间又加了一次行起点，缓存的逐字时间全是错的 → 丢弃重新拉取
+                    Log.d(TAG, "Discarding lyrics JSON cache with suspicious word timings for ${song.id}")
+                    return null
+                }
                 if (parsed.isValid()) {
                     val hasWordTimestamps = parsed.synced?.any { !it.words.isNullOrEmpty() } == true
                     if (!hasWordTimestamps && data.wordByWordLyrics.isNullOrBlank()) {
@@ -1724,12 +1737,18 @@ class LyricsRepositoryImpl @Inject constructor(
             // 网易云歌曲：跳过本地存储，始终从 API 获取，避免缓存错歌歌词
             if (!isTrueNeteaseSong(song)) {
                 loadStoredLyrics(song, cacheKey, includeMemoryCache = true)?.let { stored ->
-                    lyricsCache.put(cacheKey, stored.first)
-                    LogUtils.d(
-                        this@LyricsRepositoryImpl,
-                        "Skipping remote lyrics fetch because stored lyrics already exist for: ${song.title}"
-                    )
-                    return@withContext Result.success(stored)
+                    val storedHasWords = stored.first.synced?.any { !it.words.isNullOrEmpty() } == true
+                    if (storedHasWords) {
+                        lyricsCache.put(cacheKey, stored.first)
+                        LogUtils.d(
+                            this@LyricsRepositoryImpl,
+                            "Skipping remote lyrics fetch because stored lyrics already exist for: ${song.title}"
+                        )
+                        return@withContext Result.success(stored)
+                    }
+                    // ⚡ 已存的只是行级歌词：不短路，继续请求远端，尝试拿带逐字的版本
+                    //    （拿到逐字才被上层采用，拿不到不会覆盖已显示的行级歌词）
+                    DiagLog.log("Lyric", "fetchFromRemote: stored line-level for '${song.title}', trying remote for word-sync")
                 }
             }
 
@@ -1753,7 +1772,8 @@ class LyricsRepositoryImpl @Inject constructor(
             if (isCloudSource) {
                 val ncmLyrics = fetchFromNeteaseApi(song)
                 if (ncmLyrics != null) {
-                    val rawLrc = if (!ncmLyrics.synced.isNullOrEmpty()) {
+                    // ⚡ 优先用带词级时间轴的原始内容持久化（旧逻辑手动拼 LRC 会把逐字时间轴丢掉）
+                    val rawLrc = lyricsToRawContent(ncmLyrics) ?: if (!ncmLyrics.synced.isNullOrEmpty()) {
                         ncmLyrics.synced.joinToString("\n") { line ->
                             val ms = line.time.toLong()
                             val totalSec = ms / 1000L

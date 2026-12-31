@@ -361,6 +361,9 @@ class MainActivity : ComponentActivity() {
     // ⚡ 拼音排序键回填（46→47 迁移后一次性补齐历史歌曲的排序键）
     @Inject
     lateinit var songSortKeyBackfill: com.theveloper.pixelplay.data.database.SongSortKeyBackfill
+    // ⚡ 在线歌曲身份回填 + 旧重复行合并 + 下载重复行清理（48→49 后幂等执行）
+    @Inject
+    lateinit var cloudIdentityBackfill: com.theveloper.pixelplay.data.database.CloudIdentityBackfill
     // 听歌数据研究：回前台同步额度（后台改过余额时及时提示）
     @Inject
     lateinit var researchRepository: com.theveloper.pixelplay.data.research.ResearchRepository
@@ -1303,6 +1306,10 @@ class MainActivity : ComponentActivity() {
                 Screen.PaletteStyle.route,
                 Screen.DeviceCapabilities.route,
                 Screen.DotDeviceSettings.route,
+                // ⚡ 人声分离结果页 / 集中缓存管理 / 日志查看：整屏页，隐藏底部导航栏
+                Screen.AiSeparations.route,
+                Screen.CacheManagement.route,
+                Screen.LogViewer.route,
                 Screen.EasterEgg.route,
                 Screen.WordDelimiterConfig.route,
                 Screen.ArtistWhitelistConfig.route,
@@ -2026,6 +2033,8 @@ class MainActivity : ComponentActivity() {
                         .padding(top = 8.dp)
                 )
             }
+            // 番茄专注钟：全局悬浮小窗，位于最外层 overlay 之上，跨页面/播放器保持显示。
+            com.theveloper.pixelplay.presentation.focus.FocusClockWindow()
         }
 
         // 听力保护状态卡片（平板模式下点击盾牌弹出，从下往上）
@@ -2070,6 +2079,7 @@ class MainActivity : ComponentActivity() {
         // ⚡ 拼音排序键回填：46→47 迁移后一次性补齐历史歌曲的排序键（IO 线程，幂等）
         LaunchedEffect(Unit) {
             songSortKeyBackfill.ensureBackfilledAsync()
+            cloudIdentityBackfill.ensureBackfilledAsync()
         }
         val pendingTogetherInvite by listenTogetherInviteWatcher.pendingInvite
             .collectAsStateWithLifecycle()
@@ -3254,24 +3264,59 @@ private fun StartupBrandSplash() {
             .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            // 固定品牌名（不随语言变化），对齐原版 XiangsuPlayer 的启动文字
-            text = "XiangsuPlayer",
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 32.sp,
-            fontFamily = LocalAppFontFamily.current,
-            fontWeight = FontWeight.Bold,
-            // 只在绘制阶段读动画值，避免逐帧重组
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.graphicsLayer {
                 val t = progress.value.coerceIn(0f, 1f)
                 alpha = t
-                // 浮出：上浮 + 从 0.92 轻微放大到 1.0
                 translationY = (1f - t) * riseDistancePx
-                val scale = 0.92f + 0.08f * t
+                val scale = 0.88f + 0.12f * t
                 scaleX = scale
                 scaleY = scale
             }
-        )
+        ) {
+            // 启动标志：应用图标 + 扩散光环
+            Box(
+                modifier = Modifier.size(92.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val ringColor = MaterialTheme.colorScheme.primary
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val t = progress.value.coerceIn(0f, 1f)
+                    drawCircle(
+                        color = ringColor.copy(alpha = (1f - t) * 0.35f),
+                        radius = size.minDimension * (0.34f + 0.5f * t),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = (2.5f - 1.5f * t).dp.toPx()
+                        )
+                    )
+                    drawCircle(
+                        color = ringColor.copy(alpha = 0.12f),
+                        radius = size.minDimension * 0.42f
+                    )
+                }
+                Icon(
+                    painter = painterResource(R.mipmap.ic_launcher),
+                    contentDescription = null,
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(62.dp)
+                )
+            }
+            Text(
+                text = "XiangsuPlayer",
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 30.sp,
+                fontFamily = LocalAppFontFamily.current,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "PixelPlayer · 2027",
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                fontSize = 12.sp,
+                letterSpacing = 2.sp
+            )
+        }
     }
 }
 

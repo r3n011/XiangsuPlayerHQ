@@ -168,17 +168,33 @@ class BackupManager @Inject constructor(
                 warnings.addAll(manifestValidation.warnings.map { it.message })
             }
 
-            plan.availableModules.toList().sortedBy { it.key }.forEach { section ->
-                val moduleInfo = plan.manifest.modules[section.key]
-                if (moduleInfo != null && moduleInfo.sizeBytes > BackupReader.MAX_MODULE_PAYLOAD_BYTES) {
-                    warnings.add(
-                        "${section.label}: payload is ${moduleInfo.sizeBytes / (1024 * 1024)}MB, " +
-                            "so preview validation was skipped to avoid running out of memory."
-                    )
-                    return@forEach
-                }
+            // 单个模块校验不过（校验值对不上等）只跳过该模块并说明原因，
+            // 不再让整个备份文件被判「无效」——格式文档约定如此，旧版本在这里是直接抛异常。
+            val skippedModules = mutableSetOf<BackupSection>()
+            val oversizedModules = plan.availableModules.filter { section ->
+                val info = plan.manifest.modules[section.key]
+                info != null && info.sizeBytes > BackupReader.MAX_MODULE_PAYLOAD_BYTES
+            }
+            oversizedModules.forEach { section ->
+                val sizeBytes = plan.manifest.modules.getValue(section.key).sizeBytes
+                warnings.add(
+                    "${section.label}: payload is ${sizeBytes / (1024 * 1024)}MB, " +
+                        "so preview validation was skipped to avoid running out of memory."
+                )
+            }
 
-                val payload = backupReader.readModulePayload(uri, section.key).getOrThrow()
+            // 整个包只解压一次：readModulePayload 每次都会把整包从头读一遍再挑出一个模块，
+            // 逐模块调用时 18 个模块就是 18 遍全量解压，大备份预览时像卡死。
+            val previewKeys = (plan.availableModules - oversizedModules).map { it.key }
+            val previewPayloads = if (previewKeys.isEmpty()) {
+                emptyMap()
+            } else {
+                backupReader.readModulePayloads(uri, previewKeys).getOrThrow()
+            }
+
+            (plan.availableModules - oversizedModules).toList().sortedBy { it.key }.forEach { section ->
+                val payload = previewPayloads[section.key]
+                    ?: throw IllegalArgumentException("Module '${section.key}' not found in backup")
 
                 val moduleValidation = validationPipeline.validateModulePayload(
                     section = section,
@@ -186,10 +202,11 @@ class BackupManager @Inject constructor(
                     manifest = plan.manifest
                 )
                 if (moduleValidation is BackupValidationResult.Invalid) {
-                    if (moduleValidation.fatalErrors.isNotEmpty()) {
-                        throw IllegalArgumentException(
-                            "${section.label}: ${moduleValidation.fatalErrors.first().message}"
-                        )
+                    val fatal = moduleValidation.fatalErrors.firstOrNull()
+                    if (fatal != null) {
+                        skippedModules += section
+                        warnings.add("${section.label}: ${fatal.message}")
+                        return@forEach
                     }
                     warnings.addAll(
                         moduleValidation.warnings.map { warning ->
@@ -199,7 +216,17 @@ class BackupManager @Inject constructor(
                 }
             }
 
-            plan.copy(warnings = warnings)
+            if (skippedModules.isNotEmpty() && plan.availableModules.all { it in skippedModules }) {
+                // 没有一个模块是可用的：这时才算备份文件本身无效
+                throw IllegalArgumentException(warnings.last())
+            }
+
+            plan.copy(
+                warnings = warnings,
+                availableModules = plan.availableModules - skippedModules,
+                selectedModules = plan.selectedModules - skippedModules,
+                moduleDetails = plan.moduleDetails.filterKeys { it !in skippedModules }
+            )
         }
     }
 

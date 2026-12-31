@@ -260,6 +260,7 @@ class UserPreferencesRepository @Inject constructor(
         val INITIAL_SETUP_DONE = booleanPreferencesKey("initial_setup_done")
         val HOME_CARD_ORDER = stringPreferencesKey("home_card_order")
         val HOME_CARD_HIDDEN = stringSetPreferencesKey("home_card_hidden")
+        val HOME_PINNED_SONG_IDS = stringSetPreferencesKey("home_pinned_song_ids")
         val HOME_TOP_STYLE = stringPreferencesKey("home_top_style")
         val PLAYER_COVER_STYLE = stringPreferencesKey("player_cover_style")
         val PLAYER_THEME_PREFERENCE = stringPreferencesKey("player_theme_preference_v2")
@@ -516,6 +517,7 @@ class UserPreferencesRepository @Inject constructor(
         // ReplayGain
         val REPLAYGAIN_ENABLED = booleanPreferencesKey("replaygain_enabled")
         val REPLAYGAIN_USE_ALBUM_GAIN = booleanPreferencesKey("replaygain_use_album_gain")
+        val PAUSE_ON_VOLUME_ZERO = booleanPreferencesKey("pause_on_volume_zero")
         val SHOW_SCROLLBAR = booleanPreferencesKey("show_scrollbar")
         val SHOW_LYRICS_TRACK_INFO = booleanPreferencesKey("show_lyrics_track_info")
 
@@ -812,6 +814,23 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[PreferencesKeys.HOME_CARD_HIDDEN] = hidden }
     }
 
+    // ─── 首页置顶歌曲（media pins）──────────────────────────────────────────
+
+    val homePinnedSongIdsFlow: Flow<Set<String>> =
+        pref { it[PreferencesKeys.HOME_PINNED_SONG_IDS] ?: emptySet() }
+
+    suspend fun setHomePinnedSongIds(ids: Set<String>) {
+        dataStore.edit { it[PreferencesKeys.HOME_PINNED_SONG_IDS] = ids }
+    }
+
+    suspend fun toggleHomePinnedSong(songId: String) {
+        dataStore.edit { preferences ->
+            val current = preferences[PreferencesKeys.HOME_PINNED_SONG_IDS] ?: emptySet()
+            preferences[PreferencesKeys.HOME_PINNED_SONG_IDS] =
+                if (songId in current) current - songId else current + songId
+        }
+    }
+
     // ─── Playback ─────────────────────────────────────────────────────────────
 
     val repeatModeFlow: Flow<Int> =
@@ -911,6 +930,15 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setResumeOnHeadsetReconnect(enabled: Boolean) {
         dataStore.edit { it[PreferencesKeys.RESUME_ON_HEADSET_RECONNECT] = enabled }
+    }
+
+    // ─── Pause on volume zero ─────────────────────────────────────────────────
+
+    val pauseOnVolumeZeroFlow: Flow<Boolean> =
+        pref { it[PreferencesKeys.PAUSE_ON_VOLUME_ZERO] ?: false }
+
+    suspend fun setPauseOnVolumeZero(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.PAUSE_ON_VOLUME_ZERO] = enabled }
     }
 
     /**

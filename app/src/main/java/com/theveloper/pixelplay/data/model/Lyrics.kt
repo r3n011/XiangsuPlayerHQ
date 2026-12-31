@@ -29,5 +29,7 @@ data class SyncedLine(
 data class SyncedWord(
     val time: Int,
     val word: String,
-    val startsNewWord: Boolean = true
+    val startsNewWord: Boolean = true,
+    /** 该词的演唱时长（毫秒）；0 表示来源没给（增强 LRC），此时按「到下一词起点」算 */
+    val durationMs: Int = 0
 )

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Centralized cache management & log viewer -->
+
+    <string name="setcat_storage_diagnostics">Storage &amp; diagnostics</string>
+
+    <string name="cache_management_title">Cache management</string>
+    <string name="cache_management_entry_subtitle">Manage depth cache, separation files, image / lyrics cache and logs</string>
+    <string name="cache_management_total">Total %1$s</string>
+
+    <string name="cache_depth_title">Cover depth cache</string>
+    <string name="cache_depth_subtitle">Depth inference results · auto-managed (16MB cap, oldest evicted automatically) · %1$s</string>
+    <string name="cache_sep_temp_title">Separation temp files</string>
+    <string name="cache_sep_temp_subtitle">Temporary downloads for online-song separation (removed automatically after each job) · %1$s</string>
+    <string name="cache_sep_results_title">Separation results</string>
+    <string name="cache_sep_results_subtitle">%1$d completed songs · %2$s · after clearing, these songs play the original audio again</string>
+    <string name="cache_image_title">Cover image cache</string>
+    <string name="cache_image_subtitle">Coil disk &amp; memory cache · %1$s</string>
+    <string name="cache_lyrics_title">Lyrics cache</string>
+    <string name="cache_lyrics_subtitle">Cached online lyrics files · %1$s</string>
+    <string name="cache_logs_title">Diagnostic logs</string>
+    <string name="cache_logs_subtitle">on-device AI / lyrics troubleshooting log · %1$s</string>
+    <string name="cache_action_clear">Clear</string>
+    <string name="cache_cleared">Cleared</string>
+    <string name="cache_sep_results_confirm_title">Delete all separation results?</string>
+    <string name="cache_sep_results_confirm_body">All vocals and instrumental WAV files will be deleted, and the related songs will play the original audio again. Downloaded models are not affected.</string>
+
+    <string name="log_viewer_title">Logs</string>
+    <string name="log_viewer_entry_subtitle">View, export or share diagnostic logs</string>
+    <string name="log_viewer_empty">No logs yet</string>
+    <string name="log_viewer_refresh">Refresh</string>
+    <string name="log_viewer_share">Share</string>
+    <string name="log_viewer_share_title">Share log</string>
+    <string name="log_viewer_share_failed">Could not share the log file</string>
+    <string name="log_viewer_export">Export to file</string>
+    <string name="log_viewer_export_done">Log exported</string>
+    <string name="log_viewer_export_failed">Export failed: %1$s</string>
+    <string name="log_viewer_clear">Clear</string>
+    <string name="log_viewer_clear_title">Clear logs?</string>
+    <string name="log_viewer_clear_body">All diagnostic logs on this device will be deleted.</string>
+</resources>

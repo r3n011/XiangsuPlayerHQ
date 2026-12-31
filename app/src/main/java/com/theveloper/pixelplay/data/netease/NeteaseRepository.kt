@@ -942,13 +942,20 @@ class NeteaseRepository @Inject constructor(
      */
     private suspend fun tryGetLxEngineUrl(songId: Long, quality: String): String? {
         return try {
-            // 从本地数据库获取歌曲元信息（用于传给 JS 引擎）
-            val localSong = dao.getAllNeteaseSongsList().firstOrNull { it.neteaseId == songId }
-            val songTitle = localSong?.title ?: ""
-            val songArtist = localSong?.artist ?: ""
-            val songAlbum = localSong?.album ?: ""
-            val songCover = localSong?.albumArtUrl ?: ""
+            // 统一媒体库优先：搜索/收藏/同步入库的网易云歌都在 songs 表；
+            // 镜像表 netease_songs 只作兜底（此前只读镜像表导致搜索入库歌曲元数据为空，
+            // 脚本报 "song name missing"）。
             val songIdStr = songId.toString()
+            val unifiedSong = musicDao.getSongByCloudIdentity("wy", songIdStr)
+                ?: musicDao.getSongByContentUri("netease://$songIdStr")
+            val localSong = if (unifiedSong == null) {
+                dao.getAllNeteaseSongsList().firstOrNull { it.neteaseId == songId }
+            } else null
+            val songTitle = unifiedSong?.title ?: localSong?.title ?: ""
+            val songArtist = unifiedSong?.artistName ?: localSong?.artist ?: ""
+            val songAlbum = unifiedSong?.albumName ?: localSong?.album ?: ""
+            val songCover = unifiedSong?.albumArtUriString ?: localSong?.albumArtUrl ?: ""
+            val duration = unifiedSong?.duration ?: localSong?.duration ?: 0L
             val songInfo: Map<String, Any?> = mapOf(
                 "id" to songIdStr,
                 "vid" to songIdStr,
@@ -959,7 +966,7 @@ class NeteaseRepository @Inject constructor(
                 "artists" to songArtist,
                 "album" to songAlbum,
                 "albumName" to songAlbum,
-                "duration" to (localSong?.duration ?: 0),
+                "duration" to duration,
                 "pic" to songCover,
                 "cover" to songCover
             )
@@ -1001,20 +1008,28 @@ class NeteaseRepository @Inject constructor(
 
                 val lrcText = root.optJSONObject("lrc")?.optString("lyric")?.takeIf { it.isNotBlank() }
                 val tlyricText = root.optJSONObject("tlyric")?.optString("lyric")?.takeIf { it.isNotBlank() }
+                // ⚡ 逐字歌词优先：/song/lyric/v1 带 yv/ytv/yrv 时会返回 yrc（逐字原文）与 ytlrc（逐字翻译）
+                val yrcText = root.optJSONObject("yrc")?.optString("lyric")
+                    ?.takeIf { it.isNotBlank() && it.contains('(') }
+                val ytlrcText = root.optJSONObject("ytlrc")?.optString("lyric")?.takeIf { it.isNotBlank() }
 
-                // 原文 + 翻译都存在时：按时间戳合并
-                if (lrcText != null && tlyricText != null) {
-                    Result.success(mergeLrcWithTranslation(lrcText, tlyricText))
+                if (yrcText != null) {
+                    val translation = ytlrcText?.let { yrcPlainToLrc(it) }.orEmpty()
+                    val merged = if (translation.isBlank()) yrcText else yrcText.trimEnd() + "\n" + translation
+                    return@withContext Result.success(merged)
                 }
 
+                // 原文 + 翻译都存在时：按时间戳合并（此前漏了 return，结果被最后的 failure 覆盖）
+                if (lrcText != null && tlyricText != null) {
+                    return@withContext Result.success(mergeLrcWithTranslation(lrcText, tlyricText))
+                }
                 // 只有原文
                 if (lrcText != null) {
-                    Result.success(lrcText)
+                    return@withContext Result.success(lrcText)
                 }
-
                 // 只有翻译（作为兜底）
                 if (tlyricText != null) {
-                    Result.success(tlyricText)
+                    return@withContext Result.success(tlyricText)
                 }
 
                 Result.failure(Exception("No lyrics for song $songId"))
@@ -1023,6 +1038,48 @@ class NeteaseRepository @Inject constructor(
                 Result.failure(e)
             }
         }
+    }
+
+    /**
+     * YRC 文本转成标准 LRC 行 `[mm:ss.SSS]整行文本`，供解析器按时间戳配对翻译：
+     * 标准 LRC 行（ytlrc 通常就是这种）原样保留；JSON 行 `{"t":ms,"c":[{"tx":"词"}]}` 拼出文本；
+     * YRC 行 `[startMs,durMs](wordStart,dur,0)词…` 去掉词标记。
+     */
+    private fun yrcPlainToLrc(yrcText: String): String {
+        val headerRegex = Regex("""^\[(\d+),(\d+)](.*)$""")
+        val wordRegex = Regex("""\(\d+,\d+,\d+\)([^(]*)""")
+        val lrcLineRegex = Regex("""^\[\d{1,3}:\d{2}""")
+        val jsonTimeRegex = Regex(""""t"\s*:\s*(\d+)""")
+        val jsonTxRegex = Regex(""""tx"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+        val out = StringBuilder()
+        fun appendLrc(startMs: Long, text: String) {
+            if (text.isEmpty()) return
+            val minutes = startMs / 60_000
+            val seconds = (startMs % 60_000) / 1_000
+            val millis = startMs % 1_000
+            out.append(
+                String.format(java.util.Locale.US, "[%02d:%02d.%03d]%s\n", minutes, seconds, millis, text)
+            )
+        }
+        for (rawLine in yrcText.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            if (lrcLineRegex.containsMatchIn(line)) {
+                out.append(line).append('\n')
+                continue
+            }
+            if (line.startsWith("{")) {
+                val startMs = jsonTimeRegex.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: continue
+                val text = jsonTxRegex.findAll(line).joinToString("") { it.groupValues[1] }.trim()
+                appendLrc(startMs, text)
+                continue
+            }
+            val match = headerRegex.find(line) ?: continue
+            val startMs = match.groupValues[1].toLongOrNull() ?: continue
+            val text = wordRegex.replace(match.groupValues[2]) { it.groupValues[1] }.trim()
+            appendLrc(startMs, text)
+        }
+        return out.toString().trimEnd()
     }
 
     /**
@@ -1184,7 +1241,7 @@ class NeteaseRepository @Inject constructor(
         )
     }
 
-    private suspend fun syncUnifiedLibrarySongsFromNetease() {
+    suspend fun syncUnifiedLibrarySongsFromNetease() {
         val neteaseSongs = dao.getAllNeteaseSongsList()
         val existingUnifiedNeteaseIds = musicDao.getAllNeteaseSongIds()
 
@@ -1267,7 +1324,11 @@ class NeteaseRepository @Inject constructor(
                     sampleRate = null,
                     telegramChatId = null,
                     telegramFileId = null,
-                    sourceType = SourceType.NETEASE
+                    sourceType = SourceType.NETEASE,
+                    cloudSource = "wy",
+                    cloudId = neteaseSong.neteaseId.toString(),
+                    // 同步行在用户保存过同名云歌时不应覆盖其 is_user_saved；insertSongs 合并时保留
+                    isUserSaved = false
                 )
             )
         }
@@ -1292,18 +1353,16 @@ class NeteaseRepository @Inject constructor(
     private fun parseArtistNames(rawArtist: String): List<String> =
         CloudMusicUtils.parseArtistNames(rawArtist)
 
-    private fun toUnifiedSongId(neteaseId: Long): Long {
-        return -(NETEASE_SONG_ID_OFFSET + neteaseId.absoluteValue)
-    }
+    private fun toUnifiedSongId(neteaseId: Long): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.songIdFor("wy", neteaseId.toString())
 
     private fun toUnifiedAlbumId(albumId: Long, albumName: String): Long {
-        val normalized = if (albumId > 0L) albumId.absoluteValue else albumName.lowercase().hashCode().toLong().absoluteValue
-        return -(NETEASE_ALBUM_ID_OFFSET + normalized)
+        val key = if (albumId > 0L) albumId.toString() else albumName.ifBlank { "Unknown Album" }
+        return com.theveloper.pixelplay.data.database.LibraryIdSpace.albumIdFor("wy", key)
     }
 
-    private fun toUnifiedArtistId(artistName: String): Long {
-        return -(NETEASE_ARTIST_ID_OFFSET + artistName.lowercase().hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedArtistId(artistName: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.artistIdFor("wy", artistName)
 
     // ─── Delete ────────────────────────────────────────────────────────
 

@@ -216,6 +216,10 @@
     <string name="player_more_view_album">View album</string>
     <string name="player_more_refresh_source">Re-resolve source</string>
     <string name="player_more_choose_source">Choose source</string>
+    <string name="player_more_section_song">Song</string>
+    <string name="player_more_section_source">Audio source</string>
+    <string name="player_more_section_social">Share &amp; social</string>
+    <string name="player_more_section_ai">AI tools</string>
     <string name="player_refresh_source_started">Re-resolving audio source…</string>
     <string name="player_refresh_source_failed">Couldn\'t resolve this song on any source</string>
     <string name="player_source_picker_title">Choose audio source</string>

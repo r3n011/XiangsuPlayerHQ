@@ -91,7 +91,7 @@ class LibraryStateHolder @Inject constructor(
             _currentStorageFilter,
             userPreferencesRepository.hideLocalMediaFlow
         ) { filter, hideLocal ->
-            if (hideLocal) com.theveloper.pixelplay.data.model.StorageFilter.ONLINE else filter
+            resolveEffectiveFilter(filter, hideLocal)
         }
 
     private fun effectiveFoldersStorageFilter(
@@ -310,6 +310,12 @@ class LibraryStateHolder @Inject constructor(
 
             // Restore last storage filter (All / Cloud / Local)
             _currentStorageFilter.value = userPreferencesRepository.lastStorageFilterFlow.first()
+            musicRepository.setActiveStorageFilter(
+                resolveEffectiveFilter(
+                    _currentStorageFilter.value,
+                    userPreferencesRepository.hideLocalMediaFlow.first()
+                )
+            )
 
             // Load saved manual orders for all library types
             LibraryManualOrderType.entries.forEach { type ->
@@ -659,7 +665,19 @@ class LibraryStateHolder @Inject constructor(
     fun setStorageFilter(filter: com.theveloper.pixelplay.data.model.StorageFilter) {
         _currentStorageFilter.value = filter
         scope?.launch {
+            val hideLocal = runCatching { userPreferencesRepository.hideLocalMediaFlow.first() }.getOrDefault(false)
+            musicRepository.setActiveStorageFilter(resolveEffectiveFilter(filter, hideLocal))
             userPreferencesRepository.saveLastStorageFilter(filter)
+        }
+    }
+
+    /** 隐藏本地媒体开关变化时同步全局过滤状态（全局搜索等入口共用）。 */
+    fun refreshActiveStorageFilter() {
+        scope?.launch {
+            val hideLocal = runCatching { userPreferencesRepository.hideLocalMediaFlow.first() }.getOrDefault(false)
+            musicRepository.setActiveStorageFilter(
+                resolveEffectiveFilter(_currentStorageFilter.value, hideLocal)
+            )
         }
     }
 
@@ -744,28 +762,17 @@ class LibraryStateHolder @Inject constructor(
         }
     }
 
-    private fun Song.isOnline(): Boolean {
-        return telegramFileId != null ||
-            neteaseId != null ||
-            qqMusicMid != null ||
-            gdriveFileId != null ||
-            navidromeId != null ||
-            jellyfinId != null ||
-            contentUriString.startsWith("telegram://") ||
-            contentUriString.startsWith("netease://") ||
-            contentUriString.startsWith("gdrive://") ||
-            contentUriString.startsWith("qqmusic://") ||
-            contentUriString.startsWith("navidrome://") ||
-            contentUriString.startsWith("jellyfin://") ||
-            contentUriString.startsWith("cloud://lx/") ||
-            contentUriString.startsWith("bilibili://")
-    }
+    /** 统一过滤判定：隐藏本地媒体时强制 ONLINE；否则按用户选择。列表/队列/定位共用。 */
+    fun resolveEffectiveFilter(filter: StorageFilter, hideLocal: Boolean): StorageFilter =
+        if (hideLocal) StorageFilter.ONLINE else filter
 
     private fun Song.passesStorageFilter(filter: StorageFilter): Boolean {
         return when (filter) {
             StorageFilter.ALL -> true
-            StorageFilter.OFFLINE -> !isOnline()
-            StorageFilter.ONLINE -> isOnline()
+            // 离线：本地歌曲，或已下载到本地的在线歌曲
+            StorageFilter.OFFLINE -> !isOnline || !localFilePath.isNullOrBlank()
+            // 在线：在线歌曲中尚未下载到本地的
+            StorageFilter.ONLINE -> isOnline && localFilePath.isNullOrBlank()
         }
     }
 }

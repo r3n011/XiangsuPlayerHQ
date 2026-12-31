@@ -43,7 +43,31 @@ data class Song(
     val navidromeId: String? = null, // Navidrome song ID
     val jellyfinId: String? = null, // Jellyfin item ID
     val bilibiliBvid: String? = null, // Bilibili video BV ID
+    /** 与 songs.source_type 一致：0=本地，非 0=在线/云来源（见 SourceType） */
+    val sourceType: Int = 0,
+    /** 统一云歌曲来源键（wy/tx/kg/kw/mg/bilibili/...），本地为 null */
+    val cloudSource: String? = null,
+    /** 统一云歌曲平台内 ID */
+    val cloudId: String? = null,
+    /** 已下载到本地的文件路径（SAF content:// 或绝对路径）；播放时优先使用 */
+    val localFilePath: String? = null,
+    /** 用户主动保存/收藏的云歌曲（同步清理时受保护） */
+    val isUserSaved: Boolean = false,
 ) : Parcelable {
+    /**
+     * 统一在线/离线判定：数据库行直接取 source_type；内存构造的云歌曲（未写库）按 URI 推断。
+     */
+    val effectiveSourceType: Int
+        get() = if (sourceType != 0) sourceType
+        else com.theveloper.pixelplay.data.database.SourceType.fromContentUri(contentUriString)
+
+    val isOnline: Boolean
+        get() = effectiveSourceType != com.theveloper.pixelplay.data.database.SourceType.LOCAL
+
+    /** 是否可离线播放：本地歌曲，或已下载到本地的在线歌曲。 */
+    val isAvailableOffline: Boolean
+        get() = !isOnline || !localFilePath.isNullOrBlank()
+
     /**
      * Returns the display string for artists.
      * If multiple artists exist (populated during sync), joins them with ", ".

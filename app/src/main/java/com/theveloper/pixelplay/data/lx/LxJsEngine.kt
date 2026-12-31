@@ -66,12 +66,23 @@ class LxJsEngine @Inject constructor(
         val scriptRequests: ConcurrentHashMap<String, Job>,
         val timeoutIds: ConcurrentHashMap<Long, ScheduledFuture<*>>,
     ) {
-        /** 连续失败次数（熔断用） */
+        /** 连续失败次数（仅诊断用） */
         val consecutiveFailures = java.util.concurrent.atomic.AtomicInteger(0)
 
-        /** 熔断截止时间（毫秒时间戳）：期间跳过该脚本，避免反复浪费超时预算 */
+        /** 熔断截止时间（毫秒时间戳）：冷却期内降低该脚本优先级，避免反复浪费超时预算 */
         @Volatile
         var cooldownUntilMs: Long = 0L
+
+        /**
+         * 近期取链失败的歌曲 key → 最后失败时间。
+         * 熔断按「不同歌曲」计数：同一首歌多档音质重试只算一次，
+         * 避免连续解析时单曲多档失败把脚本误判为整体不可用。
+         */
+        val failedSongs = ConcurrentHashMap<String, Long>()
+
+        /** 最近一次成功时间（毫秒时间戳） */
+        @Volatile
+        var lastSuccessAtMs: Long = 0L
     }
 
     /**
@@ -124,11 +135,17 @@ class LxJsEngine @Inject constructor(
         /** 单次取链（同音源多脚本竞赛 + 整个 getPlayUrl）总预算 */
         const val PLAY_URL_TOTAL_TIMEOUT_MS = 10_000L
 
-        /** 连续失败多少次后熔断 */
-        private const val FAILURE_THRESHOLD = 3
+        /** 熔断窗口内「不同歌曲」失败次数达到该值才进入冷却（同一首歌多档重试只算一次） */
+        private const val FAILURE_SONG_THRESHOLD = 5
 
-        /** 熔断冷却时长 */
-        private const val COOLDOWN_MS = 60_000L
+        /** 失败计数窗口：只统计该时间窗内不同歌曲的失败 */
+        private const val FAILURE_WINDOW_MS = 30_000L
+
+        /** 熔断冷却时长（冷却后仍会做半开探测，不再整段跳过） */
+        private const val COOLDOWN_MS = 15_000L
+
+        /** 半开探测失败后的再次冷却时长 */
+        private const val PROBE_COOLDOWN_MS = 8_000L
     }
 
     private val qjsWorkers = List(QJS_WORKER_COUNT) { QjsWorker(it) }
@@ -149,6 +166,9 @@ class LxJsEngine @Inject constructor(
     @Volatile private var sourceIndex: Map<String, List<String>> = emptyMap()
     /** 聚合后的音源信息（多脚本同名源后者覆盖，仅用于 UI 展示） */
     @Volatile private var sources: Map<String, LxSourceInfo> = emptyMap()
+
+    /** 取链进行中请求去重：key -> Deferred，防止预解析/探测/播放同时重复调用同一首歌 */
+    private val playUrlInFlight = ConcurrentHashMap<String, Deferred<String?>>()
 
     /** 脚本更新提醒（lx `updateAlert`）：脚本作者可在 init 时提示新版本与更新地址。 */
     data class LxUpdateAlert(
@@ -270,13 +290,22 @@ class LxJsEngine @Inject constructor(
     /** 解析平台实际使用的脚本顺序：路由优先，未路由的脚本作为兜底追加 */
     private fun targetsFor(source: String): List<String> {
         val all = sourceIndex[source].orEmpty()
+        if (all.isEmpty()) return emptyList()
         val mapped = _sourceRouting.value[source].orEmpty().filter { it in all }
         val result = if (mapped.isEmpty()) all else mapped + all.filter { it !in mapped }
-        // ⚡ 熔断：冷却期内的脚本跳过；若全部在冷却，退回全集（避免彻底不可用）
-        val healthy = result.filter { fileName ->
-            instances[fileName]?.let { !isCoolingDown(it) } ?: false
+        val now = System.currentTimeMillis()
+        // ⚡ 熔断：冷却中的脚本排到后面；若全部在冷却，只取最早到期的那个做半开探测，
+        //    不再返回空列表（此前 targetsFor 回退全集、getPlayUrl 又二次过滤冷却脚本，
+        //    导致全部冷却时 0ms 直接失败）。
+        val (healthy, cooling) = result.partition { fileName ->
+            val inst = instances[fileName] ?: return@partition false
+            inst.cooldownUntilMs <= now
         }
-        val effective = healthy.ifEmpty { result }
+        val effective = if (healthy.isNotEmpty()) {
+            healthy
+        } else {
+            cooling.sortedBy { instances[it]?.cooldownUntilMs ?: Long.MAX_VALUE }.take(1)
+        }
         if (effective.size > 1) {
             XsLog.d(XsLog.ROUTER, "targets for %s: %s (mapped=%s)", source, effective.joinToString(","), mapped.joinToString(","))
         }
@@ -614,6 +643,46 @@ class LxJsEngine @Inject constructor(
     }
 
     suspend fun getPlayUrl(source: String, songInfo: Map<String, Any?>, quality: String = "128k"): String? {
+        val key = buildPlayUrlKey(source, songInfo, quality)
+        // ⚡ 进行中请求去重：预解析 / 播放 / 音质探测同时请求同一首歌同一档位时只真正调用一次
+        playUrlInFlight[key]?.let { existing ->
+            return try {
+                existing.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                null
+            }
+        }
+        val deferred = scope.async { getPlayUrlInternal(source, songInfo, quality) }
+        val prev = playUrlInFlight.putIfAbsent(key, deferred)
+        if (prev != null) {
+            deferred.cancel()
+            return try {
+                prev.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                null
+            }
+        }
+        deferred.invokeOnCompletion { playUrlInFlight.remove(key, deferred) }
+        return try {
+            deferred.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.w(TAG, "getPlayUrl $source/$quality failed: ${t.message}")
+            null
+        }
+    }
+
+    private fun buildPlayUrlKey(source: String, songInfo: Map<String, Any?>, quality: String): String {
+        val id = (songInfo["id"] ?: songInfo["songmid"] ?: songInfo["hash"] ?: songInfo["name"]).toString()
+        return "$source|$quality|$id"
+    }
+
+    private suspend fun getPlayUrlInternal(source: String, songInfo: Map<String, Any?>, quality: String): String? {
         // 引擎未就绪时等待就绪（不抛异常），保证"第一下播放"也走落雪
         if (!awaitReady()) {
             Log.w(TAG, "getPlayUrl: engine not ready after await, return null")
@@ -625,35 +694,69 @@ class LxJsEngine @Inject constructor(
             Log.d(TAG, "getPlayUrl $source skipped (disabled by user)")
             return null
         }
-        val targets = targetsFor(source)
-        if (targets.isEmpty()) return null
+        val allTargets = targetsFor(source)
+        if (allTargets.isEmpty()) return null
+        // 只调用声明支持该音质的脚本（对齐落雪 getPlayQuality 的 _qualitys 过滤）；
+        // 若没有任何脚本声明 qualitys 则退回全部尝试，保持兼容。
+        val qualityTargets = allTargets.filter { fileName ->
+            val qs = instances[fileName]?.sources?.get(source)?.qualitys.orEmpty()
+            qs.isEmpty() || quality in qs
+        }
+        val targets = qualityTargets.ifEmpty { allTargets }
+        val songId = (songInfo["id"] ?: songInfo["songmid"] ?: songInfo["hash"] ?: songInfo["name"]).toString()
+        val songKey = songId
         val startTime = System.currentTimeMillis()
         // ⚡ 同源多脚本并行竞赛：每个脚本 8s 超时、整次取链 10s 总预算；先成功先返回。
-        //    原实现串行 × 20s，多脚本音源一次取链就能卡到分钟级。
         val winner: Pair<EngineInstance, String>? = coroutineScope {
             val jobs = targets.mapNotNull { fileName ->
                 val inst = instances[fileName] ?: return@mapNotNull null
-                if (isCoolingDown(inst)) return@mapNotNull null
                 async {
-                    val raw = runCatching {
+                    val raw = try {
                         callJs(inst, "musicUrl", source, info, timeoutMs = MUSIC_URL_CALL_TIMEOUT_MS)
-                    }.getOrNull()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "callJs musicUrl/$source failed: ${t.message}")
+                        null
+                    }
+                    // ⚡ 被其它脚本抢先/外部取消时不计失败：
+                    //    此前 runCatching 吞掉 CancellationException 后仍调用 markFailure，
+                    //    每次成功取链都会把同源其余脚本误记一次失败 → 连续解析必然触发熔断风暴。
+                    if (!coroutineContext.isActive) return@async null
                     val url = processUrlResult(raw)
                     if (url != null) {
-                        markSuccess(inst)
+                        markSuccess(inst, songKey)
                         inst to url
                     } else {
-                        markFailure(inst)
+                        markFailure(inst, songKey)
                         null
                     }
                 }
             }
             if (jobs.isEmpty()) return@coroutineScope null
             val first = CompletableDeferred<Pair<EngineInstance, String>?>()
+            val allFailed = CompletableDeferred<Unit>()
+            val remaining = java.util.concurrent.atomic.AtomicInteger(jobs.size)
             jobs.forEach { job ->
-                launch { job.await()?.let { first.complete(it) } }
+                launch {
+                    val r = try {
+                        job.await()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        null
+                    }
+                    if (r != null) first.complete(r)
+                    if (remaining.decrementAndGet() <= 0 && !first.isCompleted) allFailed.complete(Unit)
+                }
             }
-            val result = withTimeoutOrNull(PLAY_URL_TOTAL_TIMEOUT_MS) { first.await() }
+            // 任一脚本成功立即返回；全部脚本都失败时立即返回 null（不再白等满 10s 总预算）
+            val result = withTimeoutOrNull(PLAY_URL_TOTAL_TIMEOUT_MS) {
+                kotlinx.coroutines.selects.select<Pair<EngineInstance, String>?> {
+                    first.onAwait { it }
+                    allFailed.onAwait { null }
+                }
+            }
             jobs.forEach { it.cancel() }
             result
         }
@@ -665,8 +768,7 @@ class LxJsEngine @Inject constructor(
             )
             return winner.second
         }
-        val songId = (songInfo["id"] ?: songInfo["songmid"] ?: songInfo["hash"]).toString()
-        Log.w(TAG, "getPlayUrl $source/$quality all scripts failed (songId=$songId, ${System.currentTimeMillis() - startTime}ms)")
+        Log.w(TAG, "getPlayUrl $source/$quality all scripts failed (songId=$songId, targets=${targets.joinToString(",")}, ${System.currentTimeMillis() - startTime}ms)")
         return null
     }
 
@@ -675,16 +777,43 @@ class LxJsEngine @Inject constructor(
     private fun isCoolingDown(inst: EngineInstance): Boolean =
         inst.cooldownUntilMs > System.currentTimeMillis()
 
-    private fun markSuccess(inst: EngineInstance) {
-        inst.consecutiveFailures.set(0)
-        inst.cooldownUntilMs = 0L
+    private fun pruneFailedSongs(inst: EngineInstance, now: Long = System.currentTimeMillis()) {
+        val it = inst.failedSongs.entries.iterator()
+        while (it.hasNext()) {
+            if (now - it.next().value > FAILURE_WINDOW_MS) it.remove()
+        }
     }
 
-    private fun markFailure(inst: EngineInstance) {
+    private fun markSuccess(inst: EngineInstance, songKey: String = "") {
+        inst.consecutiveFailures.set(0)
+        inst.cooldownUntilMs = 0L
+        inst.lastSuccessAtMs = System.currentTimeMillis()
+        if (songKey.isNotEmpty()) inst.failedSongs.remove(songKey)
+        if (inst.failedSongs.size > 50) pruneFailedSongs(inst)
+    }
+
+    private fun markFailure(inst: EngineInstance, songKey: String = "") {
+        val now = System.currentTimeMillis()
+        val cooldownUntil = inst.cooldownUntilMs
+        if (cooldownUntil > now) return // 冷却期内不重复累加
+        if (cooldownUntil > 0L) {
+            // 冷却已到期后的半开探测失败：短冷却后再允许下一次探测
+            inst.cooldownUntilMs = now + PROBE_COOLDOWN_MS
+            Log.w(TAG, "${inst.fileName} probe failed, re-cooling ${PROBE_COOLDOWN_MS}ms")
+            return
+        }
+        pruneFailedSongs(inst, now)
+        if (songKey.isNotEmpty()) {
+            // 同一首歌的多档音质重试只计一次失败，避免单曲解析把脚本打入冷却
+            val firstFailureForSong = inst.failedSongs.put(songKey, now) == null
+            if (!firstFailureForSong) return
+        }
         val n = inst.consecutiveFailures.incrementAndGet()
-        if (n >= FAILURE_THRESHOLD) {
-            inst.cooldownUntilMs = System.currentTimeMillis() + COOLDOWN_MS
-            Log.w(TAG, "${inst.fileName} cooling down ${COOLDOWN_MS}ms after $n consecutive failures")
+        val failedSongCount = inst.failedSongs.size
+        if (failedSongCount >= FAILURE_SONG_THRESHOLD) {
+            inst.cooldownUntilMs = now + COOLDOWN_MS
+            inst.failedSongs.clear()
+            Log.w(TAG, "${inst.fileName} cooling down ${COOLDOWN_MS}ms after $failedSongCount songs failed (total=$n)")
         }
     }
 

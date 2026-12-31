@@ -55,6 +55,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import com.theveloper.pixelplay.presentation.components.rememberValueSliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Tab
@@ -382,6 +383,21 @@ fun EqualizerScreen(
                     onDismissBassBoost = { equalizerViewModel.setBassBoostDismissed(true) },
                     onDismissVirtualizer = { equalizerViewModel.setVirtualizerDismissed(true) },
                     onDismissLoudness = { equalizerViewModel.setLoudnessDismissed(true) }
+                )
+            }
+
+            // 高级音频：Crossfeed 交叉馈送（本地 HiFi DSP，对应上游高级音频更新）
+            item(key = "advanced_audio") {
+                val crossfeedEnabled by equalizerViewModel.crossfeedEnabled.collectAsStateWithLifecycle()
+                val crossfeedLevel by equalizerViewModel.crossfeedLevel.collectAsStateWithLifecycle()
+                val crossfeedMode by equalizerViewModel.crossfeedMode.collectAsStateWithLifecycle()
+                AdvancedCrossfeedCard(
+                    enabled = crossfeedEnabled,
+                    level = crossfeedLevel,
+                    mode = crossfeedMode,
+                    onEnabledChange = equalizerViewModel::setCrossfeedEnabled,
+                    onLevelChange = equalizerViewModel::setCrossfeedLevel,
+                    onModeChange = equalizerViewModel::setCrossfeedMode
                 )
             }
             
@@ -1596,10 +1612,13 @@ private fun IndividualEffectRow(
         
         Spacer(modifier = Modifier.height(8.dp))
         
-        Slider(
+        val strengthSliderState = rememberValueSliderState(
             value = strength.toFloat(),
+            valueRange = 0f..maxStrength.toFloat()
+        )
+        Slider(
+            state = strengthSliderState,
             onValueChange = { onStrengthChange(it.roundToInt()) },
-            valueRange = 0f..maxStrength.toFloat(),
             enabled = isEnabled,
             modifier = Modifier.fillMaxWidth(),
             track = { sliderState ->
@@ -1609,6 +1628,102 @@ private fun IndividualEffectRow(
                 )
             }
         )
+    }
+}
+
+@Composable
+private fun AdvancedCrossfeedCard(
+    enabled: Boolean,
+    level: Float,
+    mode: com.theveloper.pixelplay.data.service.audioengine.CrossfeedMode,
+    onEnabledChange: (Boolean) -> Unit,
+    onLevelChange: (Float) -> Unit,
+    onModeChange: (com.theveloper.pixelplay.data.service.audioengine.CrossfeedMode) -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "高级音频 · 交叉馈送",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "耳机听感更自然，减轻左右声道割裂感",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onEnabledChange
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    com.theveloper.pixelplay.data.service.audioengine.CrossfeedMode.BS2B to "BS2B",
+                    com.theveloper.pixelplay.data.service.audioengine.CrossfeedMode.MEIER to "Meier"
+                ).forEach { (itemMode, label) ->
+                    val selected = mode == itemMode
+                    Surface(
+                        onClick = { onModeChange(itemMode) },
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "强度",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Slider(
+                    value = level.coerceIn(0f, 1f),
+                    onValueChange = onLevelChange,
+                    enabled = enabled,
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "${(level.coerceIn(0f, 1f) * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -1652,8 +1767,9 @@ private fun VolumeControlCard(
                 )
                 
                 Column(modifier = Modifier.weight(1f)) {
+                    val volumeSliderState = rememberValueSliderState(value = volume)
                     Slider(
-                        value = volume,
+                        state = volumeSliderState,
                         onValueChange = { newValue ->
                             // Subtle haptic feedback on each 5% change
                             val currentPercent = (newValue * 100).roundToInt()
@@ -1873,8 +1989,12 @@ private fun HybridHorizontalSlider(
 
         // Horizontal Slider (Thick Track)
         Box(modifier = Modifier.weight(1f)) {
-            androidx.compose.material3.Slider(
+            val bandSliderState = rememberValueSliderState(
                 value = level.toFloat(),
+                valueRange = -15f..15f
+            )
+            androidx.compose.material3.Slider(
+                state = bandSliderState,
                 onValueChange = { 
                     val intVal = it.roundToInt()
                     if (intVal != lastHapticValue) {
@@ -1883,8 +2003,6 @@ private fun HybridHorizontalSlider(
                     }
                     onLevelChanged(intVal) 
                 },
-                valueRange = -15f..15f,
-                steps = 0,
                 enabled = isEnabled,
                 modifier = Modifier.fillMaxWidth(),
                 track = { sliderState ->

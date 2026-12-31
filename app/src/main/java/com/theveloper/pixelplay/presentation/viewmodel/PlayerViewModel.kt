@@ -330,7 +330,48 @@ class PlayerViewModel @Inject constructor(
     private val playbackSourceStatusHolder: com.theveloper.pixelplay.data.playback.PlaybackSourceStatusHolder,
     private val onlineSourceResolver: com.theveloper.pixelplay.data.playback.OnlineSourceResolver,
     private val transitionMixEngine: com.theveloper.pixelplay.data.service.transition.TransitionMixEngine,
+    private val longAudioResumeStore: com.theveloper.pixelplay.data.preferences.LongAudioResumeStore,
 ) : ViewModel() {
+
+    data class LongAudioResumeSuggestion(
+        val songId: String,
+        val title: String,
+        val positionMs: Long,
+        val durationMs: Long,
+    )
+
+    private val _longAudioResumeSuggestion = MutableStateFlow<LongAudioResumeSuggestion?>(null)
+    val longAudioResumeSuggestion: StateFlow<LongAudioResumeSuggestion?> =
+        _longAudioResumeSuggestion.asStateFlow()
+
+    private fun isLongAudio(songId: String?, title: String, durationMs: Long): Boolean =
+        !songId.isNullOrBlank() && durationMs >= LONG_AUDIO_MIN_DURATION_MS
+
+    private fun saveLongAudioPosition() {
+        val state = playbackStateHolder.stablePlayerState.value
+        val song = state.currentSong ?: return
+        val duration = state.totalDuration.takeIf { it > 0 } ?: song.duration
+        if (!isLongAudio(song.id, song.title, duration)) return
+        val position = playbackStateHolder.currentPosition.value.coerceAtLeast(0L)
+        if (position >= duration - 15_000L) {
+            longAudioResumeStore.clear(song.id)
+            if (_longAudioResumeSuggestion.value?.songId == song.id) _longAudioResumeSuggestion.value = null
+        } else if (position > 5_000L) {
+            longAudioResumeStore.save(song.id, position)
+        }
+    }
+
+    fun acceptLongAudioResume() {
+        val suggestion = _longAudioResumeSuggestion.value ?: return
+        _longAudioResumeSuggestion.value = null
+        seekTo(suggestion.positionMs)
+    }
+
+    fun dismissLongAudioResume() {
+        val suggestion = _longAudioResumeSuggestion.value ?: return
+        longAudioResumeStore.clear(suggestion.songId)
+        _longAudioResumeSuggestion.value = null
+    }
 
     /** 智能过渡丝带 / 「下一首已就绪」状态条观察的状态。 */
     val transitionMixState: StateFlow<com.theveloper.pixelplay.data.service.transition.TransitionMixState> =
@@ -1576,6 +1617,13 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    /** 与 LibraryStateHolder.effectiveStorageFilter 同口径：隐藏本地时强制 ONLINE。 */
+    private fun currentEffectiveStorageFilter(): com.theveloper.pixelplay.data.model.StorageFilter =
+        libraryStateHolder.resolveEffectiveFilter(
+            playerUiState.value.currentStorageFilter,
+            playerUiState.value.hideLocalMedia
+        )
+
     fun showAndPlaySongFromLibrary(
         song: Song,
         queueName: String = "Library",
@@ -1588,8 +1636,7 @@ class PlayerViewModel @Inject constructor(
             failureMessage = "Failed to build full library queue for songId=%s"
         ) {
             val sortOption = playerUiState.value.currentSongSortOption
-            val storageFilter = playerUiState.value.currentStorageFilter
-            musicRepository.getSongIdsSorted(sortOption, storageFilter)
+            musicRepository.getSongIdsSorted(sortOption, currentEffectiveStorageFilter())
         }
     }
 
@@ -1605,22 +1652,19 @@ class PlayerViewModel @Inject constructor(
             failureMessage = "Failed to build favorites queue for songId=%s"
         ) {
             val sortOption = playerUiState.value.currentFavoriteSortOption
-            val storageFilter = playerUiState.value.currentStorageFilter
-            musicRepository.getFavoriteSongIdsSorted(sortOption, storageFilter)
+            musicRepository.getFavoriteSongIdsSorted(sortOption, currentEffectiveStorageFilter())
         }
     }
 
     suspend fun getSongsForCurrentLibrarySelection(): List<Song> {
         val sortOption = playerUiState.value.currentSongSortOption
-        val storageFilter = playerUiState.value.currentStorageFilter
-        val sortedIds = musicRepository.getSongIdsSorted(sortOption, storageFilter)
+        val sortedIds = musicRepository.getSongIdsSorted(sortOption, currentEffectiveStorageFilter())
         return resolvePlaybackQueueFromSortedIds(sortedIds)
     }
 
     suspend fun getSongsForCurrentFavoriteSelection(): List<Song> {
         val sortOption = playerUiState.value.currentFavoriteSortOption
-        val storageFilter = playerUiState.value.currentStorageFilter
-        val sortedIds = musicRepository.getFavoriteSongIdsSorted(sortOption, storageFilter)
+        val sortedIds = musicRepository.getFavoriteSongIdsSorted(sortOption, currentEffectiveStorageFilter())
         return resolvePlaybackQueueFromSortedIds(sortedIds)
     }
 
@@ -1945,6 +1989,42 @@ class PlayerViewModel @Inject constructor(
     lateinit var mediaMapper: com.theveloper.pixelplay.data.media.MediaMapper
 
     init {
+        // 长音频续播：周期保存进度；切到长音频时提示从上次位置继续
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(5_000L)
+                runCatching { saveLongAudioPosition() }
+            }
+        }
+        viewModelScope.launch {
+            playbackStateHolder.stablePlayerState
+                .map { it.currentSong }
+                .map { song -> song?.id }
+                .distinctUntilChanged()
+                .collect { songId ->
+                    _longAudioResumeSuggestion.value = null
+                    if (songId.isNullOrBlank()) return@collect
+                    val song = playbackStateHolder.stablePlayerState.value.currentSong ?: return@collect
+                    val duration = playbackStateHolder.stablePlayerState.value.totalDuration
+                        .takeIf { it > 0 } ?: song.duration
+                    if (!isLongAudio(song.id, song.title, duration)) return@collect
+                    val saved = longAudioResumeStore.positionFor(song.id)
+                    if (saved > 30_000L && saved < duration - 15_000L) {
+                        _longAudioResumeSuggestion.value = LongAudioResumeSuggestion(
+                            songId = song.id,
+                            title = song.title,
+                            positionMs = saved,
+                            durationMs = duration,
+                        )
+                    }
+                }
+        }
+        // 混音音量变化：让正在播放的这首歌重新从当前位置读取混音流（丢弃按旧音量缓冲的音频）
+        runCatching {
+            com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.setVolumeReloadHook { jobId ->
+                reloadCurrentStemMixForVolumes(jobId)
+            }
+        }
         // Initialize helper classes with our coroutine scope
         listeningStatsTracker.initialize(viewModelScope)
         dailyMixStateHolder.initialize(viewModelScope)
@@ -2351,7 +2431,7 @@ class PlayerViewModel @Inject constructor(
      */
     private fun shufflePlaybackCallbacks() = ShufflePlaybackCallbacks(
         scope = viewModelScope,
-        currentStorageFilter = { playerUiState.value.currentStorageFilter },
+        currentStorageFilter = { currentEffectiveStorageFilter() },
         albums = { libraryStateHolder.albums.value },
         artists = { libraryStateHolder.artists.value },
         playShuffled = { songs, queueName -> playSongsShuffled(songs, queueName, startAtZero = true) },
@@ -3727,6 +3807,7 @@ class PlayerViewModel @Inject constructor(
     fun setHideLocalMedia(hide: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setHideLocalMedia(hide)
+            libraryStateHolder.refreshActiveStorageFilter()
         }
     }
 
@@ -6630,16 +6711,24 @@ class PlayerViewModel @Inject constructor(
      * 进程重启后由 MusicDownloadService 从 DataStore 恢复下载索引，仍可命中。
      */
     private fun localDownloadPlaybackUri(song: Song): android.net.Uri? {
-        val filePath = getDownloadInfo(song.id)?.filePath ?: return null
-        return when {
-            filePath.startsWith("content://", ignoreCase = true) ->
-                android.net.Uri.parse(filePath)
-            filePath.startsWith("/") -> {
-                val file = java.io.File(filePath)
-                if (file.exists()) android.net.Uri.fromFile(file) else null
+        // 优先统一行的 local_file_path（下载完成后写回，重启后仍有效），再回退下载索引
+        val candidates = listOfNotNull(
+            song.localFilePath?.takeIf { it.isNotBlank() },
+            getDownloadInfo(song.id)?.filePath?.takeIf { it.isNotBlank() }
+        )
+        for (filePath in candidates) {
+            val uri = when {
+                filePath.startsWith("content://", ignoreCase = true) ->
+                    android.net.Uri.parse(filePath)
+                filePath.startsWith("/") -> {
+                    val file = java.io.File(filePath)
+                    if (file.exists()) android.net.Uri.fromFile(file) else null
+                }
+                else -> null
             }
-            else -> null
+            if (uri != null) return uri
         }
+        return null
     }
 
     private suspend fun buildResolvedPlaybackMediaItem(song: Song, preferredSource: String? = null): MediaItem {
@@ -6647,13 +6736,28 @@ class PlayerViewModel @Inject constructor(
         // 若仍按网络源解析，URL 过期/下架/限流时会出现"下载后无法播放"。
         // 命中已下载记录时直接用本地文件 URI 播放（含 SAF content:// 路径），绕过网络解析。
         localDownloadPlaybackUri(song)?.let { localUri ->
-            return MediaItemBuilder.build(song).buildUpon()
+            val built = MediaItemBuilder.build(song)
+            // 已分离的歌曲播放实时混音流（stimmix://），不能被本地文件 URI 覆盖
+            if (built.localConfiguration?.uri?.scheme ==
+                com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.SCHEME
+            ) {
+                return built
+            }
+            com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry
+                .registerSongUri(localUri.toString(), song.id)
+            return built.buildUpon()
                 .setUri(localUri)
                 .build()
         }
 
         val mediaItem = MediaItemBuilder.build(song)
         val builtUri = mediaItem.localConfiguration?.uri ?: return mediaItem
+        if (builtUri.scheme ==
+            com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.SCHEME
+        ) {
+            // 混音流的取链由 StemMixDataSource 完成，不走在线音源解析
+            return mediaItem
+        }
         // 手动选源时，netease://、qqmusic:// 专用 URI 也要能强制走指定音源：
         // 转成 cloud://lx 占位，让统一解析器按 preferredSource 重新解析。
         val originalUri = if (!preferredSource.isNullOrBlank() &&
@@ -6733,7 +6837,13 @@ class PlayerViewModel @Inject constructor(
 
         val position = controller.currentPosition.coerceAtLeast(0L)
         val wasPlaying = controller.isPlaying
-        val mediaItem = MediaItemBuilder.build(song).buildUpon().setUri(localUri).build()
+        val built = MediaItemBuilder.build(song)
+        if (built.localConfiguration?.uri?.scheme ==
+            com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.SCHEME
+        ) {
+            return
+        }
+        val mediaItem = built.buildUpon().setUri(localUri).build()
         Timber.w(
             "PlayerViewModel: switching current song '${song.title}' (${song.id}) to local file ${localUri}"
         )
@@ -6742,6 +6852,95 @@ class PlayerViewModel @Inject constructor(
         if (wasPlaying) controller.play()
     }
 
+
+    /**
+     * 当前播放的歌曲刚有人声分离完成：原地换成实时混音流（保持进度与播放状态）。
+     * 这样分离完成后不用重新点歌，混音滑杆就能直接作用在正在播放的声音上。
+     */
+    fun switchToStemMixIfNeeded(song: Song) {
+        val controller = mediaController ?: runCatching { dualPlayerEngine.masterPlayer }.getOrNull() ?: return
+        val currentItem = controller.currentMediaItem ?: return
+        if (currentItem.mediaId != song.id) return
+        val mixUri = com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry
+            .mixUriForSong(song.id) ?: return
+        if (currentItem.localConfiguration?.uri?.toString() == mixUri) return
+        val position = controller.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = controller.isPlaying
+        val item = MediaItemBuilder.build(song)
+        if (item.localConfiguration?.uri?.scheme !=
+            com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.SCHEME
+        ) {
+            return
+        }
+        runCatching {
+            controller.replaceMediaItem(controller.currentMediaItemIndex, item)
+            controller.seekTo(position)
+            controller.prepare()
+            if (wasPlaying) controller.play()
+            com.theveloper.pixelplay.data.ai.ondevice.DiagLog.log(
+                "StemMix",
+                "switch current song=${song.id} to $mixUri at ${position}ms"
+            )
+            Timber.i("PlayerViewModel: switched current song '%s' to stem mix at %dms", song.title, position)
+        }.onFailure {
+            Timber.w(it, "PlayerViewModel: switchToStemMixIfNeeded failed for %s", song.id)
+        }
+    }
+
+    /** 混音音量变更后：如果正在播放的是该任务的混音流，从当前位置重新准备一次 */
+    private fun reloadCurrentStemMixForVolumes(jobId: String) {
+        val controller = mediaController ?: runCatching { dualPlayerEngine.masterPlayer }.getOrNull() ?: return
+        val uri = controller.currentMediaItem?.localConfiguration?.uri ?: return
+        val hostMatches = uri.host == jobId || uri.path?.trimStart('/') == jobId
+        if (uri.scheme !=
+            com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.SCHEME || !hostMatches
+        ) {
+            return
+        }
+        val song = playbackStateHolder.stablePlayerState.value.currentSong ?: return
+        val position = controller.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = controller.isPlaying
+        val item = MediaItemBuilder.build(song)
+        if (item.localConfiguration?.uri?.scheme !=
+            com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.SCHEME
+        ) {
+            return
+        }
+        runCatching {
+            controller.replaceMediaItem(controller.currentMediaItemIndex, item)
+            controller.seekTo(position)
+            controller.prepare()
+            if (wasPlaying) controller.play()
+            com.theveloper.pixelplay.data.ai.ondevice.DiagLog.log(
+                "StemMix",
+                "reload buffer job=$jobId at ${position}ms"
+            )
+        }.onFailure {
+            Timber.w(it, "PlayerViewModel: reloadCurrentStemMixForVolumes failed job=%s", jobId)
+        }
+    }
+
+    /** 端侧 AI 总开关关闭：当前若在播混音流，原地换回原始音频（保持进度/播放状态） */
+    fun switchToOriginalIfStemMix(song: Song) {
+        val controller = mediaController ?: runCatching { dualPlayerEngine.masterPlayer }.getOrNull() ?: return
+        val uri = controller.currentMediaItem?.localConfiguration?.uri ?: return
+        if (uri.scheme != com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.SCHEME) return
+        val position = controller.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = controller.isPlaying
+        val item = MediaItemBuilder.build(song, allowStemMix = false)
+        runCatching {
+            controller.replaceMediaItem(controller.currentMediaItemIndex, item)
+            controller.seekTo(position)
+            controller.prepare()
+            if (wasPlaying) controller.play()
+            com.theveloper.pixelplay.data.ai.ondevice.DiagLog.log(
+                "StemMix",
+                "master off: switch back to original song=${song.id} at ${position}ms"
+            )
+        }.onFailure {
+            Timber.w(it, "PlayerViewModel: switchToOriginalIfStemMix failed for %s", song.id)
+        }
+    }
 
     /**
      * 手动「换源 / 重新解析」当前在线歌曲。
@@ -7484,7 +7683,16 @@ class PlayerViewModel @Inject constructor(
         // ⚡ 队列项同样优先本地已下载文件：避免自动切到下一首已下载歌曲时
         // 仍走已过期的网络 URL 导致"下载后无法播放"。
         val baseItem = localDownloadPlaybackUri(song)?.let { localUri ->
-            MediaItemBuilder.build(song).buildUpon().setUri(localUri).build()
+            val built = MediaItemBuilder.build(song)
+            if (built.localConfiguration?.uri?.scheme ==
+                com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.SCHEME
+            ) {
+                built
+            } else {
+                com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry
+                    .registerSongUri(localUri.toString(), song.id)
+                built.buildUpon().setUri(localUri).build()
+            }
         } ?: MediaItemBuilder.build(song)
         if (playlistId == null) {
             return baseItem
@@ -8165,6 +8373,9 @@ class PlayerViewModel @Inject constructor(
     companion object {
         // 播放历史上限（与 PlaybackStatsRepository.MAX_PLAYBACK_HISTORY_LIMIT 保持一致）
         private const val MAX_PLAYBACK_HISTORY_LIMIT = 5_000
+
+        /** 长音频续播阈值：10 分钟以上视为播客 / 有声书 / 长混音。 */
+        private const val LONG_AUDIO_MIN_DURATION_MS = 10 * 60 * 1000L
 
         // 媒体库默认 tab 顺序（历史 tab 会始终追加展示）
         private val defaultLibraryTabKeys =

@@ -824,6 +824,15 @@ object LyricsUtils {
     // standard LRC minute value (max 99).
     private val KUGOU_LINE_REGEX = Pattern.compile("^\\[(\\d+),(\\d+)](.*)$")
     private val KUGOU_WORD_PATTERN = Pattern.compile("<(\\d+),(\\d+),(\\d+)>([^<]*)")
+    // 网易云 YRC（/api/song/lyric/v1 的 yrc / ytlrc）：同一行的词级标记是圆括号
+    //   (wordStartMs,wordDurationMs,0)词
+    // ⚠️ YRC 的 wordStartMs 是**绝对时间**（与行起点同一时间轴，首词通常 == 行起点），
+    //    不是相对行起点的偏移（酷狗 KRC 才是相对偏移）—— 之前按 KRC 公式又加了一次行起点，
+    //    导致每个词的时间都翻倍，逐字填充永远填不到当前播放位置。
+    private val YRC_WORD_PATTERN = Pattern.compile("\\((\\d+),(\\d+),(\\d+)\\)([^(]*)")
+    // YRC 里没有逐字时间的行（制作信息等）是 JSON：{"t":0,"c":[{"tx":"作词: "},{"tx":"Chris Martin"}]}
+    private val YRC_JSON_TIME_REGEX = Regex(""""t"\s*:\s*(\d+)""")
+    private val YRC_JSON_TX_REGEX = Regex(""""tx"\s*:\s*"((?:[^"\\]|\\.)*)"""")
 
     /**
      * Parses a String containing lyrics in LRC or plain-text format.
@@ -1073,19 +1082,51 @@ object LyricsUtils {
             if (line.isEmpty() || LRC_METADATA_PATTERN.matcher(line).matches()) continue
 
             val headerMatcher = KUGOU_LINE_REGEX.matcher(line)
-            if (!headerMatcher.matches()) continue
+            if (!headerMatcher.matches()) {
+                // YRC 的 JSON 行：{"t":0,"c":[{"tx":"作词: "},{"tx":"Chris Martin"}]}
+                if (line.startsWith("{")) {
+                    parseYrcJsonLine(line)?.let { (ts, text) ->
+                        syncedLines.add(SyncedLine(ts, text))
+                    }
+                    continue
+                }
+                // 混在同一文件里的标准 LRC 行（例如 ytlrc 翻译本来就是 [mm:ss.SSS] 整行）
+                // 作为普通行加入，后面 pairTranslationLines 按时间戳配对
+                val lrcMatcher = LRC_LINE_REGEX.matcher(line)
+                if (lrcMatcher.matches()) {
+                    val minutes = lrcMatcher.group(1)?.toLong() ?: 0
+                    val seconds = lrcMatcher.group(2)?.toLong() ?: 0
+                    val fraction = lrcMatcher.group(3)?.toLong() ?: 0
+                    val millis = if (lrcMatcher.group(3)?.length == 2) fraction * 10 else fraction
+                    val ts = (minutes * 60 * 1000 + seconds * 1000 + millis).toInt()
+                    val textValue = stripLrcTimestamps(stripFormatCharacters(lrcMatcher.group(4)?.trim() ?: ""))
+                    if (textValue.isNotEmpty()) syncedLines.add(SyncedLine(ts, textValue))
+                }
+                continue
+            }
             val lineStartMs = (headerMatcher.group(1)?.toLongOrNull() ?: continue) + globalOffsetMs
             if (lineStartMs <= 999L && globalOffsetMs == 0L) continue // guard: not a Kugou line
             val body = headerMatcher.group(3) ?: ""
 
+            // 酷狗 KRC 用 <偏移,时长,标志>词，网易云 YRC 用 (偏移,时长,标志)词，按本行实际内容选词级标记
+            val isYrc = !body.contains('<') && YRC_WORD_PATTERN.matcher(body).find()
+            val wordPattern = if (isYrc) YRC_WORD_PATTERN else KUGOU_WORD_PATTERN
+
             // Build word list
             val words = mutableListOf<SyncedWord>()
-            val wordMatcher = KUGOU_WORD_PATTERN.matcher(body)
+            // YRC 词起点是绝对毫秒；KRC 是相对行起点的偏移。再兜底一层：若首词偏移已经接近/超过行起点，
+            // 就按绝对时间处理（防止某些来源把 KRC 也写成绝对时间）。
+            val firstOffset = wordPattern.matcher(body).let { m ->
+                if (m.find()) m.group(1)?.toLongOrNull() ?: 0L else 0L
+            }
+            val absoluteTimes = isYrc || lineStartMs <= 0L || firstOffset >= lineStartMs - 100L
+            val wordMatcher = wordPattern.matcher(body)
             var previousEndsWithSpace = true // first word always starts a new word
 
             while (wordMatcher.find()) {
                 val wordOffsetMs = wordMatcher.group(1)?.toLongOrNull() ?: 0L
-                // group(2) = duration, group(3) = flags — both unused for display
+                val wordDurationMs = (wordMatcher.group(2)?.toLongOrNull() ?: 0L).coerceAtLeast(0L)
+                // group(3) = flags（未使用）
                 val rawText = wordMatcher.group(4) ?: ""
 
                 val startsNew = previousEndsWithSpace || rawText.firstOrNull()?.isWhitespace() == true
@@ -1094,17 +1135,23 @@ object LyricsUtils {
 
                 if (wordText.isEmpty()) continue
 
+                val absoluteStart = if (absoluteTimes) {
+                    wordOffsetMs + globalOffsetMs
+                } else {
+                    lineStartMs + wordOffsetMs
+                }
                 words.add(
                     SyncedWord(
-                        time = (lineStartMs + wordOffsetMs).toInt(),
+                        time = absoluteStart.toInt(),
                         word = wordText,
-                        startsNewWord = startsNew
+                        startsNewWord = startsNew,
+                        durationMs = wordDurationMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     )
                 )
             }
 
-            // Plain text: strip all <…> tokens
-            val plainText = KUGOU_WORD_PATTERN.toRegex().replace(body) { it.groupValues[4] }.trim()
+            // Plain text: strip all word tokens
+            val plainText = wordPattern.toRegex().replace(body) { it.groupValues[4] }.trim()
             if (plainText.isEmpty() && words.isEmpty()) continue
 
             syncedLines.add(
@@ -1122,6 +1169,78 @@ object LyricsUtils {
         val paired = pairTranslationLines(sorted)
         val plainVersion = paired.map { it.line }
         return Lyrics(synced = paired, plain = plainVersion, areFromRemote = false)
+    }
+
+    /**
+     * 逐字时间是否明显越界：旧版解析器把网易云 YRC 的绝对词时间又加了一次行起点，
+     * 导致词时间落到下一行甚至更后面。检测到这种情况时，调用方应把这份歌词视为
+     * 不可信的旧缓存并重新向远端拉取（而不是拿错误的逐字时间渲染）。
+     */
+    fun hasSuspiciousWordTimings(lyrics: Lyrics?): Boolean {
+        val lines = lyrics?.synced ?: return false
+        for (index in lines.indices) {
+            val line = lines[index]
+            val words = line.words ?: continue
+            if (words.isEmpty()) continue
+            val lineStart = line.time.toLong()
+            val nextStart = lines.getOrNull(index + 1)?.time?.toLong() ?: Long.MAX_VALUE
+            val maxAllowed = if (nextStart == Long.MAX_VALUE) Long.MAX_VALUE else nextStart + WORD_TIME_TOLERANCE_MS
+            if (words.any { it.time.toLong() < lineStart - WORD_TIME_TOLERANCE_MS || it.time.toLong() > maxAllowed }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private const val WORD_TIME_TOLERANCE_MS = 200L
+
+    /**
+     * 解析 YRC 里的 JSON 行：`{"t":0,"c":[{"tx":"作词: "},{"tx":"Chris Martin"}]}` → (时间ms, 整行文本)。
+     * 这类行没有逐字时间（制作信息、纯文本行等），按普通行处理。
+     */
+    private fun parseYrcJsonLine(line: String): Pair<Int, String>? {
+        val time = YRC_JSON_TIME_REGEX.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+        val text = buildString {
+            YRC_JSON_TX_REGEX.findAll(line).forEach { match ->
+                append(unescapeJsonString(match.groupValues[1]))
+            }
+        }.trim()
+        if (text.isEmpty()) return null
+        return time.toInt() to text
+    }
+
+    private fun unescapeJsonString(raw: String): String {
+        if ('\\' !in raw) return raw
+        val sb = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch == '\\' && i + 1 < raw.length) {
+                val next = raw[i + 1]
+                when (next) {
+                    'n' -> { sb.append('\n'); i += 2 }
+                    'r' -> { sb.append('\r'); i += 2 }
+                    't' -> { sb.append('\t'); i += 2 }
+                    '"', '\\', '/' -> { sb.append(next); i += 2 }
+                    'u' -> {
+                        val hex = raw.substring(i + 2, minOf(i + 6, raw.length))
+                        val code = if (hex.length == 4) hex.toIntOrNull(16) else null
+                        if (code != null) {
+                            sb.append(code.toChar())
+                            i += 6
+                        } else {
+                            sb.append(next)
+                            i += 2
+                        }
+                    }
+                    else -> { sb.append(next); i += 2 }
+                }
+            } else {
+                sb.append(ch)
+                i++
+            }
+        }
+        return sb.toString()
     }
 
     /**

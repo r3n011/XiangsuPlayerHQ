@@ -376,7 +376,7 @@ class GDriveRepository @Inject constructor(
 
     // --- Unified Library Sync ---
 
-    private suspend fun syncUnifiedLibrarySongsFromGDrive() {
+    suspend fun syncUnifiedLibrarySongsFromGDrive() {
         val gdriveSongs = dao.getAllGDriveSongsList()
         val existingUnifiedGDriveIds = musicDao.getAllGDriveSongIds()
 
@@ -459,7 +459,10 @@ class GDriveRepository @Inject constructor(
                     sampleRate = null,
                     telegramChatId = null,
                     telegramFileId = null,
-                    sourceType = SourceType.GDRIVE
+                    sourceType = SourceType.GDRIVE,
+                    cloudSource = "gdrive",
+                    cloudId = gdriveSong.driveFileId,
+                    isUserSaved = false
                 )
             )
         }
@@ -535,16 +538,12 @@ class GDriveRepository @Inject constructor(
         return if (parsed.isEmpty()) listOf("Unknown Artist") else parsed
     }
 
-    private fun toUnifiedSongId(driveFileId: String): Long {
-        return -(GDRIVE_SONG_ID_OFFSET + driveFileId.hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedSongId(driveFileId: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.songIdFor("gdrive", driveFileId)
 
-    private fun toUnifiedAlbumId(albumName: String): Long {
-        val normalized = albumName.lowercase().hashCode().toLong().absoluteValue
-        return -(GDRIVE_ALBUM_ID_OFFSET + normalized)
-    }
+    private fun toUnifiedAlbumId(albumName: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.albumIdFor("gdrive", albumName.ifBlank { "Unknown Album" })
 
-    private fun toUnifiedArtistId(artistName: String): Long {
-        return -(GDRIVE_ARTIST_ID_OFFSET + artistName.lowercase().hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedArtistId(artistName: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.artistIdFor("gdrive", artistName)
 }

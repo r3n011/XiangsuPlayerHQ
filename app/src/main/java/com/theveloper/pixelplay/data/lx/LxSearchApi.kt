@@ -1,12 +1,14 @@
 package com.theveloper.pixelplay.data.lx
 
 import com.theveloper.pixelplay.utils.AppLocaleManager
+import com.theveloper.pixelplay.data.ai.ondevice.DiagLog
 import com.theveloper.pixelplay.R
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.moriafly.ncm.NcmApi
 import net.moriafly.ncm.NcmJson
+import net.moriafly.ncm.NcmModulesFull
 import net.moriafly.ncm.ncmBool
 import net.moriafly.ncm.ncmInt
 import net.moriafly.ncm.ncmList
@@ -421,17 +423,28 @@ class LxSearchApi @Inject constructor(
     // ─── 歌词 ────────────────────────────────────────────────────────
 
     /**
-     * 通过网易云歌曲 id 获取 LRC 歌词。返回：LRC 原文（包含时间戳），没有则返回 null。
+     * 通过网易云歌曲 id 获取歌词。返回：原文（含逐字 YRC，若平台提供）与翻译合并后的文本，没有则返回 null。
      *
-     * ⚡ 双通路（官方失败即镜像兜底）：
-     *   ① 本地 NcmApi 直连官方加密接口（/api/song/lyric）；
-     *   ② 官方被风控（405 操作频繁）/网络失败时，回退 btwoa 镜像的 /lyric。
-     *   此前只有 ①，一旦被风控就再无兜底 —— 表现为「网易云歌词经常加载不出来」。
+     * ⚡ 三通路（逐字优先，失败逐级兜底）：
+     *   ① `/api/song/lyric/v1`（weapi，带 `yv/ytv/yrv`）：只有 v1 才返回逐字歌词 `yrc` / `ytlrc`
+     *      （参数对齐 neteaseapi 的 `module/lyric_new.js`）；旧 `/api/song/lyric` 永远只有行级 LRC；
+     *   ② 本地 NcmApi 普通歌词接口（`/api/song/lyric`，行级 LRC + 翻译）；
+     *   ③ 官方被风控（405 操作频繁）/网络失败时，回退 btwoa 镜像的 /lyric。
      */
     suspend fun getLyric(songId: String): String? = withContext(Dispatchers.IO) {
         if (songId.isBlank()) return@withContext null
 
-        // ① 本地 SDK 官方接口（限时：官方挂住时不能把镜像兜底的机会也吃掉）
+        // ① 逐字歌词：/api/song/lyric/v1（yrc / ytlrc）
+        runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(lyricOfficialTimeoutMs) {
+                fetchNeteaseYrcLyrics(songId)
+            }
+        }
+            .onFailure { Timber.w(it, "getLyric: lyric/v1 (yrc) failed for songId=$songId") }
+            .getOrNull()
+            ?.let { return@withContext it }
+
+        // ② 本地 SDK 官方接口（限时：官方挂住时不能把镜像兜底的机会也吃掉）
         runCatching {
             kotlinx.coroutines.withTimeoutOrNull(lyricOfficialTimeoutMs) {
                 val map = NcmApi.full.songLyric(songId).getOrNull() ?: return@withTimeoutOrNull null
@@ -446,7 +459,7 @@ class LxSearchApi @Inject constructor(
             .getOrNull()
             ?.let { return@withContext it }
 
-        // ② 镜像兜底：与搜索 / 封面同源的 btwoa（返回结构与官方 /lyric 一致）
+        // ③ 镜像兜底：与搜索 / 封面同源的 btwoa（返回结构与官方 /lyric 一致）
         runCatching {
             kotlinx.coroutines.withTimeoutOrNull(lyricMirrorTimeoutMs) {
                 fetchLyricFromMirror(songId)
@@ -458,6 +471,107 @@ class LxSearchApi @Inject constructor(
 
         Timber.w("getLyric: no lyrics from any source for songId=$songId")
         null
+    }
+
+    /**
+     * 网易云逐字歌词：`/api/song/lyric/v1` 带 `yv/ytv/yrv` 才会返回 `yrc`（逐字原文）与
+     * `ytlrc`（逐字翻译）。参数对齐 neteaseapi 的 `module/lyric_new.js`：
+     * `cp=false, tv/lv/rv/kv/yv/ytv/yrv=0`。
+     *
+     * 参考项目 util/request.js 默认加密方式就是 **eapi**（`crypto = '' → 'eapi'`），
+     * 所以先走 rawEapi；再依次回退 rawWeapi、SDK 的 lyricNew（`/api/song/lyric?_nmclfl=1`）。
+     * 没有逐字（很多歌确实没有）返回 null，交给普通 LRC 通路。
+     */
+    private suspend fun fetchNeteaseYrcLyrics(songId: String): String? {
+        val params = mapOf<String, Any?>(
+            "id" to songId,
+            "cp" to false,
+            "tv" to 0,
+            "lv" to 0,
+            "rv" to 0,
+            "kv" to 0,
+            "yv" to 0,
+            "ytv" to 0,
+            "yrv" to 0
+        )
+        data class Attempt(val name: String, val call: suspend () -> Result<Map<String, Any?>>)
+        val attempts = listOf(
+            Attempt("eapi") { NcmApi.FullAccess.rawEapi("/api/song/lyric/v1", params) },
+            Attempt("weapi") { NcmApi.FullAccess.rawWeapi("/api/song/lyric/v1", params) },
+            Attempt("lyricNew") {
+                NcmModulesFull.lyricNew(songId, cp = false, tv = 0, lv = 0, rv = 0, kv = 0, yv = 0, ytv = 0, yrv = 0)
+            }
+        )
+        for (attempt in attempts) {
+            val body = runCatching { attempt.call().getOrNull() }.getOrNull() ?: run {
+                DiagLog.log("Lyric", "yrc ${attempt.name} song=$songId: call failed")
+                continue
+            }
+            val json = runCatching { JSONObject(NcmJson.toJsonString(body)) }.getOrNull() ?: continue
+            val code = json.optInt("code", -1)
+            val yrc = json.optJSONObject("yrc")?.optString("lyric")?.takeIf { it.isNotBlank() && it.contains('(') }
+            DiagLog.log(
+                "Lyric",
+                "yrc ${attempt.name} song=$songId code=$code keys=${json.keys().asSequence().take(14).toList()} yrc=${yrc != null} yrcLen=${yrc?.length ?: 0}"
+            )
+            if (yrc != null) {
+                val ytlrc = json.optJSONObject("ytlrc")?.optString("lyric")?.takeIf { it.isNotBlank() }
+                return if (ytlrc != null) mergeYrcWithTranslation(yrc, ytlrc) else yrc
+            }
+        }
+        return null
+    }
+
+    /**
+     * 逐字原文（YRC）+ 翻译（ytlrc，同为 YRC 格式）合并：翻译行转成标准 LRC `[mm:ss.SSS]整行文本`
+     * 追加在后面，`LyricsUtils` 的解析器会按相同时间戳把两行配对成「原文 + 翻译」。
+     */
+    private fun mergeYrcWithTranslation(yrcText: String, ytlrcText: String): String {
+        val translationLrc = yrcToLrcLines(ytlrcText)
+        return if (translationLrc.isBlank()) yrcText else yrcText.trimEnd() + "\n" + translationLrc
+    }
+
+    /**
+     * YRC 文本逐行转成 `[mm:ss.SSS]整行文本`：
+     * - 标准 LRC 行（网易云 `ytlrc` 通常本身就是 `[00:33.520]译文`）原样保留；
+     * - JSON 行 `{"t":ms,"c":[{"tx":"词"}...]}` 拼出文本；
+     * - YRC 行 `[startMs,durMs](wordStart,dur,0)词…` 去掉词标记取整行文本。
+     */
+    private fun yrcToLrcLines(yrcText: String): String {
+        val headerRegex = Regex("""^\[(\d+),(\d+)](.*)$""")
+        val wordRegex = Regex("""\(\d+,\d+,\d+\)([^(]*)""")
+        val lrcLineRegex = Regex("""^\[\d{1,3}:\d{2}""")
+        val jsonTimeRegex = Regex(""""t"\s*:\s*(\d+)""")
+        val jsonTxRegex = Regex(""""tx"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+        val out = StringBuilder()
+        fun appendLrc(startMs: Long, text: String) {
+            if (text.isEmpty()) return
+            val minutes = startMs / 60_000
+            val seconds = (startMs % 60_000) / 1_000
+            val millis = startMs % 1_000
+            out.append(
+                String.format(java.util.Locale.US, "[%02d:%02d.%03d]%s\n", minutes, seconds, millis, text)
+            )
+        }
+        for (rawLine in yrcText.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            if (lrcLineRegex.containsMatchIn(line)) {
+                out.append(line).append('\n')
+                continue
+            }
+            if (line.startsWith("{")) {
+                val startMs = jsonTimeRegex.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: continue
+                val text = jsonTxRegex.findAll(line).joinToString("") { it.groupValues[1] }.trim()
+                appendLrc(startMs, text)
+                continue
+            }
+            val match = headerRegex.find(line) ?: continue
+            val startMs = match.groupValues[1].toLongOrNull() ?: continue
+            val text = wordRegex.replace(match.groupValues[2]) { it.groupValues[1] }.trim()
+            appendLrc(startMs, text)
+        }
+        return out.toString().trimEnd()
     }
 
     /** btwoa 镜像歌词：{ lrc:{lyric}, tlyric:{lyric}, klyric:{lyric} } */

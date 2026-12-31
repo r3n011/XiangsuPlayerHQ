@@ -42,10 +42,8 @@ import com.theveloper.pixelplay.data.repository.ArtistImageRepository
 import com.theveloper.pixelplay.data.repository.DotImageRepository
 import com.theveloper.pixelplay.data.repository.LyricsRepository
 import com.theveloper.pixelplay.data.repository.LyricsRepositoryImpl
-import com.theveloper.pixelplay.data.repository.MediaStoreSongRepository
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.data.repository.MusicRepositoryImpl
-import com.theveloper.pixelplay.data.repository.SongRepository
 import com.theveloper.pixelplay.data.repository.TransitionRepository
 import com.theveloper.pixelplay.data.repository.TransitionRepositoryImpl
 import com.theveloper.pixelplay.data.stats.PlaybackStatsRepository
@@ -176,7 +174,9 @@ object AppModule {
             PixelPlayDatabase.MIGRATION_44_45,
             PixelPlayDatabase.MIGRATION_45_46,
             PixelPlayDatabase.MIGRATION_46_47,
-            PixelPlayDatabase.MIGRATION_47_48
+            PixelPlayDatabase.MIGRATION_47_48,
+            PixelPlayDatabase.MIGRATION_48_49,
+            PixelPlayDatabase.MIGRATION_49_50
         )
             .addCallback(PixelPlayDatabase.createRuntimeArtifactsCallback())
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
@@ -279,6 +279,12 @@ object AppModule {
 
     @Singleton
     @Provides
+    fun provideAudioBookmarkDao(database: PixelPlayDatabase): com.theveloper.pixelplay.data.database.AudioBookmarkDao {
+        return database.audioBookmarkDao()
+    }
+
+    @Singleton
+    @Provides
     fun provideJellyfinDao(database: PixelPlayDatabase): com.theveloper.pixelplay.data.database.JellyfinDao {
         return database.jellyfinDao()
     }
@@ -373,24 +379,6 @@ object AppModule {
         )
     }
 
-    @Provides
-    @Singleton
-    fun provideSongRepository(
-        @ApplicationContext context: Context,
-        mediaStoreObserver: com.theveloper.pixelplay.data.observer.MediaStoreObserver,
-        favoritesDao: FavoritesDao,
-        userPreferencesRepository: UserPreferencesRepository,
-        musicDao: MusicDao
-    ): SongRepository {
-        return MediaStoreSongRepository(
-            context = context,
-            mediaStoreObserver = mediaStoreObserver,
-            favoritesDao = favoritesDao,
-            userPreferencesRepository = userPreferencesRepository,
-            musicDao = musicDao
-        )
-    }
-
     @Singleton
     @Provides
     fun provideTelegramDao(database: PixelPlayDatabase): com.theveloper.pixelplay.data.database.TelegramDao {
@@ -421,7 +409,6 @@ object AppModule {
         telegramDao: com.theveloper.pixelplay.data.database.TelegramDao,
         telegramCacheManager: Lazy<com.theveloper.pixelplay.data.telegram.TelegramCacheManager>,
         telegramRepository: Lazy<com.theveloper.pixelplay.data.telegram.TelegramRepository>,
-        songRepository: SongRepository,
         favoritesDao: FavoritesDao,
         artistImageRepository: ArtistImageRepository,
         folderTreeBuilder: FolderTreeBuilder,
@@ -438,7 +425,6 @@ object AppModule {
             telegramDao = telegramDao,
             telegramCacheManagerProvider = telegramCacheManager,
             telegramRepositoryProvider = telegramRepository,
-            songRepository = songRepository,
             favoritesDao = favoritesDao,
             artistImageRepository = artistImageRepository,
             folderTreeBuilder = folderTreeBuilder,

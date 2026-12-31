@@ -247,6 +247,9 @@ interface MusicRepository {
     suspend fun searchPlaylists(query: String): List<Playlist> // Mantener suspend, ya que no hay Flow aún
     fun searchAll(query: String, filterType: SearchFilterType): Flow<List<SearchResultItem>>
 
+    /** 同步当前生效的存储过滤（本地/在线/全部），供全局搜索等非列表入口共用同一口径。 */
+    fun setActiveStorageFilter(filter: com.theveloper.pixelplay.data.model.StorageFilter)
+
     // Search History
     suspend fun addSearchHistoryItem(query: String)
     suspend fun getRecentSearchHistory(limit: Int): List<SearchHistoryItem>

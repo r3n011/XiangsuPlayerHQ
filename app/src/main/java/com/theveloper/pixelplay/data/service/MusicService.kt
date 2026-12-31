@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.hardware.usb.UsbManager
 import android.media.AudioDeviceCallback
@@ -17,7 +18,10 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.graphics.drawable.toBitmap
@@ -304,7 +308,26 @@ class MusicService : MediaLibraryService() {
     private var shouldResumeAfterHeadsetReconnect = false
     private var lastNoisyPauseRealtimeMs = 0L
     private var resumeOnHeadsetReconnectEnabled = false
+    private var pauseOnVolumeZeroEnabled = false
     private var temporaryForegroundStartedInOnCreate = false
+
+    // Observes the device's media stream volume and pauses playback when it
+    // reaches 0, if the user has enabled the "pause on volume zero" preference.
+    private val systemVolumeObserver by lazy {
+        object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                if (!pauseOnVolumeZeroEnabled) return
+                val streamVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                if (streamVolume == 0) {
+                    val player = mediaSession?.player ?: engine.masterPlayer
+                    if (player.isPlaying) {
+                        player.pause()
+                        Timber.tag(TAG).d("pauseOnVolumeZero: paused because system media volume reached 0")
+                    }
+                }
+            }
+        }
+    }
     // USB 独占"有效状态"追踪：仅当独占+设备组合实际变化时才重建播放器
     private var lastUsbExclusiveEffective = false
     private var lastUsbDeviceKey: String? = null
@@ -510,6 +533,7 @@ class MusicService : MediaLibraryService() {
             }
         }
         registerHeadsetReconnectMonitor()
+        registerSystemVolumeObserver()
         // 动态注册 USB 连接广播接收器（Hilt 注入版本，必须动态注册）
         try {
             val usbFilter = IntentFilter().apply {
@@ -628,6 +652,12 @@ class MusicService : MediaLibraryService() {
                 if (!enabled) {
                     clearHeadsetReconnectResume()
                 }
+            }
+        }
+
+        serviceScope.launch {
+            userPreferencesRepository.pauseOnVolumeZeroFlow.collect { enabled ->
+                pauseOnVolumeZeroEnabled = enabled
             }
         }
 
@@ -1422,6 +1452,13 @@ class MusicService : MediaLibraryService() {
     private val playerListener = object : Player.Listener {
         override fun onVolumeChanged(volume: Float) {
             replayGainProcessor.onPlayerVolumeChanged(volume)
+            if (pauseOnVolumeZeroEnabled && volume == 0f) {
+                val player = mediaSession?.player ?: engine.masterPlayer
+                if (player.isPlaying) {
+                    player.pause()
+                    Timber.tag(TAG).d("pauseOnVolumeZero: paused playback because volume reached 0")
+                }
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1859,6 +1896,7 @@ class MusicService : MediaLibraryService() {
         widgetUpdateManager.cancel()
         castSyncCoordinator.stop()
         unregisterHeadsetReconnectMonitor()
+        unregisterSystemVolumeObserver()
         // 反注册 USB 连接广播接收器
         try {
             unregisterReceiver(usbConnectionReceiver)
@@ -1910,6 +1948,18 @@ class MusicService : MediaLibraryService() {
             // The next widget update cycle will rebuild it from scratch.
             widgetUpdateManager.clearCachedState()
         }
+    }
+
+    private fun registerSystemVolumeObserver() {
+        contentResolver.registerContentObserver(
+            Settings.System.CONTENT_URI,
+            true,
+            systemVolumeObserver
+        )
+    }
+
+    private fun unregisterSystemVolumeObserver() {
+        runCatching { contentResolver.unregisterContentObserver(systemVolumeObserver) }
     }
 
     private fun registerHeadsetReconnectMonitor() {

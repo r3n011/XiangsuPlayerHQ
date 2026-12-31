@@ -139,6 +139,10 @@
 -dontwarn com.jsyn.**
 -dontwarn com.softsynth.**
 
+# ONNX Runtime（端侧 AI 推理）：native 层通过 JNI 回调 ai.onnxruntime.* 的 Java 类
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
+
 # Kuromoji：已移出 APK，改为运行时 DexClassLoader 动态加载（com.atilika.* 只存在于
 # 下载的引擎 jar 中，R8 不可见，无需 keep）；Pinyin4J 保留（词库数据文件不受 R8 裁剪）
 -keep class net.sourceforge.pinyin4j.** { *; }

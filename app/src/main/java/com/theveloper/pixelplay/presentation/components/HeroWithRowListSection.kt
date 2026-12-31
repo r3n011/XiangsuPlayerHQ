@@ -17,9 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -42,7 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.data.netease.HomeFeedTrack
 import com.theveloper.pixelplay.presentation.viewmodel.ThemeStateHolder
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.ShapeCache
 import java.util.Calendar
 
 /**
@@ -66,8 +69,6 @@ fun HeroWithRowListSection(
     modifier: Modifier = Modifier,
     /** 行列表最多显示几条（默认 4 条，与参考 UI 一致） */
     maxRows: Int = 4,
-    /** 圆角（沿用首页卡片的 24/28dp 约定） */
-    cornerRadius: Dp = 24.dp,
 ) {
     if (tracks.isEmpty()) return
 
@@ -75,32 +76,43 @@ fun HeroWithRowListSection(
     val rows = tracks.drop(1).take(maxRows)
     val heroIndex = 0
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        // ── 区块标题（与首页原生卡片统一：标题 + 64×40 箭头按钮）──
-        HomeSectionHeader(title = title, onSeeAll = onSeeAll)
+    // ⚡ 与主页其它原生卡片统一：外层 28dp 平滑圆角 Card + surfaceContainer + 无阴影，
+    //    标题收进卡片内部（不再裸放在页面背景上）。
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = ShapeCache.smooth28,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            HomeSectionHeader(title = title, onSeeAll = onSeeAll, modifier = Modifier.padding(horizontal = 4.dp))
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
-        // ── Hero 卡 ──
-        HeroCard(
-            track = hero,
-            cornerRadius = cornerRadius,
-            timeLabel = relativeTimeLabel(hero.addedAtMs),
-            onClick = { onTrackClick(heroIndex) },
-            onPlayClick = { onPlayClick(heroIndex) }
-        )
+            // ── Hero 卡 ──
+            HeroCard(
+                track = hero,
+                timeLabel = relativeTimeLabel(hero.addedAtMs),
+                onClick = { onTrackClick(heroIndex) },
+                onPlayClick = { onPlayClick(heroIndex) }
+            )
 
-        // ── 行列表 ──
-        if (rows.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                rows.forEachIndexed { rowIndex, track ->
-                    val index = rowIndex + 1
-                    HeroRow(
-                        track = track,
-                        timeLabel = relativeTimeLabel(track.addedAtMs),
-                        onClick = { onTrackClick(index) }
-                    )
+            // ── 行列表 ──
+            if (rows.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEachIndexed { rowIndex, track ->
+                        val index = rowIndex + 1
+                        HeroRow(
+                            track = track,
+                            timeLabel = relativeTimeLabel(track.addedAtMs),
+                            onClick = { onTrackClick(index) }
+                        )
+                    }
                 }
             }
         }
@@ -110,23 +122,17 @@ fun HeroWithRowListSection(
 @Composable
 private fun HeroCard(
     track: HomeFeedTrack,
-    cornerRadius: Dp,
     timeLabel: String?,
     onClick: () -> Unit,
     onPlayClick: () -> Unit,
 ) {
-    // ⚡ 参照仓库里 MostListenedRankCard 的设计语言：整块用「配色派生的彩色卡」，
-    //    文字用该色系自己的 on-color，读起来像一张有颜色的实体卡片，
-    //    而不是一堆灰底列表。本应用主题本身跟随封面取色，所以这里直接吃主题角色。
-    // ⚡ 与 MostListenedRankCard / 原生卡片统一：单色 tinted 容器，而不是双色渐变
+    // ⚡ 与主页其它卡片内部条目统一：中性 surfaceContainerHigh + onSurface 文字，
+    //    不再整块用 secondaryContainer 染色（避免和原生卡片的中性底不搭）。
     val scheme = MaterialTheme.colorScheme
-    val cardContainer = scheme.secondaryContainer.copy(alpha = 0.55f)
+    val cardContainer = scheme.surfaceContainerHigh
     val onCard = scheme.onSurface
 
-    val shape = AbsoluteSmoothCornerShape(
-        cornerRadius = cornerRadius,
-        smoothnessAsPercent = 60
-    )
+    val shape = ShapeCache.smooth20
 
     Box(
         modifier = Modifier
@@ -134,8 +140,23 @@ private fun HeroCard(
             .heightIn(min = 148.dp)
             .clip(shape)
             .background(cardContainer)
+            // 主推卡的强调：底色仍是中性的 surfaceContainerHigh，只从左上角铺一层很淡的
+            // 主容器色晕，让主推卡与下方列表行拉开层次，又不至于整块染色。
+            .drawBehind {
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            scheme.primaryContainer.copy(alpha = 0.26f),
+                            scheme.primaryContainer.copy(alpha = 0.26f),
+                            Color.Transparent
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width * 0.9f, size.height)
+                    )
+                )
+            }
             .clickable(onClick = onClick)
-            .padding(14.dp),
+            .padding(16.dp),
         // ⚡ 必须显式居中：Box 默认 TopStart 会把内容贴到最小高度的顶部，
         //    表现就是「封面上留白比下留白窄」（与封面槽那次的坑同一类）。
         contentAlignment = Alignment.Center
@@ -146,7 +167,7 @@ private fun HeroCard(
                     model = track.artworkUrl,
                     contentDescription = track.title,
                     modifier = Modifier.size(112.dp),
-                    shape = AbsoluteSmoothCornerShape(16.dp, 60),
+                    shape = ShapeCache.smooth16,
                     targetSize = SmartImageListTargetSize
                 )
             }
@@ -159,7 +180,7 @@ private fun HeroCard(
             ) {
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = onCard,
                     maxLines = 2,
@@ -174,13 +195,15 @@ private fun HeroCard(
                 )
                 if (timeLabel != null) {
                     Spacer(Modifier.height(6.dp))
+                    // 时间标签：色调色片（原为 surfaceContainerHighest，与卡片底色几乎同色，看不出来）
                     Text(
                         text = timeLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = onCard.copy(alpha = 0.85f),
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSecondaryContainer,
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clip(ShapeCache.smoothPill)
+                            .background(scheme.secondaryContainer)
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
@@ -193,9 +216,9 @@ private fun HeroCard(
 private fun HeroRow(
     track: HomeFeedTrack,
     timeLabel: String?,
-    onClick: () -> Unit,
+    onClick: () -> Unit
 ) {
-    val shape = AbsoluteSmoothCornerShape(16.dp, 60)
+    val shape = ShapeCache.smooth16
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -211,7 +234,7 @@ private fun HeroRow(
                 model = track.artworkUrl,
                 contentDescription = track.title,
                 modifier = Modifier.size(52.dp),
-                shape = AbsoluteSmoothCornerShape(12.dp, 60),
+                shape = ShapeCache.smooth12,
                 targetSize = SmartImageCompactListTargetSize
             )
         }

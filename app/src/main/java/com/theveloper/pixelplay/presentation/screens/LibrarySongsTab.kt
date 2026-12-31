@@ -285,16 +285,18 @@ fun LibrarySongsTab(
                     )
                     .fillMaxSize(),
                 columns = rememberLibraryListGridCells(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + ListExtraBottomGap)
             ) {
-                items(12, key = { "skeleton_song_$it" }) { // Show 12 skeleton items
+                items(12, key = { "skeleton_song_$it" }) { index -> // Show 12 skeleton items
                     EnhancedSongListItem(
                         song = Song.emptySong(),
                         isPlaying = false,
                         isLoading = true,
                         isCurrentSong = false,
+                        groupIndex = index,
+                        groupCount = 12,
                         onMoreOptionsClick = {},
                         onClick = {}
                     )
@@ -339,7 +341,7 @@ fun LibrarySongsTab(
                                 ),
                             state = activeListState,
                             columns = rememberLibraryListGridCells(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + 30.dp)
                         ) {
@@ -376,6 +378,8 @@ fun LibrarySongsTab(
                                         song = song,
                                         playerViewModel = playerViewModel,
                                         isSelected = isSelected,
+                                        groupIndex = index,
+                                        groupCount = songs.itemCount,
                                         //albumArtSize = 46.dp,
                                         isSelectionMode = isSelectionMode,
                                         selectionIndex = if (isSelectionMode) getSelectionIndex(song.id) else null,
@@ -390,6 +394,8 @@ fun LibrarySongsTab(
                                         isPlaying = false,
                                         isLoading = true,
                                         isCurrentSong = false,
+                                        groupIndex = index,
+                                        groupCount = songs.itemCount,
                                         onMoreOptionsClick = {},
                                         onClick = {}
                                      )
@@ -479,11 +485,12 @@ private fun LibrarySongsTabCustomOrderContent(
                             .fillMaxSize(),
                         state = listState,
                         columns = rememberLibraryListGridCells(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + 30.dp)
                     ) {
-                        items(songs, key = { it.id }) { song ->
+                        items(count = songs.size, key = { songs[it].id }) { index ->
+                            val song = songs[index]
                             val isSelected = selectedSongIds.contains(song.id)
                             val rememberedOnMoreOptionsClick: (Song) -> Unit = remember(onMoreOptionsClick) {
                                 { songFromListItem -> onMoreOptionsClick(songFromListItem) }
@@ -498,6 +505,8 @@ private fun LibrarySongsTabCustomOrderContent(
                             LibraryPlaybackAwareSongItem(
                                 song = song,
                                 playerViewModel = playerViewModel,
+                                groupIndex = index,
+                                groupCount = songs.size,
                                 onMoreOptionsClick = rememberedOnMoreOptionsClick,
                                 onClick = rememberedOnClick,
                                 onLongPress = { onSongLongPress(song) },

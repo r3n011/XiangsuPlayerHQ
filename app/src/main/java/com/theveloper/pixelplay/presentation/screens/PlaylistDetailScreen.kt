@@ -130,9 +130,11 @@ import com.theveloper.pixelplay.data.model.Playlist
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.presentation.components.LocalMiniPlayerSlotHeight
 import com.theveloper.pixelplay.presentation.components.PlaylistBottomSheet
+import com.theveloper.pixelplay.presentation.components.PlaylistCover
 import com.theveloper.pixelplay.presentation.components.QueuePlaylistSongItem
 import com.theveloper.pixelplay.presentation.components.SongPickerBottomSheet
 import com.theveloper.pixelplay.presentation.components.ExpressiveScrollBar
+import com.theveloper.pixelplay.presentation.components.fastScrollInitial
 import com.theveloper.pixelplay.presentation.components.InlinePlaylistSearchBar
 import com.theveloper.pixelplay.ui.theme.LocalShowScrollbar
 import com.theveloper.pixelplay.presentation.components.SmartImage
@@ -473,6 +475,37 @@ fun PlaylistDetailScreen(
                 // ⚡ 顶部主操作区：播放 / 随机 / 批量下载统一 52dp 高（原 76dp 过高，
                 //    挤占下方列表高度）。容器只比按钮多出底部间距，不再预留多余空间。
                 val playbackButtonHeight = 52.dp
+                // 参考上游歌单头图：歌单封面 + 名称 + 歌曲数
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 4.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    PlaylistCover(
+                        playlist = currentPlaylist,
+                        playlistSongs = localReorderableSongs,
+                        size = 88.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = currentPlaylist.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${localReorderableSongs.size} 首歌曲",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -923,7 +956,7 @@ fun PlaylistDetailScreen(
                                     )
                                 )
                                 .background(color = MaterialTheme.colorScheme.surfaceContainerHigh),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             contentPadding = PaddingValues(
                                 top = 8.dp,
                                 bottom = LocalMiniPlayerSlotHeight.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
@@ -952,7 +985,7 @@ fun PlaylistDetailScreen(
                             itemsIndexed(
                                 displayedPlaylistSongs,
                                 key = { _, item -> item.id },
-                                contentType = { _, _ -> "playlist_song" }) { _, song ->
+                                contentType = { _, _ -> "playlist_song" }) { index, song ->
                                 ReorderableItem(
                                     state = reorderableState,
                                     key = song.id,
@@ -982,6 +1015,8 @@ fun PlaylistDetailScreen(
                                         isCurrentSong = playerStableState.currentSong?.id == song.id,
                                         isPlaying = playerStableState.isPlaying,
                                         isDragging = isDragging,
+                                        groupIndex = index,
+                                        groupCount = displayedPlaylistSongs.size,
                                         onRemoveClick = {
                                             if (!isReadOnlyPlaylist) {
                                                 currentPlaylist.let {
@@ -1030,6 +1065,14 @@ fun PlaylistDetailScreen(
 
                         ExpressiveScrollBar(
                             listState = listState,
+                            quickJumpLabelProvider = { listIndex ->
+                                val headerOffset = if (isEvaluatingPlaylist || playlistEvaluation != null) 1 else 0
+                                if (listIndex < headerOffset) {
+                                    null
+                                } else {
+                                    fastScrollInitial(displayedPlaylistSongs.getOrNull(listIndex - headerOffset)?.title)
+                                }
+                            },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(

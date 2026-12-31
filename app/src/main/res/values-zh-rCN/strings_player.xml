@@ -216,6 +216,10 @@
     <string name="player_more_view_album">查看专辑</string>
     <string name="player_more_refresh_source">重新解析音源</string>
     <string name="player_more_choose_source">选择音源</string>
+    <string name="player_more_section_song">歌曲</string>
+    <string name="player_more_section_source">音源</string>
+    <string name="player_more_section_social">分享与互动</string>
+    <string name="player_more_section_ai">AI 工具</string>
     <string name="player_refresh_source_started">正在重新解析音源…</string>
     <string name="player_refresh_source_failed">所有音源都无法解析这首歌</string>
     <string name="player_source_picker_title">选择音源</string>

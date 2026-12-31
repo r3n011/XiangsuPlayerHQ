@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.presentation.screens
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,8 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowForwardIos
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
@@ -30,10 +32,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,12 +48,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +63,7 @@ import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.research.ResearchPhase
 import com.theveloper.pixelplay.data.research.ResearchUiState
 import com.theveloper.pixelplay.presentation.viewmodel.ResearchViewModel
+import com.theveloper.pixelplay.ui.theme.ShapeCache
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -558,20 +563,37 @@ internal fun ResearchCaptchaDialog(
 
 @Composable
 private fun CaptchaOptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
+    // 选中 / 未选中走主题的两套容器色对；勾选图标槽位常驻，切换选中时文字不会左右跳
+    val colors = MaterialTheme.colorScheme
+    val checkAlpha by animateFloatAsState(if (selected) 1f else 0f, label = "captcha_check_alpha")
     Surface(
-        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
+        onClick = onClick,
+        color = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+        contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
+        shape = ShapeCache.smooth12,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = colors.onSecondaryContainer,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { alpha = checkAlpha },
+                )
+            }
+        }
     }
 }
 
@@ -741,10 +763,10 @@ private fun NotParticipatingCard(onJoin: () -> Unit, onRecover: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(14.dp))
+            // 形状走主题默认（与其它页面的主按钮一致），不再手写 22dp 圆角
             Button(
                 onClick = onJoin,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
             ) {
                 Text(stringResource(R.string.research_join))
             }
@@ -894,7 +916,9 @@ private fun ParticipatingContent(
         QuotaCard(uiState)
     }
 
-    // 上传：待传条数、上次/下次上传、上传开关
+    // 上传：待传条数、上次/下次上传 + 立即上传（说明与主操作同卡，同 ActionSettingsItem）；
+    // 两个上传开关是连体卡片堆里各自独立的条目（同其它设置页的 SwitchSettingItem），
+    // 不再嵌在说明卡里缩进两层、用原生 Switch。
     SettingsSubsection(title = stringResource(R.string.research_section_upload)) {
         SettingsCard {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -904,20 +928,21 @@ private fun ParticipatingContent(
                     } else {
                         stringResource(R.string.research_pending_events_none)
                     },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.research_upload_ready_note),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = stringResource(R.string.research_last_upload) + "：" +
                         formatLastUpload(context, uiState),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(2.dp))
@@ -930,29 +955,14 @@ private fun ParticipatingContent(
                     } else {
                         stringResource(R.string.research_next_upload_anytime)
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                SwitchRow(
-                    title = stringResource(R.string.research_switch_auto_daily),
-                    note = stringResource(R.string.research_switch_auto_daily_note),
-                    checked = uiState.autoDaily,
-                    onCheckedChange = { viewModel.setAutoDaily(it) }
-                )
-                Spacer(Modifier.height(12.dp))
-                SwitchRow(
-                    title = stringResource(R.string.research_switch_wifi),
-                    note = stringResource(R.string.research_switch_wifi_note),
-                    checked = uiState.wifiOnly,
-                    onCheckedChange = { viewModel.setWifiOnly(it) }
                 )
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = { viewModel.uploadNow() },
                     enabled = !uiState.uploadInProgress && uiState.collectedEvents > 0,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
                 ) {
                     if (uiState.uploadInProgress) {
                         CircularProgressIndicator(
@@ -967,6 +977,18 @@ private fun ParticipatingContent(
                 }
             }
         }
+        SwitchSettingItem(
+            title = stringResource(R.string.research_switch_auto_daily),
+            subtitle = stringResource(R.string.research_switch_auto_daily_note),
+            checked = uiState.autoDaily,
+            onCheckedChange = { viewModel.setAutoDaily(it) }
+        )
+        SwitchSettingItem(
+            title = stringResource(R.string.research_switch_wifi),
+            subtitle = stringResource(R.string.research_switch_wifi_note),
+            checked = uiState.wifiOnly,
+            onCheckedChange = { viewModel.setWifiOnly(it) }
+        )
     }
 
     // 公告 / 协议 / 导出 / 退出：统一走标准设置条目行（图标 + 标题 + 副标题 + 箭头）
@@ -1037,7 +1059,7 @@ private fun KeyRow(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = if (visible) key else maskResearchKey(key),
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
@@ -1063,33 +1085,38 @@ private fun KeyRow(
 @Composable
 private fun KeyStatusTag(status: String) {
     val label: String
-    val color: Color
+    val container: Color
+    val content: Color
+    val scheme = MaterialTheme.colorScheme
     when (status) {
         "active" -> {
             label = stringResource(R.string.research_key_status_active)
-            color = Color(0xFF2E9E5B)
+            container = scheme.primaryContainer
+            content = scheme.onPrimaryContainer
         }
         "pending" -> {
             label = stringResource(R.string.research_key_status_pending)
-            color = Color(0xFFFFB04A)
+            container = scheme.tertiaryContainer
+            content = scheme.onTertiaryContainer
         }
         "disabled", "revoked" -> {
             label = stringResource(R.string.research_key_status_revoked)
-            color = Color(0xFFE5484D)
+            container = scheme.errorContainer
+            content = scheme.onErrorContainer
         }
         "expired" -> {
             label = stringResource(R.string.research_key_status_expired)
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            container = scheme.surfaceContainerHigh
+            content = scheme.onSurfaceVariant
         }
         else -> return
     }
-    Surface(color = color.copy(alpha = 0.14f), shape = RoundedCornerShape(999.dp)) {
+    Surface(color = container, contentColor = content, shape = ShapeCache.smoothPill) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = color,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }
@@ -1133,10 +1160,11 @@ private fun QuotaCard(uiState: ResearchUiState) {
     val limit = uiState.quotaLimitTokens
     val remaining = uiState.quotaRemainingTokens
     val ratio = if (limit > 0) (remaining.toFloat() / limit).coerceIn(0f, 1f) else 0f
+    // 额度告急 / 偏低 / 正常：error → tertiary → primary，全部取自主题，不再写死红橙色值
     val barColor = when {
         limit <= 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-        ratio < 0.05f -> Color(0xFFE5484D)
-        ratio < 0.2f -> Color(0xFFFFB04A)
+        ratio < 0.05f -> MaterialTheme.colorScheme.error
+        ratio < 0.2f -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.primary
     }
     val now = System.currentTimeMillis() / 1000
@@ -1150,27 +1178,22 @@ private fun QuotaCard(uiState: ResearchUiState) {
                     formatTokensWan(remaining),
                     formatTokensWan(limit)
                 ),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = if (limit > 0) barColor else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(10.dp))
-            Box(
+            Spacer(Modifier.height(12.dp))
+            LinearProgressIndicator(
+                progress = { ratio },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(ratio)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(barColor),
-                )
-            }
-            Spacer(Modifier.height(10.dp))
+                    .height(8.dp)
+                    .clip(CircleShape),
+                color = barColor,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                strokeCap = StrokeCap.Round,
+            )
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = if (uiState.quotaResetAt > 0) {
                     stringResource(
@@ -1201,7 +1224,11 @@ private fun QuotaCard(uiState: ResearchUiState) {
     }
 }
 
-/** 标准设置条目行（与其它设置页一致：40dp 圆角图标底 + 标题/副标题 + 箭头） */
+/**
+ * 标准设置条目行：与 [SettingsItem] 同一套令牌（surfaceContainer、16dp 内边距、
+ * titleMedium + bodyMedium、24dp 纯图标、ChevronRight 箭头），
+ * 额外支持未读红点，以及危险项的图标与标题取 error 色。
+ */
 @Composable
 private fun ResearchActionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -1211,56 +1238,54 @@ private fun ResearchActionRow(
     showDot: Boolean = false,
     isDanger: Boolean = false,
 ) {
-    val accent = if (isDanger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    SettingsCard(modifier = Modifier.clickable { onClick() }) {
+    val accent = if (isDanger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+    SettingsCard(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+    ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.12f)),
+                modifier = Modifier.padding(end = 16.dp).size(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp),
-                )
+                Icon(icon, contentDescription = null, tint = accent)
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = if (isDanger) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (showDot) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.error),
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showDot) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.error),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(10.dp))
             }
-            Icon(
-                Icons.Rounded.ArrowForwardIos,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
-            )
         }
     }
 }
@@ -1334,64 +1359,40 @@ private fun SettingsCard(
 }
 
 @Composable
-private fun SwitchRow(
-    title: String,
-    note: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = note,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
 private fun NoticeBanner(title: String, showDot: Boolean, onClick: () -> Unit) {
     Surface(
+        onClick = onClick,
         color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = ShapeCache.smooth16,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showDot) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.error),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(8.dp))
             Icon(
-                Icons.Rounded.ArrowForwardIos,
+                Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(12.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }

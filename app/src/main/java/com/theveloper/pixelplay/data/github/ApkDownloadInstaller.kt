@@ -47,16 +47,10 @@ class ApkDownloadInstaller {
      * 用法：将原始 `https://github.com/.../releases/download/...` 链接整体拼在
      * 镜像域名之后即可，例如 `https://ghproxy.net/https://github.com/...`。
      *
-     * 顺序即为尝试顺序（靠前的优先）。可随时按可用性增删，
-     * 列表末尾会额外追加官方原地址作为兜底。
+     * 列表统一维护在 [com.theveloper.pixelplay.data.net.DownloadMirrors]：
+     * 顺序即尝试顺序，末尾在下载处追加官方原地址兜底。
      */
-    private val mirrorPrefixes = listOf(
-        "https://ghproxy.net/",
-        "https://mirror.ghproxy.com/",
-        "https://gh-proxy.com/",
-        "https://ghproxy.homeboyc.cn/",
-        "https://github.akams.cn/"
-    )
+    private val mirrorPrefixes = com.theveloper.pixelplay.data.net.DownloadMirrors.githubPrefixes
 
     /** 蓝奏云直链 CDN 的 acw_sc__v2 挑战求解 */
     private val lanzouApi = LanzouCloudApi()

@@ -553,7 +553,10 @@ class JellyfinRepository @Inject constructor(
                     sampleRate = null,
                     telegramChatId = null,
                     telegramFileId = null,
-                    sourceType = SourceType.JELLYFIN
+                    sourceType = SourceType.JELLYFIN,
+                    cloudSource = "jellyfin",
+                    cloudId = jellyfinSong.jellyfinId,
+                    isUserSaved = false
                 )
             )
         }
@@ -580,22 +583,16 @@ class JellyfinRepository @Inject constructor(
     private fun parseArtistNames(rawArtist: String): List<String> =
         CloudMusicUtils.parseArtistNames(rawArtist)
 
-    private fun toUnifiedSongId(jellyfinId: String): Long {
-        return -(JELLYFIN_SONG_ID_OFFSET + jellyfinId.hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedSongId(jellyfinId: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.songIdFor("jellyfin", jellyfinId)
 
     private fun toUnifiedAlbumId(albumId: String?, albumName: String): Long {
-        val normalized = if (!albumId.isNullOrBlank()) {
-            albumId.hashCode().toLong().absoluteValue
-        } else {
-            albumName.lowercase().hashCode().toLong().absoluteValue
-        }
-        return -(JELLYFIN_ALBUM_ID_OFFSET + normalized)
+        val key = if (!albumId.isNullOrBlank()) albumId else albumName.ifBlank { "Unknown Album" }
+        return com.theveloper.pixelplay.data.database.LibraryIdSpace.albumIdFor("jellyfin", key)
     }
 
-    private fun toUnifiedArtistId(artistName: String): Long {
-        return -(JELLYFIN_ARTIST_ID_OFFSET + artistName.lowercase().hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedArtistId(artistName: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.artistIdFor("jellyfin", artistName)
 
     // ─── App Playlist Management ───────────────────────────────────────────
 

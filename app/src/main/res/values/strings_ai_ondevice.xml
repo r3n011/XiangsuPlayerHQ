@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- On-device AI (offline) — 端侧 AI -->
+
+    <!-- Section -->
+    <string name="ai_ondevice_section">On-device AI (offline)</string>
+    <string name="ai_ondevice_section_note">Models run on this device. They are downloaded only after you confirm, and nothing you play is uploaded.</string>
+    <string name="ai_ondevice_needs_android7">On-device AI needs Android 7.0 or newer, so cover depth and vocal separation are not available on this device.</string>
+    <string name="ai_ondevice_master_switch_title">Enable on-device AI features</string>
+    <string name="ai_ondevice_master_switch_note">When off, cover depth, vocal separation and stem mixing are disabled without deleting downloaded models or existing results; turn it back on anytime.</string>
+    <string name="ai_ondevice_master_off_hint">On-device AI features are turned off. Turn them back on in Settings → AI integration → On-device AI (offline).</string>
+
+    <!-- Models -->
+    <string name="ai_ondevice_model_depth">Cover depth (Depth Anything V3 Small)</string>
+    <string name="ai_ondevice_model_separation">Vocal separation (Spleeter 2stems)</string>
+    <string name="ai_ondevice_model_license">License: %1$s</string>
+    <string name="ai_ondevice_variant_label">Version</string>
+    <string name="ai_ondevice_variant_fp16">Standard (fp16)</string>
+    <string name="ai_ondevice_variant_fp16_note">About half the size; works on most recent phones</string>
+    <string name="ai_ondevice_variant_fp32">Compatible (fp32)</string>
+    <string name="ai_ondevice_variant_fp32_note">Larger, but runs on every device</string>
+
+    <string name="ai_ondevice_status_not_downloaded">Not downloaded</string>
+    <string name="ai_ondevice_status_downloading">Downloading %1$d%%</string>
+    <string name="ai_ondevice_status_paused">Paused, %1$s done</string>
+    <string name="ai_ondevice_status_verifying">Verifying</string>
+    <string name="ai_ondevice_status_ready">Ready</string>
+    <string name="ai_ondevice_status_failed">Failed: %1$s</string>
+    <string name="ai_ondevice_incompatible">This version cannot run on this device. Delete it and download the compatible version.</string>
+
+    <string name="ai_ondevice_action_download">Download</string>
+    <string name="ai_ondevice_action_resume">Resume</string>
+    <string name="ai_ondevice_action_pause">Pause</string>
+    <string name="ai_ondevice_action_delete">Delete</string>
+    <string name="ai_ondevice_cancel">Cancel</string>
+
+    <string name="ai_ondevice_download_confirm_title">Download this model?</string>
+    <string name="ai_ondevice_download_confirm_body">%1$s (%2$s) will be downloaded. Acceleration mirrors are tried first and the official source last. Interrupted downloads resume from where they stopped.</string>
+    <string name="ai_ondevice_download_confirm_wifi">You are not on Wi-Fi. Connect to Wi-Fi first, or turn off “Download over Wi-Fi only”.</string>
+
+    <string name="ai_ondevice_delete_confirm_title">Delete this model?</string>
+    <string name="ai_ondevice_delete_confirm_body">Features that need it stop working until you download it again.</string>
+
+    <string name="ai_ondevice_wifi_only">Download over Wi-Fi only</string>
+    <string name="ai_ondevice_wifi_only_note">Model files are large; avoid using mobile data</string>
+
+    <string name="ai_ondevice_depth_auto_title">Auto-manage depth cache</string>
+    <string name="ai_ondevice_depth_auto_note">Evict the oldest depth maps when the cache grows past 16MB and release the inference session after one minute idle. Turn off to keep everything until you clear it manually.</string>
+
+    <string name="ai_ondevice_fail_no_network">No network connection</string>
+    <string name="ai_ondevice_fail_wifi_required">Wi-Fi required</string>
+    <string name="ai_ondevice_fail_network">Connection interrupted</string>
+    <string name="ai_ondevice_fail_http">Server returned HTTP %1$s</string>
+    <string name="ai_ondevice_fail_html_page">A mirror returned an error page</string>
+    <string name="ai_ondevice_fail_checksum">Integrity check failed on every source</string>
+    <string name="ai_ondevice_fail_too_large">Unexpected file size</string>
+    <string name="ai_ondevice_fail_unknown">Unknown error</string>
+
+    <!-- Foreground service notification -->
+    <string name="ai_task_channel_name">On-device AI tasks</string>
+    <string name="ai_task_channel_desc">Progress of model downloads and vocal separation</string>
+    <string name="ai_task_download_title">Downloading AI model</string>
+    <string name="ai_task_multiple">%1$d on-device AI tasks</string>
+
+    <!-- Cover depth -->
+    <string name="ai_depth_switch_title">Cover depth (parallax)</string>
+    <string name="ai_depth_switch_subtitle">The current cover shifts slightly as you tilt the phone. A dynamic cover takes priority when one is playing.</string>
+    <string name="ai_depth_switch_needs_model">Needs the depth model downloaded first</string>
+    <string name="ai_depth_need_model_title">Depth model needed</string>
+    <string name="ai_depth_need_model_body">Cover depth runs on an on-device AI model. Download it in Settings → AI integration → On-device AI (offline), then turn this on.</string>
+    <string name="ai_depth_need_model_go">Go to download</string>
+
+    <!-- Vocal separation -->
+    <string name="ai_sep_entry_title">Extract vocals / instrumental</string>
+    <string name="ai_sep_sheet_title">Vocal separation</string>
+    <string name="ai_sep_sheet_note">On-device AI splits this song into a vocals track and an instrumental track (WAV). Everything runs on this phone.</string>
+    <string name="ai_sep_sheet_model_line">Model: Spleeter 2stems (MIT) · about %1$s</string>
+    <string name="ai_sep_sheet_time_line">Time depends on song length and phone speed, usually a few minutes. Progress is shown in the notification.</string>
+    <string name="ai_sep_sheet_online_only_msg">Download this online song to the phone first, then extract.</string>
+    <string name="ai_sep_sheet_need_model">The separation model is not downloaded yet. Get it in Settings → AI integration → On-device AI (offline).</string>
+    <string name="ai_sep_sheet_start">Start</string>
+    <string name="ai_sep_started_toast">Separation started. Progress is shown right below “Extract vocals / instrumental”; adjust vocals / instrumental volume once it finishes.</string>
+    <string name="ai_sep_progress_hint">Progress stays right here. Once finished, the player mixes vocals and instrumental live — adjust them under “Vocals / instrumental mix”.</string>
+    <string name="ai_sep_start_failed_toast">Could not start: the model is not ready or this song is not supported.</string>
+    <string name="ai_sep_task_title">Separating vocals</string>
+    <string name="ai_sep_error_no_model">Separation model not downloaded</string>
+    <string name="ai_sep_error_decode">Unable to decode this audio file</string>
+    <string name="ai_sep_results_title">Vocal separation results</string>
+    <string name="ai_sep_results_empty">No results yet. Use Extract vocals / instrumental from a song\'s options to start.</string>
+    <string name="ai_sep_settings_entry_subtitle">Listen, export and share extracted vocals / instrumental</string>
+    <string name="ai_sep_status_running">Separating %1$d%%</string>
+    <string name="ai_sep_status_interrupted">Interrupted when the app was closed. Tap Resume to run it again.</string>
+    <string name="ai_sep_status_failed">Failed: %1$s</string>
+    <string name="ai_sep_status_cancelled">Cancelled</string>
+    <string name="ai_sep_stem_vocals">Vocals</string>
+    <string name="ai_sep_stem_accompaniment">Instrumental</string>
+    <string name="ai_sep_action_resume">Resume</string>
+    <string name="ai_sep_action_cancel">Cancel</string>
+    <string name="ai_sep_action_play">Play</string>
+    <string name="ai_sep_action_pause">Pause</string>
+    <string name="ai_sep_action_export">Export</string>
+    <string name="ai_sep_action_share">Share</string>
+    <string name="ai_sep_action_delete">Delete</string>
+    <string name="ai_sep_delete_confirm_title">Delete this result?</string>
+    <string name="ai_sep_delete_confirm_body">Both the vocals and the instrumental files will be deleted.</string>
+    <string name="ai_sep_export_done">Exported to Music/像素播放器</string>
+    <string name="ai_sep_export_failed">Export failed: %1$s</string>
+    <string name="ai_sep_share_title">Share %1$s</string>
+    <string name="ai_sep_sheet_online_note">For online songs, the audio is resolved and downloaded to a temporary cache first, then separated; the temp file is deleted automatically afterwards.</string>
+    <string name="ai_sep_sheet_offline_msg">No network connection. Online songs need to be downloaded before separation.</string>
+    <string name="ai_sep_error_online_resolve">Could not resolve this online song\'s audio source</string>
+    <string name="ai_sep_error_online_download">Could not download the online audio: %1$s</string>
+
+    <!-- Stem mixer -->
+    <string name="ai_sep_mixer_title">Vocals / instrumental mix</string>
+    <string name="ai_sep_mixer_note">Adjust vocals and instrumental levels independently. The player mixes the separated tracks live, so changes apply while the song is playing.</string>
+    <string name="ai_sep_mixer_reset">Reset</string>
+    <string name="ai_sep_mixer_close">Done</string>
+
+    <!-- Cache cleanup -->
+    <string name="ai_ondevice_cache_title">Clear cache</string>
+    <string name="ai_ondevice_cache_subtitle">Depth cache %1$s · separation temp files %2$s</string>
+    <string name="ai_ondevice_cache_confirm_title">Clear cache?</string>
+    <string name="ai_ondevice_cache_confirm_body">This removes the cover depth cache and leftover separation temp files. Completed separation results and downloaded models are kept.</string>
+    <string name="ai_ondevice_cache_confirm_action">Clear</string>
+</resources>

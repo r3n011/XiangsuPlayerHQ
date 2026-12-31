@@ -5,8 +5,8 @@ import com.theveloper.pixelplay.R
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.theveloper.pixelplay.data.radio.RadioBrowserApi
 import com.theveloper.pixelplay.data.radio.RadioCountry
+import com.theveloper.pixelplay.data.radio.RadioRepository
 import com.theveloper.pixelplay.data.radio.RadioStation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -36,7 +36,7 @@ enum class RadioMode { TOP, SEARCH, COUNTRY }
  */
 @HiltViewModel
 class RadioViewModel @Inject constructor(
-    private val api: RadioBrowserApi
+    private val repository: RadioRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RadioUiState())
@@ -53,7 +53,7 @@ class RadioViewModel @Inject constructor(
     fun loadCountries() {
         viewModelScope.launch {
             try {
-                val countries = api.getCountries(limit = 30)
+                val countries = repository.countries().take(30)
                 _uiState.value = _uiState.value.copy(countries = countries)
             } catch (e: Exception) {
                 Timber.w(e, "RadioViewModel: 加载国家列表失败")
@@ -69,7 +69,7 @@ class RadioViewModel @Inject constructor(
         )
         loadJob = viewModelScope.launch {
             try {
-                val stations = api.getTopStations(limit = 60)
+                val stations = repository.topStations(limit = 60)
                 _uiState.value = _uiState.value.copy(
                     stations = stations,
                     topStations = stations,
@@ -96,7 +96,7 @@ class RadioViewModel @Inject constructor(
         }
         loadJob = viewModelScope.launch {
             try {
-                val stations = api.searchStations(query, limit = 60)
+                val stations = repository.search(query, limit = 60)
                 _uiState.value = _uiState.value.copy(
                     stations = stations,
                     loading = false,
@@ -117,7 +117,7 @@ class RadioViewModel @Inject constructor(
         )
         loadJob = viewModelScope.launch {
             try {
-                val stations = api.getStationsByCountry(countryCode, limit = 60)
+                val stations = repository.stationsInCountry(countryCode, limit = 60)
                 _uiState.value = _uiState.value.copy(
                     stations = stations,
                     loading = false,
@@ -138,7 +138,7 @@ class RadioViewModel @Inject constructor(
     fun reportClick(stationUuid: String) {
         viewModelScope.launch {
             try {
-                api.countClick(stationUuid)
+                repository.countClick(stationUuid)
             } catch (e: Exception) {
                 Timber.w(e, "RadioViewModel: 点击计数上报失败")
             }

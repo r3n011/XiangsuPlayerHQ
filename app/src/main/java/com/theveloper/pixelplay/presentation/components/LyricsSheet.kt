@@ -81,6 +81,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -1089,7 +1091,8 @@ fun LyricsSheet(
                                         }
                                     }
                                 },
-                                gradientOverlayEnabled = lyricsGradientOverlayEnabled
+                                gradientOverlayEnabled = lyricsGradientOverlayEnabled,
+                                isPlaying = isPlaying
                             )
                         }
                     }
@@ -1657,7 +1660,9 @@ fun SyncedLyricsList(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     footer: LazyListScope.() -> Unit = {},
-    gradientOverlayEnabled: Boolean = true
+    gradientOverlayEnabled: Boolean = true,
+    /** 是否正在播放：用于在两次 250ms 进度采样之间逐帧插值，让逐字填充平滑划过 */
+    isPlaying: Boolean = false
 ) {
     val density = LocalDensity.current
     // 共享一个 TextMeasurer 给所有歌词行，避免每行单独创建（流畅度优化）
@@ -1666,10 +1671,43 @@ fun SyncedLyricsList(
     // ⚡ 位置全程以 State 传递、绝不在组合期读取其值：
     //   拖动进度条时不再每帧重组整个歌词列表，只有真正依赖位置值的分支（当前行、逐字高亮）
     //   才会在数值实际越界时重组，从而把拖动开销从"整列表 × 每帧"降到"变化行 × 变化时"。
-    val positionState: State<Long> = remember(playbackPositionState, lyricsSyncOffset, positionOverrideMs) {
+    val rawPositionState: State<Long> = remember(playbackPositionState, lyricsSyncOffset, positionOverrideMs) {
         derivedStateOf {
             positionOverrideMs?.value
                 ?: (playbackPositionState.value + lyricsSyncOffset).coerceAtLeast(0L)
+        }
+    }
+    // ⚡ 逐字填充的平滑位置：播放器位置每 250ms 才采样一次，直接拿它裁切词内填充会一格一格跳。
+    //   这里以每次采样为锚点，在「播放中」按帧时钟线性外推（最多外推 MAX_POSITION_EXTRAPOLATE_MS，
+    //   下一次采样到来即重新锚定）；暂停 / 拖动预览时直接用原始位置。
+    val smoothPositionMs = remember { mutableLongStateOf(0L) }
+    val anchorPositionMs = remember { mutableLongStateOf(0L) }
+    val anchorElapsedMs = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(rawPositionState, isPlaying) {
+        launch {
+            snapshotFlow { rawPositionState.value }.collect { pos ->
+                anchorPositionMs.longValue = pos
+                anchorElapsedMs.longValue = SystemClock.uptimeMillis()
+                smoothPositionMs.longValue = pos
+            }
+        }
+        if (isPlaying && positionOverrideMs?.value == null) {
+            anchorPositionMs.longValue = rawPositionState.value
+            anchorElapsedMs.longValue = SystemClock.uptimeMillis()
+            while (true) {
+                withFrameNanos { }
+                val elapsed = (SystemClock.uptimeMillis() - anchorElapsedMs.longValue)
+                    .coerceIn(0L, MAX_POSITION_EXTRAPOLATE_MS)
+                smoothPositionMs.longValue = anchorPositionMs.longValue + elapsed
+            }
+        }
+    }
+    val positionState: State<Long> = remember(rawPositionState, positionOverrideMs, isPlaying) {
+        derivedStateOf {
+            val raw = rawPositionState.value
+            if (!isPlaying || positionOverrideMs?.value != null) return@derivedStateOf raw
+            val smooth = smoothPositionMs.longValue
+            if (smooth > raw) smooth.coerceAtMost(raw + MAX_POSITION_EXTRAPOLATE_MS) else raw
         }
     }
     val isPreviewSeeking by remember(positionOverrideMs) {
@@ -2268,17 +2306,6 @@ fun LyricLineRow(
             }
         }
     } else {
-        val highlightedWordIndex by remember(positionState, sanitizedWords, line.time, lineEndTime) {
-            derivedStateOf {
-                resolveHighlightedWordIndex(
-                    words = requireNotNull(sanitizedWords),
-                    positionMs = positionState.value,
-                    lineStartTimeMs = line.time.toLong(),
-                    lineEndTimeMs = lineEndTime
-                )
-            }
-        }
-
         Column(
             modifier = animatedModifier
                 .fillMaxWidth()
@@ -2310,14 +2337,25 @@ fun LyricLineRow(
                     }
                 // ⚡ RTL 行：词按逻辑序放进 FlowRow 会呈「从左到右」的倒序排列。
                 //   这里按首强启发式将词序整体反转 + 靠右对齐，还原视觉阅读方向；
-                //   卡拉OK高亮仍按逻辑词序（时间轴）推进，词与时间的绑定关系不变。
-                val wordSpanItems = remember(sanitizedWordClusters, lineIsRtl) {
-                    buildList {
+                //   卡拉OK填充仍按逻辑词序（时间轴）推进，词与时间的绑定关系不变。
+                // 每个词的演唱区间 = [本词起点, 下一词起点)，最后一个词到行尾 —— 词内填充进度用。
+                val wordSpanItems = remember(sanitizedWordClusters, lineIsRtl, lineEndTime) {
+                    val logical = buildList {
                         sanitizedWordClusters?.forEach { cluster ->
                             cluster.words.forEachIndexed { clusterOffset, word ->
                                 add(cluster.startIndex + clusterOffset to word)
                             }
                         }
+                    }
+                    logical.mapIndexed { pos, (wordIndex, word) ->
+                        val startMs = word.time.toLong()
+                        // 优先用来源给的词时长（网易云 YRC / 酷狗 KRC 都有）；没有时按到下一词起点算
+                        val endMs = if (word.durationMs > 0) {
+                            startMs + word.durationMs
+                        } else {
+                            logical.getOrNull(pos + 1)?.second?.time?.toLong() ?: lineEndTime
+                        }
+                        Triple(wordIndex, word, startMs to endMs.coerceAtLeast(startMs + 1L))
                     }.let { if (lineIsRtl) it.asReversed() else it }
                 }
                 FlowRow(
@@ -2329,11 +2367,14 @@ fun LyricLineRow(
                     },
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    wordSpanItems.forEach { (wordIndex, word) ->
+                    wordSpanItems.forEach { (wordIndex, word, span) ->
                         key("${line.time}_${word.time}_${word.word}_$wordIndex") {
                             LyricWordSpan(
                                 word = word,
-                                isHighlighted = isCurrentLine && wordIndex == highlightedWordIndex,
+                                isCurrentLine = isCurrentLine,
+                                wordStartMs = span.first,
+                                wordEndMs = span.second,
+                                positionState = positionState,
                                 useAnimatedLyrics = useAnimatedLyrics,
                                 style = style,
                                 highlightedColor = accentColor,
@@ -2490,24 +2531,41 @@ private val LYRIC_TOKEN_REGEX by lazy {
 @Composable
 fun LyricWordSpan(
     word: SyncedWord,
-    isHighlighted: Boolean,
+    /** 该词所在行是否正在演唱；非当前行时整词保持底色（与之前的外观一致） */
+    isCurrentLine: Boolean,
+    /** 这个词的演唱起点 / 终点（终点 = 下一词起点或行尾），用于词内从左往右的填充进度 */
+    wordStartMs: Long,
+    wordEndMs: Long,
+    positionState: State<Long>,
     useAnimatedLyrics: Boolean = false,
     style: TextStyle,
     highlightedColor: Color,
     unhighlightedColor: Color,
     modifier: Modifier = Modifier
 ) {
-    // folia-style word-level animation: fast, precise spring for word highlighting
-    // ⚡ Spec 只依赖 useAnimatedLyrics，remember 住避免逐字高亮期间每帧重建
-    val wordAnimSpec = remember(useAnimatedLyrics) {
-        if (useAnimatedLyrics) spring<Float>(
-            stiffness = 380f,
-            dampingRatio = 0.88f
-        ) else tween(durationMillis = 180, easing = FastOutSlowInEasing)
+    // ⚡ 卡拉OK 逐字填充进度（0..1）：只在绘制阶段读 positionState 并裁切高亮层，
+    //    词内每帧只重绘、不触发重组。
+    val fillFraction = remember(positionState, wordStartMs, wordEndMs, isCurrentLine) {
+        derivedStateOf {
+            if (!isCurrentLine) return@derivedStateOf 0f
+            val pos = positionState.value
+            when {
+                pos >= wordEndMs -> 1f
+                pos <= wordStartMs -> 0f
+                else -> ((pos - wordStartMs).toFloat() / (wordEndMs - wordStartMs).toFloat())
+                    .coerceIn(0f, 1f)
+            }
+        }
     }
 
-    // emphasize / float 动效：轻微过冲的弹簧，让激活词「弹起 + 上浮」后自然回落。
-    // 仅作用于正在播放的词、且只在绘制期（graphicsLayer）变换，静止/未激活时外观完全不变。
+    // 是否正在演唱这个词（决定弹起/上浮动效）；只在词切换时重组
+    val isActiveWord by remember(positionState, wordStartMs, wordEndMs, isCurrentLine) {
+        derivedStateOf {
+            isCurrentLine && positionState.value >= wordStartMs && positionState.value < wordEndMs
+        }
+    }
+
+    // folia-style word-level animation: fast, precise spring for word highlighting
     val popSpec: AnimationSpec<Float> = remember(useAnimatedLyrics) {
         if (useAnimatedLyrics) {
             spring(dampingRatio = 0.6f, stiffness = 260f)
@@ -2516,19 +2574,10 @@ fun LyricWordSpan(
         }
     }
 
-    val color by animateColorAsState(
-        targetValue = if (isHighlighted) highlightedColor else unhighlightedColor,
-        animationSpec = if (useAnimatedLyrics) spring(
-            stiffness = 380f,
-            dampingRatio = 0.88f
-        ) else tween(durationMillis = 180, easing = FastOutSlowInEasing),
-        label = "wordColor"
-    )
-
     // Scale (emphasize): pop up to 1.12 on highlight with a spring overshoot, settle back to 1f.
     // Only active when animated lyrics is on — layout is untouched (applied in graphicsLayer).
     val scale by animateFloatAsState(
-        targetValue = if (useAnimatedLyrics && isHighlighted) 1.12f else 1f,
+        targetValue = if (useAnimatedLyrics && isActiveWord) 1.12f else 1f,
         animationSpec = popSpec,
         label = "wordScale"
     )
@@ -2536,21 +2585,22 @@ fun LyricWordSpan(
     // Float: 激活词轻微上浮，落定时回弹（纯位移，无外观改变）。
     val liftPx = with(LocalDensity.current) { 3.dp.toPx() }
     val floatY by animateFloatAsState(
-        targetValue = if (useAnimatedLyrics && isHighlighted) -liftPx else 0f,
+        targetValue = if (useAnimatedLyrics && isActiveWord) -liftPx else 0f,
         animationSpec = popSpec,
         label = "wordFloat"
     )
 
-    // Alpha: unhighlighted words dim slightly so the active word pops without
-    // needing a hard color contrast. Only active when animated lyrics is on.
-    val alpha by animateFloatAsState(
-        targetValue = if (useAnimatedLyrics && !isHighlighted) 0.55f else 1f,
-        animationSpec = wordAnimSpec,
-        label = "wordAlpha"
-    )
+    // 当前行的词统一加粗：填充层与底层字形宽度一致，裁切处不会错位
+    val weight = if (isCurrentLine) FontWeight.Bold else FontWeight.Normal
 
     Box(
-        modifier = modifier,
+        modifier = modifier.graphicsLayer {
+            // ⚡ 整词统一做缩放 / 上浮：两层文字用同一变换、字形完全重合，
+            //    不会再出现「底层暗字 + 顶层亮字错位叠在一起」的重影。
+            scaleX = scale
+            scaleY = scale
+            translationY = floatY
+        },
         contentAlignment = Alignment.Center
     ) {
         // Invisible bold text to reserve layout space and prevent reflow
@@ -2560,17 +2610,43 @@ fun LyricWordSpan(
             color = Color.Transparent,
             fontWeight = FontWeight.Bold,
         )
+        // ⚡ 底层（还没唱到的部分）：只画填充边界右侧 —— 与高亮层互补、互不重叠。
+        //    之前底层铺满整词、顶层再叠一层高亮：半透明的底色字会从亮字边缘 / 缝隙透出来，
+        //    两层字形一叠加就发虚、边缘发毛；现在任一时刻整词只在边界处被切开，只有一层可见。
         Text(
             text = word.word,
             style = style,
-            color = color,
-            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Normal,
-            // Scale, float and alpha applied at draw phase — zero layout impact per frame.
-            modifier = Modifier.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationY = floatY
-                this.alpha = alpha
+            color = unhighlightedColor,
+            fontWeight = weight,
+            modifier = Modifier.drawWithContent {
+                val fraction = fillFraction.value
+                if (fraction < 1f) {
+                    val edge = size.width * fraction
+                    // 向左重叠 1px，避免裁切边界掉出细缝
+                    clipRect(
+                        left = (edge - 1f).coerceAtLeast(0f),
+                        top = 0f,
+                        right = size.width,
+                        bottom = size.height
+                    ) {
+                        this@drawWithContent.drawContent()
+                    }
+                }
+            }
+        )
+        // ⚡ 顶层（已经唱到的部分）：只画填充边界左侧
+        Text(
+            text = word.word,
+            style = style,
+            color = highlightedColor,
+            fontWeight = weight,
+            modifier = Modifier.drawWithContent {
+                val fraction = fillFraction.value
+                if (fraction > 0f) {
+                    clipRect(left = 0f, top = 0f, right = size.width * fraction, bottom = size.height) {
+                        this@drawWithContent.drawContent()
+                    }
+                }
             }
         )
     }
@@ -2664,6 +2740,9 @@ internal fun sanitizeLyricLineText(raw: String): String =
 
 /** ⚡ 行容器圆角：常量复用，避免每次重组新建 Shape。 */
 private val LyricLineRowShape = RoundedCornerShape(12.dp)
+
+/** 播放中逐字填充在两次采样之间最多外推多久（播放器约 250ms 采样一次） */
+private const val MAX_POSITION_EXTRAPOLATE_MS = 400L
 
 internal fun sanitizeSyncedWords(words: List<SyncedWord>): List<SyncedWord> =
     buildList {

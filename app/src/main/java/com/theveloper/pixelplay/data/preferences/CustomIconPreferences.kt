@@ -9,6 +9,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -43,8 +44,12 @@ class CustomIconPreferences @Inject constructor(
         val solidColor: Int = DEFAULT_SOLID,
         val gradientStart: Int = DEFAULT_GRADIENT_START,
         val gradientEnd: Int = DEFAULT_GRADIENT_END,
+        val foregroundPath: String? = null,
+        val logoScale: Float = 0.62f,
+        val iconShape: String = "rounded",
     ) {
         val hasBackground: Boolean get() = !backgroundPath.isNullOrBlank()
+        val hasForeground: Boolean get() = !foregroundPath.isNullOrBlank()
     }
 
     companion object {
@@ -62,6 +67,9 @@ class CustomIconPreferences @Inject constructor(
         private val KEY_SOLID = intPreferencesKey("custom_icon_solid_color")
         private val KEY_GRADIENT_START = intPreferencesKey("custom_icon_gradient_start")
         private val KEY_GRADIENT_END = intPreferencesKey("custom_icon_gradient_end")
+        private val KEY_FOREGROUND = stringPreferencesKey("custom_icon_foreground_path")
+        private val KEY_LOGO_SCALE = floatPreferencesKey("custom_icon_logo_scale")
+        private val KEY_ICON_SHAPE = stringPreferencesKey("custom_icon_shape")
     }
 
     val settings: StateFlow<Settings> = dataStore.data
@@ -75,6 +83,9 @@ class CustomIconPreferences @Inject constructor(
                 solidColor = prefs[KEY_SOLID] ?: DEFAULT_SOLID,
                 gradientStart = prefs[KEY_GRADIENT_START] ?: DEFAULT_GRADIENT_START,
                 gradientEnd = prefs[KEY_GRADIENT_END] ?: DEFAULT_GRADIENT_END,
+                foregroundPath = prefs[KEY_FOREGROUND]?.takeIf { File(it).isFile },
+                logoScale = (prefs[KEY_LOGO_SCALE] ?: 0.62f).coerceIn(0.25f, 0.92f),
+                iconShape = prefs[KEY_ICON_SHAPE] ?: "rounded",
             )
         }
         .stateIn(
@@ -96,12 +107,46 @@ class CustomIconPreferences @Inject constructor(
         prefs[KEY_GRADIENT_END] = end
     }
 
+    suspend fun setLogoScale(scale: Float) = dataStore.edit {
+        it[KEY_LOGO_SCALE] = scale.coerceIn(0.25f, 0.92f)
+    }
+
+    suspend fun setIconShape(shape: String) = dataStore.edit {
+        it[KEY_ICON_SHAPE] = if (shape == "circle") "circle" else "rounded"
+    }
+
     fun backgroundFile(path: String?): File? {
         if (path.isNullOrBlank()) return null
         val dir = File(context.filesDir, BACKGROUND_DIR).absoluteFile
         val file = File(path).absoluteFile
         if (!file.path.startsWith(dir.path + File.separator)) return null
         return file.takeIf { it.isFile }
+    }
+
+    fun foregroundFile(path: String?): File? = backgroundFile(path)
+
+    /** 导入自定义前景图，裁成正方形保存在私有目录。 */
+    suspend fun importForeground(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val bitmap = decodeSquare(uri, BACKGROUND_SIZE) ?: return@runCatching false
+            val dir = File(context.filesDir, BACKGROUND_DIR).apply { mkdirs() }
+            val target = File(dir, "foreground_${System.currentTimeMillis()}.png")
+            FileOutputStream(target).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            bitmap.recycle()
+            dataStore.edit { it[KEY_FOREGROUND] = target.absolutePath }
+            dir.listFiles()?.forEach { file ->
+                if (file != target && file.name.startsWith("foreground_")) file.delete()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun clearForeground() {
+        val old = foregroundFile(settings.value.foregroundPath)
+        dataStore.edit { it.remove(KEY_FOREGROUND) }
+        old?.delete()
     }
 
     /** 把用户选的图片裁成正方形存进应用私有目录；返回是否成功。 */

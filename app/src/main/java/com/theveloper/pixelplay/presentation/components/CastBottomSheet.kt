@@ -1423,8 +1423,13 @@ private fun ActiveDeviceHero(
                     )
                 }
                 val interactionSource = remember { MutableInteractionSource() }
+                val volumeRange = device.volumeRange
+                val volumeSliderState = rememberValueSliderState(
+                    value = sliderValue.coerceIn(volumeRange.start, volumeRange.endInclusive),
+                    valueRange = volumeRange
+                )
                 Slider(
-                    value = sliderValue.coerceIn(device.volumeRange.start, device.volumeRange.endInclusive),
+                    state = volumeSliderState,
                     onValueChange = { newValue ->
                         sliderValue = newValue
                         val quantized = if (device.volumeRange.endInclusive <= 1f) {
@@ -1438,7 +1443,6 @@ private fun ActiveDeviceHero(
                         }
                         onVolumeChange(newValue)
                     },
-                    valueRange = device.volumeRange,
                     track = { sliderState ->
                         SliderDefaults.Track(
                             sliderState = sliderState,
@@ -1452,12 +1456,11 @@ private fun ActiveDeviceHero(
                             )
                         )
                     },
-                    thumb = { sliderState ->
+                    thumb = { _ ->
                         SliderDefaults.Thumb(
                             modifier = Modifier
                                 .height(36.dp),
                             interactionSource = interactionSource,
-                            sliderState = sliderState,
                             colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.onTertiaryContainer)
                         )
                     },

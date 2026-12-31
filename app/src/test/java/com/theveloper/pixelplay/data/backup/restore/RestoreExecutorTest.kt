@@ -11,6 +11,7 @@ import com.theveloper.pixelplay.data.backup.model.ModuleRestoreDetail
 import com.theveloper.pixelplay.data.backup.model.ModuleRestoreReport
 import com.theveloper.pixelplay.data.backup.model.RestorePlan
 import com.theveloper.pixelplay.data.backup.model.RestoreResult
+import com.theveloper.pixelplay.data.backup.model.ValidationError
 import com.theveloper.pixelplay.data.backup.module.BackupModuleHandler
 import com.theveloper.pixelplay.data.backup.validation.ValidationPipeline
 import com.theveloper.pixelplay.utils.AppLocaleManager
@@ -36,13 +37,15 @@ class RestoreExecutorTest {
     private val validationPipeline: ValidationPipeline = mockk()
     private val favoritesHandler: BackupModuleHandler = mockk(relaxed = true)
     private val playbackHistoryHandler: BackupModuleHandler = mockk(relaxed = true)
+    private val assetsHandler: BackupModuleHandler = mockk(relaxed = true)
 
     private val executor = RestoreExecutor(
         backupReader = backupReader,
         validationPipeline = validationPipeline,
         handlers = mapOf(
             BackupSection.FAVORITES to favoritesHandler,
-            BackupSection.PLAYBACK_HISTORY to playbackHistoryHandler
+            BackupSection.PLAYBACK_HISTORY to playbackHistoryHandler,
+            BackupSection.ASSETS to assetsHandler
         )
     )
 
@@ -76,10 +79,13 @@ class RestoreExecutorTest {
 
         coEvery { favoritesHandler.snapshot() } returns "favorites-snapshot"
         coEvery { playbackHistoryHandler.snapshot() } returns "history-snapshot"
-        coEvery { backupReader.readModulePayload(backupUri, BackupSection.FAVORITES.key) } returns
-            Result.success("favorites-payload")
-        coEvery { backupReader.readModulePayload(backupUri, BackupSection.PLAYBACK_HISTORY.key) } returns
-            Result.success("history-payload")
+        coEvery { backupReader.readModulePayloads(backupUri, any()) } returns
+            Result.success(
+                mapOf(
+                    BackupSection.FAVORITES.key to "favorites-payload",
+                    BackupSection.PLAYBACK_HISTORY.key to "history-payload"
+                )
+            )
         every { validationPipeline.validateModulePayload(any(), any(), any()) } returns
             BackupValidationResult.Valid
         coEvery { favoritesHandler.restore("favorites-payload", any(), any()) } returns
@@ -95,6 +101,9 @@ class RestoreExecutorTest {
             success.reports.map { it.key to it.restored }
         )
         coVerify(exactly = 0) { favoritesHandler.rollback(any()) }
+        // 整个包只解压一遍，而不是每个模块各读一遍
+        coVerify(exactly = 1) { backupReader.readModulePayloads(backupUri, any()) }
+        coVerify(exactly = 0) { backupReader.readModulePayload(any(), any()) }
     }
 
     @Test
@@ -105,10 +114,13 @@ class RestoreExecutorTest {
 
         coEvery { favoritesHandler.snapshot() } returns "favorites-snapshot"
         coEvery { playbackHistoryHandler.snapshot() } returns "history-snapshot"
-        coEvery { backupReader.readModulePayload(backupUri, BackupSection.FAVORITES.key) } returns
-            Result.success("favorites-payload")
-        coEvery { backupReader.readModulePayload(backupUri, BackupSection.PLAYBACK_HISTORY.key) } returns
-            Result.success("history-payload")
+        coEvery { backupReader.readModulePayloads(backupUri, any()) } returns
+            Result.success(
+                mapOf(
+                    BackupSection.FAVORITES.key to "favorites-payload",
+                    BackupSection.PLAYBACK_HISTORY.key to "history-payload"
+                )
+            )
         every {
             validationPipeline.validateModulePayload(any(), any(), any())
         } returns BackupValidationResult.Valid
@@ -132,8 +144,8 @@ class RestoreExecutorTest {
         val plan = restorePlan(selectedModules = setOf(BackupSection.FAVORITES))
 
         coEvery { favoritesHandler.snapshot() } returns "favorites-snapshot"
-        coEvery { backupReader.readModulePayload(backupUri, BackupSection.FAVORITES.key) } returns
-            Result.failure(IllegalArgumentException("Module 'favorites' not found in backup"))
+        coEvery { backupReader.readModulePayloads(backupUri, any()) } returns
+            Result.success(emptyMap())
 
         val result = executor.execute(backupUri, plan) { }
 
@@ -156,8 +168,50 @@ class RestoreExecutorTest {
 
         val failure = assertInstanceOf(RestoreResult.TotalFailure::class.java, result)
         assertTrue(failure.error.contains("restore safety limit"))
+        coVerify(exactly = 0) { backupReader.readModulePayloads(any(), any()) }
         coVerify(exactly = 0) { backupReader.readModulePayload(any(), any()) }
         coVerify(exactly = 0) { playbackHistoryHandler.restore(any(), any(), any()) }
+    }
+
+    @Test
+    fun `execute skips only assets when the binary aggregate checksum does not match`() = runTest {
+        val plan = restorePlan(
+            selectedModules = setOf(BackupSection.FAVORITES, BackupSection.ASSETS)
+        )
+
+        coEvery { favoritesHandler.snapshot() } returns "favorites-snapshot"
+        coEvery { assetsHandler.snapshot() } returns "assets-snapshot"
+        coEvery { backupReader.readAssetBinaries(backupUri) } returns
+            Result.success(mapOf("fonts/x.ttf" to byteArrayOf(1, 2, 3)))
+        every { validationPipeline.validateAssetBinaries(any(), any()) } returns
+            BackupValidationResult.Invalid(
+                listOf(
+                    ValidationError(
+                        code = "CHECKSUM_MISMATCH",
+                        message = "Checksum mismatch for module 'assets'. The backup may be corrupted.",
+                        module = BackupSection.ASSETS.key
+                    )
+                )
+            )
+        coEvery { backupReader.readModulePayloads(backupUri, any()) } returns
+            Result.success(
+                mapOf(
+                    BackupSection.FAVORITES.key to "favorites-payload",
+                    BackupSection.ASSETS.key to "assets-payload"
+                )
+            )
+        every { validationPipeline.validateModulePayload(any(), any(), any()) } returns
+            BackupValidationResult.Valid
+        coEvery { favoritesHandler.restore("favorites-payload", any(), any()) } returns
+            ModuleRestoreReport(key = "favorites", restored = 2)
+
+        val result = executor.execute(backupUri, plan) { }
+
+        val success = assertInstanceOf(RestoreResult.Success::class.java, result)
+        assertEquals(listOf("assets", "favorites"), success.reports.map { it.key })
+        assertEquals("Checksum mismatch for module 'assets'. The backup may be corrupted.", success.reports.first().error)
+        coVerify(exactly = 0) { assetsHandler.restore(any(), any(), any()) }
+        coVerify(exactly = 1) { favoritesHandler.restore("favorites-payload", any(), any()) }
     }
 
     private fun restorePlan(

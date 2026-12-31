@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.presentation.components
 
+import net.sourceforge.pinyin4j.PinyinHelper
+
 internal class AxisObservationTracker {
     private var trackedTotalItemsCount = -1
     private var trackedSpacingPx = Int.MIN_VALUE
@@ -144,4 +146,18 @@ internal fun medianOrNull(values: Iterable<Float>): Float? {
     } else {
         sorted[middleIndex]
     }
+}
+
+
+/** 首字（拼音首字母 A-Z / 数字 #）快速跳转索引。 */
+internal fun fastScrollInitial(value: String?): String? {
+    val text = value?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    if (text.startsWith("#")) return "#"
+    val ch = text.firstOrNull { it.isLetterOrDigit() } ?: return null
+    if (ch.isDigit()) return "#"
+    if (ch.code < 128) return ch.uppercaseChar().toString()
+    val pinyin = runCatching { PinyinHelper.toHanyuPinyinStringArray(ch)?.firstOrNull() }.getOrNull()
+    val initial = pinyin?.firstOrNull()?.uppercaseChar()
+    return if (initial != null && initial in 'A'..'Z') initial.toString() else "#"
 }

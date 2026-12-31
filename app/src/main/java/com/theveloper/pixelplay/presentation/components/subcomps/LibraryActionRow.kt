@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Dataset
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,6 +84,7 @@ import androidx.compose.ui.res.stringResource
 val defaultShape = RoundedCornerShape(26.dp) // Fallback shape
 val genHeight = 42.dp
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryActionRow(
     onMainActionClick: () -> Unit,
@@ -457,7 +459,11 @@ fun Breadcrumbs(
             modifier = Modifier.size(36.dp),
             enabled = currentFolder != null
         ) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.auth_cd_back))
+            val icon = if (currentFolder == null) Icons.Rounded.Home else Icons.AutoMirrored.Rounded.ArrowBack
+            Icon(
+                imageVector = icon,
+                contentDescription = stringResource(if (currentFolder == null) R.string.nav_bar_home else R.string.common_back)
+            )
         }
         Spacer(Modifier.width(8.dp))
 

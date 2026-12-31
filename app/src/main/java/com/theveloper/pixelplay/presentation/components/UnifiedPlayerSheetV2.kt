@@ -284,9 +284,10 @@ fun UnifiedPlayerSheetV2(
         }
     }
     val sheetAnimationSpec = remember {
+        // 更接近 M3 Expressive 的干脆拖尾：比原先低阻尼弹簧少回弹，展开更跟手、不晃动
         spring<Float>(
-            stiffness = Spring.StiffnessMediumLow,
-            dampingRatio = Spring.DampingRatioLowBouncy
+            stiffness = Spring.StiffnessMedium,
+            dampingRatio = 0.88f
         )
     }
     val sheetAnimationMutex = remember { MutatorMutex() }

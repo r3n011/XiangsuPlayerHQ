@@ -42,14 +42,8 @@ class SourceMarketRepository @Inject constructor(
         /** 单个 js 条目读取上限（防 zip bomb） */
         private const val MAX_ENTRY_BYTES = 4 * 1024 * 1024
 
-        /** GitHub 下载加速镜像（顺序即尝试顺序，末尾自动补官方原地址兜底） */
-        private val MIRROR_PREFIXES = listOf(
-            "https://ghproxy.net/",
-            "https://mirror.ghproxy.com/",
-            "https://gh-proxy.com/",
-            "https://ghproxy.homeboyc.cn/",
-            "https://github.akams.cn/"
-        )
+        /** GitHub 下载加速镜像（统一维护在 DownloadMirrors；顺序即尝试顺序，末尾自动补官方原地址兜底） */
+        private val MIRROR_PREFIXES = com.theveloper.pixelplay.data.net.DownloadMirrors.githubPrefixes
     }
 
     /** 拉取音源仓库的全部 Release（最新在前） */

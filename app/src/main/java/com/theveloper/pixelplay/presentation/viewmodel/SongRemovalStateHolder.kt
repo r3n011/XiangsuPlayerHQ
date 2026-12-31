@@ -104,6 +104,7 @@ class SongRemovalStateHolder @Inject constructor(
 
     suspend fun removeSongFromLibrary(song: Song) {
         libraryStateHolder.removeSong(song.id)
+        // 统一删除入口：清理 songs + favorites + lyrics + 关联表 + 孤儿专辑/歌手
         musicRepository.deleteById(song.id.toLong())
         playlistPreferencesRepository.removeSongFromAllPlaylists(song.id)
     }

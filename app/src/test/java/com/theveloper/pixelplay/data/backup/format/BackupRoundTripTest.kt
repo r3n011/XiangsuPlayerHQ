@@ -8,7 +8,12 @@ import com.theveloper.pixelplay.data.backup.model.BackupManifest
 import com.theveloper.pixelplay.data.backup.model.BackupSection
 import com.theveloper.pixelplay.data.backup.model.DeviceInfo
 import com.theveloper.pixelplay.data.backup.model.PlaybackHistoryBackupEntry
+import com.theveloper.pixelplay.data.backup.model.BackupValidationResult
+import com.theveloper.pixelplay.data.backup.validation.BackupFileValidator
+import com.theveloper.pixelplay.data.backup.validation.ContentSanitizer
 import com.theveloper.pixelplay.data.backup.validation.ManifestValidator
+import com.theveloper.pixelplay.data.backup.validation.ModuleSchemaValidator
+import com.theveloper.pixelplay.data.backup.validation.ValidationPipeline
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -129,6 +134,67 @@ class BackupRoundTripTest {
         val readManifest = reader.readManifest(uri).getOrThrow()
         assertEquals(2, readManifest.modules.getValue(BackupSection.ASSETS.key).entryCount)
         assertTrue(ManifestValidator().verifyAssetChecksum(readAssets, readManifest))
+    }
+
+    @Test
+    fun `a backup written with assets passes module validation on read back`() = runTest {
+        stageInMemoryFile()
+
+        val payloads = linkedMapOf(
+            BackupSection.FAVORITES.key to """[{"songId":"song-1","timestampMs":1,"song":null}]""",
+            BackupSection.ASSETS.key to """{"files":[{"path":"fonts/x.ttf","sizeBytes":3,"sha256":"ignored"}]}"""
+        )
+        val binaries = mapOf("fonts/x.ttf" to byteArrayOf(1, 2, 3))
+
+        writer.write(uri, BackupManifest(), payloads, binaries).getOrThrow()
+
+        val readManifest = reader.readManifest(uri).getOrThrow()
+        val read = reader.readAllModulePayloads(uri).getOrThrow()
+        val pipeline = ValidationPipeline(
+            fileValidator = BackupFileValidator(context, BackupFormatDetector()),
+            manifestValidator = ManifestValidator(),
+            moduleSchemaValidator = ModuleSchemaValidator(ContentSanitizer())
+        )
+
+        // 回归：assets 在清单里的 checksum 是二进制的聚合哈希，不是 assets.json 正文的哈希。
+        // 以前拿它去比正文，任何带 assets 的备份（默认导出必带）导入都会报「校验不匹配」。
+        assertEquals(
+            BackupValidationResult.Valid,
+            pipeline.validateModulePayload(BackupSection.ASSETS, read.getValue(BackupSection.ASSETS.key), readManifest)
+        )
+        assertEquals(
+            BackupValidationResult.Valid,
+            pipeline.validateModulePayload(BackupSection.FAVORITES, read.getValue(BackupSection.FAVORITES.key), readManifest)
+        )
+        assertEquals(
+            BackupValidationResult.Valid,
+            pipeline.validateAssetBinaries(reader.readAssetBinaries(uri).getOrThrow(), readManifest)
+        )
+        // 二进制被改过时，聚合校验仍然能发现
+        assertTrue(
+            pipeline.validateAssetBinaries(
+                mapOf("fonts/x.ttf" to byteArrayOf(9, 9, 9)),
+                readManifest
+            ) is BackupValidationResult.Invalid
+        )
+    }
+
+    @Test
+    fun `readModulePayloads only returns the requested modules`() = runTest {
+        stageInMemoryFile()
+
+        val payloads = mapOf(
+            BackupSection.FAVORITES.key to "[]",
+            BackupSection.PLAYLISTS.key to """{"playlists":[]}""",
+            BackupSection.SEARCH_HISTORY.key to "[]"
+        )
+        writer.write(uri, BackupManifest(), payloads).getOrThrow()
+
+        assertEquals(
+            mapOf(BackupSection.PLAYLISTS.key to """{"playlists":[]}"""),
+            reader.readModulePayloads(uri, listOf(BackupSection.PLAYLISTS.key)).getOrThrow()
+        )
+        assertEquals(payloads, reader.readAllModulePayloads(uri).getOrThrow())
     }
 
     @Test

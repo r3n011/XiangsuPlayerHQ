@@ -1,6 +1,7 @@
 package com.theveloper.pixelplay.presentation.screens
 
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
+import com.theveloper.pixelplay.presentation.ai.CoverDepthSwitchItem
 import com.theveloper.pixelplay.presentation.components.PixelAlertDialog
 import com.theveloper.pixelplay.presentation.components.BackupModuleSelectionDialog
 import com.theveloper.pixelplay.presentation.components.TranscodeCacheListDialog
@@ -457,6 +458,15 @@ fun PlayerLyricsAppearanceScreen(
                         checked = uiState.appleCanvasEnabled,
                         onCheckedChange = { settingsViewModel.setAppleCanvasEnabled(it) },
                         leadingIcon = { Icon(Icons.Rounded.Animation, null, tint = MaterialTheme.colorScheme.secondary) }
+                    )
+
+                    // ⚡ 封面景深：默认关；开启前先确认景深模型已下载（没有就引导去设置下载）
+                    CoverDepthSwitchItem(
+                        onOpenAiSettings = {
+                            navController.navigateSafely(
+                                Screen.SettingsCategory.createRoute(SettingsCategory.AI_INTEGRATION.id)
+                            )
+                        }
                     )
 
                     // Tablet player layout option

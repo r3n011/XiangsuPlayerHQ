@@ -55,7 +55,11 @@ class CustomIconViewModel @Inject constructor(
     private suspend fun renderPreview(settings: CustomIconPreferences.Settings) {
         val bitmap = withContext(Dispatchers.Default) {
             runCatching {
-                composer.compose(settings, preferences.backgroundFile(settings.backgroundPath))
+                composer.compose(
+                    settings,
+                    preferences.backgroundFile(settings.backgroundPath),
+                    preferences.foregroundFile(settings.foregroundPath)
+                )
             }.getOrNull()
         }
         _preview.value = bitmap?.asImageBitmap()
@@ -102,12 +106,35 @@ class CustomIconViewModel @Inject constructor(
         viewModelScope.launch { preferences.clearBackground() }
     }
 
+    fun importForeground(uri: Uri) {
+        viewModelScope.launch {
+            val ok = preferences.importForeground(uri)
+            _messages.emit(if (ok) R.string.custom_icon_foreground_imported else R.string.custom_icon_background_failed)
+        }
+    }
+
+    fun removeForeground() {
+        viewModelScope.launch { preferences.clearForeground() }
+    }
+
+    fun setLogoScale(scale: Float) {
+        viewModelScope.launch { preferences.setLogoScale(scale) }
+    }
+
+    fun setIconShape(shape: String) {
+        viewModelScope.launch { preferences.setIconShape(shape) }
+    }
+
     fun createShortcut() {
         viewModelScope.launch {
             val settings = preferences.settings.value
             val bitmap = withContext(Dispatchers.Default) {
                 runCatching {
-                    composer.compose(settings, preferences.backgroundFile(settings.backgroundPath))
+                    composer.compose(
+                        settings,
+                        preferences.backgroundFile(settings.backgroundPath),
+                        preferences.foregroundFile(settings.foregroundPath)
+                    )
                 }.getOrNull()
             }
             if (bitmap == null) {

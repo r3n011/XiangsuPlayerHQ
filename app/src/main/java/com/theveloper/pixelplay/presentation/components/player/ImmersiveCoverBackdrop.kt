@@ -75,7 +75,9 @@ fun ImmersiveCoverBackdrop(
     /** Apple Music 动态封面：命中时清晰层播视频而不是静态图 */
     canvasArtwork: com.theveloper.pixelplay.data.canvas.CanvasArtwork? = null,
     /** 动态封面是否播放（跟随播放/暂停） */
-    canvasIsPlaying: () -> Boolean = { true }
+    canvasIsPlaying: () -> Boolean = { true },
+    /** 封面景深：当前封面的景深图（null = 不显示视差）；动态封面命中时让位 */
+    coverDepth: com.theveloper.pixelplay.data.ai.ondevice.depth.DepthFrame? = null
 ) {
     val fraction = contentFraction.coerceIn(0f, 1f)
     var rootBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
@@ -334,7 +336,13 @@ fun ImmersiveCoverBackdrop(
                                 model = request,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .coverDepthTilt(
+                                        depth = coverDepth,
+                                        enabled = coverDepth != null,
+                                        slot = "immersive"
+                                    )
                             )
                         }
                     }

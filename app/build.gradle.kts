@@ -78,12 +78,13 @@ android {
 
     packaging {
         jniLibs {
-            // ⚡ Android 15+ 的 16KB 页设备要求：
-            //   1) APK 内的 .so 不被压缩存储（解压/对齐由系统 mmap 直接使用）；
-            //   2) zip 条目按 16KB 对齐（AGP 8.5.1+ 打包时自动用 zipalign -P 16）。
-            //      useLegacyPackaging = false 是「不压缩 + 16KB 对齐」的开关，
-            //      这里显式声明，避免 flavor/变体默认值变化后静默退回 4KB 对齐。
-            useLegacyPackaging = false
+            // ⚡ 原生库压缩存储（安装时由系统解压到 app/lib/）。包体是硬约束（全部分发包 ≤ 98MB）：
+            //    不压缩时完整版 arm64 仅 .so 就占 60MB（tdlib 20.7 + ONNX Runtime 34.6），压缩后约 24MB。
+            //    16KB 页设备要求的是 **ELF 段 16KB 对齐**，与压缩与否无关 —— 解压得到的是逐字节相同的
+            //    .so，对齐不受影响（原先「不压缩 + zip 16KB 对齐」多出来的那层对齐只是为了能直接 mmap）。
+            //    每个 release 包打完都用 tools/check_elf_palign.py 复核 ELF 对齐。
+            //    代价：安装后 /data 多一份解压出的 .so（完整版 arm64 约 60MB），安装略慢。
+            useLegacyPackaging = true
         }
         resources {
             excludes += listOf(
@@ -121,8 +122,8 @@ android {
         minSdk = 23
         targetSdk = 36
         multiDexEnabled = true
-        versionCode = 92
-        versionName = "1.9.9"
+        versionCode = 93
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -167,6 +168,7 @@ android {
             // 精简版（no-telegram + no-gms）：不打包 libtdjni.so 与任何 Google Play
             // 服务；GMS 触碰类隔离在 src/full 或不打包（liteCompileOnly），UI 入口由
             // BuildConfig.GMS_ENABLED=false 门控隐藏。
+            // 端侧 AI 引擎（ONNX Runtime）两个风味都带：原生库压缩后约 11–16MB/ABI。
             buildConfigField("Boolean", "TELEGRAM_ENABLED", "false")
             buildConfigField("Boolean", "GMS_ENABLED", "false")
             // ⚡ lite 专属 keep：防止 R8 常量折叠后把门控死分支引用的 GMS 类剥掉
@@ -372,6 +374,8 @@ dependencies {
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.mediarouter)
     implementation(libs.androidx.media)
+    // 端侧 AI（封面景深 / 人声分离）的推理引擎；1.22 起自带 so 已按 16KB 对齐
+    implementation(libs.onnxruntime.android)
     implementation(libs.coil.compose)
     implementation(libs.taglib)
     implementation(libs.jaudiotagger)

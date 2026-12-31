@@ -1,0 +1,83 @@
+{
+  "models": [
+    {
+      "id": "depth-anything-v3-small",
+      "task": "cover_depth",
+      "license": "Apache-2.0",
+      "inputShape": [1, 1, 3, 518, 518],
+      "invertDepth": true,
+      "variants": [
+        {
+          "id": "fp16",
+          "default": true,
+          "files": [
+            {
+              "role": "graph",
+              "name": "model_fp16.onnx",
+              "size": 52973639,
+              "sha256": "3270eaa0904b673fde73c38bd37cb048d6e055b905d94788a696fa4416cc6688",
+              "urls": [
+                "https://huggingface.co/en970/depth-anything-v3-small-onnx/resolve/main/onnx/model_fp16.onnx"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "fp32",
+          "default": false,
+          "files": [
+            {
+              "role": "graph",
+              "name": "model.onnx",
+              "size": 640691,
+              "sha256": "396008798244a074297fd88e450433b1357fc687f534939375c804ded86e7b2a",
+              "urls": [
+                "https://huggingface.co/onnx-community/depth-anything-v3-small/resolve/main/onnx/model.onnx"
+              ]
+            },
+            {
+              "role": "weights",
+              "name": "model.onnx_data",
+              "size": 104702464,
+              "sha256": "802bb24741e67f5bb2b369fc64d40afe11439cc895d676d658d65cfb75c9860f",
+              "urls": [
+                "https://huggingface.co/onnx-community/depth-anything-v3-small/resolve/main/onnx/model.onnx_data"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spleeter-2stems",
+      "task": "separation",
+      "license": "MIT",
+      "variants": [
+        {
+          "id": "fp32",
+          "default": true,
+          "files": [
+            {
+              "role": "vocals",
+              "name": "vocals.onnx",
+              "size": 39318336,
+              "sha256": "bdc16ab6bf6117ddd4842c19e80e40e2be188fc555295064d424616b0224ac97",
+              "urls": [
+                "https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems/resolve/main/vocals.onnx"
+              ]
+            },
+            {
+              "role": "accompaniment",
+              "name": "accompaniment.onnx",
+              "size": 39318343,
+              "sha256": "671ace17acd3720674a2bc14de32ac6292453dec20d9eb0ba4255d4ad8e3d8c0",
+              "urls": [
+                "https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems/resolve/main/accompaniment.onnx"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

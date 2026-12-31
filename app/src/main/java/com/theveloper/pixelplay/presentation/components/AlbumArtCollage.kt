@@ -1,9 +1,16 @@
 package com.theveloper.pixelplay.presentation.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -18,6 +25,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,6 +38,8 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.sin
 
 @Stable
 data class Config(val size: Dp, val width: Dp, val height: Dp, val align: Alignment, val rot: Float, val shape: Shape, val offsetX: Dp, val offsetY: Dp)
@@ -89,6 +99,19 @@ fun AlbumArtCollage(
 
         if (shapeConfigs.isNotEmpty()) {
             val (topConfigs, bottomConfigs) = shapeConfigs.take(3) to shapeConfigs.drop(3)
+            // 唱片墙缓慢漂浮 / 唱片轻转：只改 graphicsLayer，不触发每帧重组
+            val motion = rememberInfiniteTransition(label = "recordWallMotion")
+            val phase by motion.animateFloat(
+                initialValue = 0f,
+                targetValue = (2f * PI).toFloat(),
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 9000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "recordWallPhase"
+            )
+            val driftPx = with(LocalDensity.current) { 6.dp.toPx() }
+            val isVinyl = pattern == CollagePattern.VINYL_STACK
 
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(boxMaxHeight * 0.6f)) {
@@ -102,7 +125,16 @@ fun AlbumArtCollage(
                                     .size(cfg.width, cfg.height)
                                     .align(cfg.align)
                                     .offset(cfg.offsetX, cfg.offsetY)
-                                    .graphicsLayer { rotationZ = cfg.rot }
+                                    .graphicsLayer {
+                                        val p = phase + idx * 0.85f
+                                        translationY = sin(p * 1.15f) * driftPx
+                                        translationX = sin(p + 1.1f) * driftPx * 0.55f
+                                        val spin = if (isVinyl && cfg.shape == CircleShape) 14f else 2.5f
+                                        rotationZ = cfg.rot + sin(p) * spin
+                                        val s = 1f + sin(p * 0.8f) * 0.015f
+                                        scaleX = s
+                                        scaleY = s
+                                    }
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null
@@ -124,7 +156,16 @@ fun AlbumArtCollage(
                                     .size(cfg.width, cfg.height)
                                     .align(cfg.align)
                                     .offset(cfg.offsetX, cfg.offsetY)
-                                    .graphicsLayer { rotationZ = cfg.rot }
+                                    .graphicsLayer {
+                                        val p = phase + (j + 3) * 0.85f + 1.2f
+                                        translationY = sin(p * 1.15f) * driftPx
+                                        translationX = sin(p + 0.8f) * driftPx * 0.55f
+                                        val spin = if (isVinyl && cfg.shape == CircleShape) 12f else 2.5f
+                                        rotationZ = cfg.rot + sin(p) * spin
+                                        val s = 1f + sin(p * 0.8f) * 0.015f
+                                        scaleX = s
+                                        scaleY = s
+                                    }
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null

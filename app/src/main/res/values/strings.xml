@@ -367,8 +367,8 @@
     <string name="transcode_cache_list_empty">No cached transcode songs</string>
     <string name="transcode_cache_list_clear_all">Clear all</string>
     <string name="transcode_cache_list_delete">Delete cache</string>
-    <string name="setcat_home_toplist_title">Home Top Charts</string>
-    <string name="setcat_home_toplist_subtitle">Show NetEase Cloud Music official charts on the home page</string>
+    <string name="setcat_home_toplist_title">Show charts on Search</string>
+    <string name="setcat_home_toplist_subtitle">Show NetEase Cloud Music official charts on the search page</string>
     <string name="home_toplist_title">Top Charts</string>
     <string name="home_toplist_subtitle">NetEase Cloud Music official charts</string>
     <string name="toplist_see_all">See all</string>

@@ -6,6 +6,12 @@
     <string
         name="settings_accounts_row_subtitle"
     >Manage Telegram, Google Drive, NetEase, and more services</string>
+    <!-- 设置首页的大分组标题（模仿 Rhythm：分组标题 + 连体卡片堆） -->
+    <string name="settings_group_frequent">Frequently used</string>
+    <string name="settings_group_online">Online services</string>
+    <string name="settings_group_device">Audio &amp; devices</string>
+    <string name="settings_group_general">General &amp; data</string>
+    <string name="settings_group_advanced">Advanced &amp; about</string>
 
     <!-- SettingsCategory enum (grid) -->
     <string name="settings_category_library_title">Music Management</string>
@@ -1299,4 +1305,7 @@
     <string name="setcat_player_glass_controls_title">Frosted-glass control buttons</string>
     <string name="setcat_player_glass_controls_subtitle">Make neutral control buttons (skip / favorite / bottom pill / control cards) translucent with a real background blur. The play/pause button keeps its accent color and layout is unchanged; combines with any theme and background.</string>
     <string name="usb_bit_perfect_badge">BIT-PERFECT</string>
+    <string name="settings_volume_section">Volume</string>
+    <string name="settings_pause_on_volume_zero">Pause when volume reaches zero</string>
+    <string name="settings_pause_on_volume_zero_desc">Automatically pause playback when the volume is set to 0</string>
 </resources>

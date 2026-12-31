@@ -784,7 +784,10 @@ class NavidromeRepository @Inject constructor(
                     sampleRate = null,
                     telegramChatId = null,
                     telegramFileId = null,
-                    sourceType = SourceType.NAVIDROME
+                    sourceType = SourceType.NAVIDROME,
+                    cloudSource = "navidrome",
+                    cloudId = navidromeSong.navidromeId,
+                    isUserSaved = false
                 )
             )
         }
@@ -811,22 +814,16 @@ class NavidromeRepository @Inject constructor(
     private fun parseArtistNames(rawArtist: String): List<String> =
         CloudMusicUtils.parseArtistNames(rawArtist)
 
-    private fun toUnifiedSongId(navidromeId: String): Long {
-        return -(NAVIDROME_SONG_ID_OFFSET + navidromeId.hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedSongId(navidromeId: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.songIdFor("navidrome", navidromeId)
 
     private fun toUnifiedAlbumId(albumId: String?, albumName: String): Long {
-        val normalized = if (!albumId.isNullOrBlank()) {
-            albumId.hashCode().toLong().absoluteValue
-        } else {
-            albumName.lowercase().hashCode().toLong().absoluteValue
-        }
-        return -(NAVIDROME_ALBUM_ID_OFFSET + normalized)
+        val key = if (!albumId.isNullOrBlank()) albumId else albumName.ifBlank { "Unknown Album" }
+        return com.theveloper.pixelplay.data.database.LibraryIdSpace.albumIdFor("navidrome", key)
     }
 
-    private fun toUnifiedArtistId(artistName: String): Long {
-        return -(NAVIDROME_ARTIST_ID_OFFSET + artistName.lowercase().hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedArtistId(artistName: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.artistIdFor("navidrome", artistName)
 
     // ─── App Playlist Management ───────────────────────────────────────────
 

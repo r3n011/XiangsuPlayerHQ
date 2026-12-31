@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="custom_icon_foreground_title">Custom foreground image</string>
+    <string name="custom_icon_foreground_selected">Using your own foreground image</string>
+    <string name="custom_icon_foreground_default">Use the built-in PixelPlayer logo</string>
+    <string name="custom_icon_foreground_remove">Remove foreground image</string>
+    <string name="custom_icon_foreground_imported">Custom foreground imported</string>
+    <string name="custom_icon_shape_title">Icon shape</string>
+    <string name="custom_icon_shape_rounded">Rounded square</string>
+    <string name="custom_icon_shape_circle">Circle</string>
+    <string name="custom_icon_logo_scale_title">Foreground size</string>
+</resources>

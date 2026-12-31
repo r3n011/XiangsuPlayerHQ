@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import com.theveloper.pixelplay.presentation.utils.steadyLineHeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -569,13 +570,16 @@ fun PlaylistItem(
                     modifier = Modifier.padding(end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val nameStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = LocalAppFontFamily.current)
                     Text(
                         text = playlist.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = LocalAppFontFamily.current),
+                        style = nameStyle,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .steadyLineHeight(nameStyle)
                     )
                     if (playlist.isAiGenerated) {
                         Spacer(modifier = Modifier.width(8.dp))

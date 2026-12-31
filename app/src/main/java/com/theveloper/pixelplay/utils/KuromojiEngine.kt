@@ -55,14 +55,8 @@ object KuromojiEngine {
     /** 加载失败后的冷却间隔：jar 已校验通过但不加载时不删除、不重下，冷却期内直接降级 */
     private const val LOAD_FAILURE_COOLDOWN_MS = 5 * 60 * 1000L
 
-    /** 与 ApkDownloadInstaller 相同的 GitHub 加速镜像（顺序即尝试顺序，末尾追加官方直连） */
-    private val mirrorPrefixes = listOf(
-        "https://ghproxy.net/",
-        "https://mirror.ghproxy.com/",
-        "https://gh-proxy.com/",
-        "https://ghproxy.homeboyc.cn/",
-        "https://github.akams.cn/"
-    )
+    /** GitHub 加速镜像（统一维护在 DownloadMirrors；顺序即尝试顺序，末尾追加官方直连） */
+    private val mirrorPrefixes = com.theveloper.pixelplay.data.net.DownloadMirrors.githubPrefixes
 
     sealed interface EngineState {
         /** 引擎未安装，且当前没有下载任务 */

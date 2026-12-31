@@ -87,6 +87,7 @@ import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.radio.RadioBrowserApi
 import com.theveloper.pixelplay.data.radio.RadioCountry
 import com.theveloper.pixelplay.data.radio.RadioStation
+import com.theveloper.pixelplay.data.radio.RadioStationMedia
 import com.theveloper.pixelplay.presentation.components.ExpressiveScrollBar
 import com.theveloper.pixelplay.presentation.components.MiniPlayerHeight
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
@@ -271,19 +272,19 @@ fun RadioScreen(
                             ) {
                                 items(
                                     items = uiState.stations,
-                                    key = { it.stationUuid }
+                                    key = { it.uuid }
                                 ) { station ->
                                     RadioStationCard(
                                         station = station,
                                         playerViewModel = playerViewModel,
                                         onClick = {
-                                            viewModel.reportClick(station.stationUuid)
+                                            viewModel.reportClick(station.uuid)
                                             playerViewModel.playUrl(
                                                 url = station.streamUrl,
                                                 title = station.name,
-                                                artist = station.country.ifBlank { "Radio" },
-                                                cover = station.favicon,
-                                                songId = "radio://${station.stationUuid}"
+                                                artist = station.country.orEmpty().ifBlank { "Radio" },
+                                                cover = station.favicon.orEmpty(),
+                                                songId = RadioStationMedia.mediaId(station.uuid)
                                             )
                                         }
                                     )
@@ -638,20 +639,30 @@ private fun RadioCountryPickerSheet(
     }
 }
 
+/** 电台副标题：国家 · 编码 · 码率 · 语言 */
+private fun RadioStation.subtitle(): String {
+    val parts = mutableListOf<String>()
+    country?.takeIf { it.isNotBlank() }?.let { parts += it }
+    codec?.takeIf { it.isNotBlank() }?.let { parts += it }
+    if (bitrateKbps > 0) parts += "${bitrateKbps}k"
+    language?.takeIf { it.isNotBlank() }?.let { parts += it }
+    return parts.joinToString(" · ")
+}
+
 /** 电台 → 歌曲，复用媒体库收藏列表的展示与播放状态高亮 */
 private fun RadioStation.toSong(): Song = Song(
-    id = "radio://$stationUuid",
+    id = RadioStationMedia.mediaId(uuid),
     title = name,
-    artist = subtitle(),
+    artist = subtitle().ifBlank { "Radio" },
     artistId = -1L,
-    album = "",
+    album = name,
     albumId = -1L,
     path = streamUrl,
     contentUriString = streamUrl,
-    albumArtUriString = favicon.ifBlank { null },
+    albumArtUriString = favicon,
     duration = 0L,
-    mimeType = "audio/*",
-    bitrate = bitrate.takeIf { it > 0 },
+    mimeType = if (isHls) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else "audio/*",
+    bitrate = bitrateKbps.takeIf { it > 0 }?.times(1000),
     sampleRate = null
 )
 

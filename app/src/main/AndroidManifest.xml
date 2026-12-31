@@ -2,7 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-sdk tools:overrideLibrary="com.nothing.thirdparty" />
+    <!-- ai.onnxruntime 自 1.22.0（首个满足 16KB 对齐的版本）起 minSdk 就是 24；这里不为它抬高软件的
+         最低系统（Android 6），改为在运行时判断：API 23 上端侧 AI 不可用，其余功能不受影响。
+         androidx.compose.material3.ripple（material3 1.5.0 的 ripple 子库）同样标称 minSdk 24，
+         这里一并放行，保留 Android 6 兼容（API 23 上 ripple 退化为普通点击反馈）。 -->
+    <uses-sdk tools:overrideLibrary="com.nothing.thirdparty,ai.onnxruntime,androidx.compose.material3,androidx.compose.material3.ripple" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 智能过渡：CUT / Slam 重拍触感 -->
@@ -385,6 +389,11 @@
             android:exported="false" />
         <service
             android:name=".data.github.ApkDownloadService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
+        <!-- 端侧 AI：模型下载 / 人声分离期间的前台进度通知 -->
+        <service
+            android:name=".data.service.ai.AiTaskService"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
         <meta-data

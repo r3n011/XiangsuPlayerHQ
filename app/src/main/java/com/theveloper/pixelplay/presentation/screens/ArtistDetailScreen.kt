@@ -91,6 +91,7 @@ import com.theveloper.pixelplay.utils.formatSongCount
 import com.theveloper.pixelplay.utils.shapes.RoundedStarShape
 import kotlinx.coroutines.launch
 import com.theveloper.pixelplay.presentation.components.subcomps.EnhancedSongListItem
+import com.theveloper.pixelplay.presentation.components.subcomps.songListItemShape
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.delay
@@ -777,22 +778,7 @@ private fun ArtistAlbumSectionSongItem(
 ) {
     val isLastSong = songIndex == songCount - 1
 
-    val songItemShape = when {
-        songCount == 1 -> RoundedCornerShape(16.dp)
-        songIndex == 0 -> RoundedCornerShape(
-            topStart = 16.dp,
-            topEnd = 16.dp,
-            bottomStart = 4.dp,
-            bottomEnd = 4.dp
-        )
-        isLastSong -> RoundedCornerShape(
-            topStart = 4.dp,
-            topEnd = 4.dp,
-            bottomStart = 16.dp,
-            bottomEnd = 16.dp
-        )
-        else -> RoundedCornerShape(4.dp)
-    }
+    val songItemShape = songListItemShape(songIndex, songCount)
 
     val containerShape = if (isLastSong) {
         AbsoluteSmoothCornerShape(
@@ -813,7 +799,7 @@ private fun ArtistAlbumSectionSongItem(
     ) {
         Column {
             if (songIndex > 0) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
 
             EnhancedSongListItem(

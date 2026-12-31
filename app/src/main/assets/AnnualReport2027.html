@@ -1,0 +1,1934 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>2027 像素播放器年度回顾</title>
+<script>
+  if (window.__REPORT_EMBEDDED__ === true || /[?&]embedded=1/.test(location.search)) document.documentElement.classList.add('xs-embedded');
+</script>
+<style>
+  :root {
+    --paper: #050507;
+    --panel: rgba(255,255,255,.045);
+    --panel-2: rgba(255,255,255,.028);
+    --cream: #F4F1E8;
+    --muted: rgba(244,241,232,.62);
+    --faint: rgba(244,241,232,.36);
+    --line: rgba(244,241,232,.14);
+    --coral: #FF5A1F;
+    --amber: #FFC24B;
+    --green: #4ADE80;
+    --ice: #8FD8FF;
+    --lilac: #C7A6FF;
+    --pink: #FF7EA8;
+    --accent: var(--coral);
+    --font: "HarmonyOS Sans SC", "HarmonyOS Sans", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #030304;
+    color: var(--cream);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    justify-content: center;
+    padding: 22px 18px 30px;
+  }
+  .phone {
+    position: relative;
+    width: 430px;
+    height: min(892px, calc(100vh - 36px));
+    min-height: 600px;
+    padding: 9px;
+    border: 2px solid rgba(255,255,255,.9);
+    border-radius: 60px;
+    background: #050507;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.05), 0 40px 110px rgba(0,0,0,.85);
+    flex: none;
+  }
+  .phone::after {
+    content: "";
+    position: absolute;
+    inset: 17px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 46px;
+    pointer-events: none;
+    z-index: 40;
+  }
+  .notch {
+    position: absolute;
+    top: 21px; left: 50%;
+    width: 108px; height: 28px;
+    transform: translateX(-50%);
+    border: 2px solid rgba(255,255,255,.9);
+    border-radius: 999px;
+    background: #050507;
+    z-index: 45;
+  }
+  .screen {
+    position: relative;
+    width: 100%; height: 100%;
+    border-radius: 50px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+    background-color: var(--paper);
+    background-image: radial-gradient(rgba(255,255,255,.085) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+
+  .topbar {
+    position: absolute;
+    top: 56px; left: 28px; right: 28px;
+    z-index: 30;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px;
+    font: 700 10px/1.2 var(--mono);
+    letter-spacing: .12em;
+    color: var(--faint);
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+  .topbar .brand { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .topbar .brand svg { width: 13px; height: 15px; color: var(--cream); opacity: .78; flex: none; }
+  .topbar .counter { font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 34px; }
+  .progress {
+    position: absolute;
+    left: 30px; right: 30px; bottom: 14px;
+    height: 2px;
+    border-radius: 2px;
+    background: rgba(255,255,255,.07);
+    overflow: hidden;
+    z-index: 35;
+    pointer-events: none;
+  }
+  .progress i {
+    display: block; height: 100%; width: 0;
+    background: linear-gradient(90deg, var(--coral), var(--amber));
+    border-radius: 2px;
+    transition: width .2s linear;
+  }
+
+  .pages { position: relative; }
+  .page {
+    position: relative;
+    min-height: calc(min(892px, 100vh - 36px) - 22px);
+    padding: 88px 32px 62px;
+    display: flex;
+    flex-direction: column;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    overflow: hidden;
+  }
+  .page::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(64% 46% at 86% 6%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 72%);
+    pointer-events: none;
+  }
+  .page > * { position: relative; z-index: 1; }
+  .a-amber { --accent: var(--amber); }
+  .a-coral { --accent: var(--coral); }
+  .a-green { --accent: var(--green); }
+  .a-ice { --accent: var(--ice); }
+  .a-lilac { --accent: var(--lilac); }
+
+  .eyebrow {
+    margin: 0 0 18px;
+    display: flex; align-items: center; gap: 9px;
+    font-size: 13px; font-weight: 800; letter-spacing: .06em;
+    color: var(--muted);
+  }
+  .eyebrow .idx {
+    font: 700 10px/1 var(--mono);
+    color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: 5px;
+    padding: 4px 5px;
+    letter-spacing: 0;
+  }
+  .eyebrow::after {
+    content: ""; width: 22px; height: 1px; background: var(--line);
+  }
+  .h1 {
+    margin: 0;
+    font-size: 36px; line-height: 1.16; font-weight: 900;
+    letter-spacing: -.035em;
+  }
+  .h1 em { font-style: normal; color: var(--accent); }
+  .lead { margin: 16px 0 0; font-size: 15px; line-height: 1.85; color: var(--muted); }
+  .note { margin: 14px 0 0; font-size: 12px; line-height: 1.7; color: var(--faint); }
+  .note b { color: var(--muted); font-weight: 700; }
+  .spacer { flex: 1 1 auto; }
+
+  .panel {
+    position: relative;
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 16px 18px;
+    overflow: hidden;
+  }
+  .panel::before {
+    content: ""; position: absolute; top: 0; left: 18px;
+    width: 26px; height: 2px; background: var(--accent);
+  }
+  .panel.plain::before { display: none; }
+
+  /* ---------- cover ---------- */
+  .cover { padding-top: 98px; justify-content: flex-start; }
+  .cover-kicker {
+    margin: 10px 0 0;
+    font: 700 11px/1.5 var(--mono);
+    letter-spacing: .18em;
+    color: var(--coral);
+    text-transform: uppercase;
+  }
+  .cover-year-row { display: flex; align-items: flex-end; gap: 14px; margin-top: 20px; }
+  .cover-year {
+    font-size: 136px; line-height: .82; font-weight: 900;
+    letter-spacing: -.08em;
+    color: var(--cream);
+    text-shadow: 5px 5px 0 rgba(255,90,31,.88), 10px 10px 0 rgba(199,166,255,.20);
+  }
+  .eq { display: flex; align-items: flex-end; gap: 4px; height: 70px; padding-bottom: 8px; }
+  .eq i {
+    display: block; width: 8px; height: var(--h, 40%);
+    border-radius: 2px;
+    background: var(--c);
+    animation: eqPulse var(--d, 1s) ease-in-out infinite alternate;
+  }
+  @keyframes eqPulse { from { transform: scaleY(.35); opacity: .55; } to { transform: scaleY(1); opacity: 1; } }
+  .cover-title {
+    margin: 26px 0 0;
+    font-size: 44px; line-height: 1.14; font-weight: 900;
+    letter-spacing: -.04em;
+  }
+  .cover-title span { display: block; }
+  .cover-title .thin { font-weight: 300; color: var(--muted); }
+  .cover-sub { margin: 22px 0 0; font-size: 16px; line-height: 1.85; color: var(--muted); }
+  .cover-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 22px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700; color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 10px;
+    background: rgba(0,0,0,.18);
+  }
+  .chip::before { content: ""; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); }
+  .cover-hint {
+    margin-top: 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    font-size: 15px; font-weight: 800;
+    cursor: pointer;
+    padding: 4px 0 6px;
+    border-top: 1px solid var(--line);
+  }
+  .cover-hint .chev {
+    width: 34px; height: 34px; flex: none;
+    border: 1px solid var(--line); border-radius: 50%;
+    display: grid; place-items: center; color: var(--muted);
+    animation: bob 2.6s ease-in-out infinite;
+  }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+  .pixel-strip { display: flex; gap: 5px; margin-top: 26px; opacity: .85; }
+  .pixel-strip span { width: 10px; height: 10px; border-radius: 2px; background: var(--c); opacity: .9; }
+
+  /* ---------- overview ---------- */
+  .num-wrap { margin-top: 22px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .num {
+    font-size: 108px; line-height: .84; font-weight: 900;
+    letter-spacing: -.075em; color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .num-unit { font-size: 22px; font-weight: 800; color: var(--muted); }
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    margin-top: 26px;
+  }
+  .stat {
+    padding: 13px 14px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: linear-gradient(180deg, var(--panel), rgba(255,255,255,.015));
+  }
+  .stat b {
+    display: block;
+    font-size: 27px; line-height: 1; font-weight: 900;
+    letter-spacing: -.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat span { display: block; margin-top: 7px; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .stat em { font-style: normal; color: var(--accent); }
+
+  /* ---------- timeline ---------- */
+  .timeline { margin-top: 28px; display: flex; flex-direction: column; gap: 0; }
+  .tl-item {
+    position: relative;
+    padding: 18px 18px 18px 22px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: linear-gradient(180deg, var(--panel), rgba(255,255,255,.015));
+  }
+  .tl-item::before {
+    content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; width: 3px;
+    background: var(--accent); border-radius: 2px;
+  }
+  .tl-date { font: 700 11px/1 var(--mono); letter-spacing: .08em; color: var(--accent); }
+  .tl-item b { display: block; margin-top: 10px; font-size: 19px; line-height: 1.35; font-weight: 800; }
+  .tl-item em { display: block; margin-top: 5px; font-style: normal; font-size: 13px; color: var(--muted); }
+  .tl-tag { display: inline-block; font: 700 10px/1 var(--mono); letter-spacing: .08em; color: var(--faint); margin-bottom: 7px; }
+  .tl-line { height: 26px; margin-left: 22px; border-left: 1px dashed var(--line); }
+
+  /* ---------- top song ---------- */
+  .song-art {
+    position: relative;
+    width: 216px; height: 216px;
+    margin: 20px auto 0;
+    border-radius: 22px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: #0b0c10;
+    box-shadow: 0 24px 50px rgba(0,0,0,.5);
+  }
+  .song-art canvas, .song-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .song-art img { display: none; }
+  .song-title { margin: 22px 0 0; text-align: center; font-size: 28px; line-height: 1.25; font-weight: 900; letter-spacing: -.03em; }
+  .song-title small { display: block; margin-top: 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
+  .song-artist { margin: 9px 0 0; text-align: center; font-size: 15px; color: var(--muted); font-weight: 600; }
+  .song-count { margin: 18px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+  .song-count em { font-style: normal; font-weight: 900; font-size: 26px; color: var(--accent); margin: 0 4px; font-variant-numeric: tabular-nums; }
+  .mini-eq { display: flex; align-items: flex-end; justify-content: center; gap: 4px; height: 26px; margin-top: 16px; }
+  .mini-eq span { width: 4px; height: var(--h, 50%); background: var(--accent); border-radius: 2px; opacity: .75; animation: eqPulse var(--d, .9s) ease-in-out infinite alternate; }
+
+  /* ---------- artists ---------- */
+  .artist-main { margin-top: 22px; }
+  .artist-main b { display: block; font-size: 42px; line-height: 1.1; font-weight: 900; letter-spacing: -.04em; }
+  .artist-main span { display: block; margin-top: 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .artist-list { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+  .arow { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; column-gap: 10px; }
+  .arow .rk { font: 700 10px/1 var(--mono); color: var(--faint); }
+  .arow .nm-wrap { min-width: 0; }
+  .arow .nm { display: block; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .arow .bar-bg { display: block; height: 3px; margin-top: 6px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .arow .bar-bg i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform .8s cubic-bezier(.2,.8,.2,1); transition-delay: var(--d, 0s); }
+  .page.in .arow .bar-bg i { transform: scaleX(1); }
+  .arow .pl { font: 700 12px/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .album-chip {
+    margin-top: auto; padding-top: 20px;
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; color: var(--muted);
+  }
+  .album-chip b { color: var(--cream); font-weight: 800; }
+  .album-chip .tag { font: 700 10px/1 var(--mono); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); padding: 5px 6px; border-radius: 5px; }
+
+  /* ---------- bar charts ---------- */
+  .chart { margin-top: 26px; }
+  .bars { display: flex; align-items: flex-end; gap: 5px; height: 140px; }
+  .bars .b { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-width: 0; }
+  .bars .b i {
+    display: block; width: 100%; min-height: 4px;
+    border-radius: 3px 3px 1px 1px;
+    background: linear-gradient(180deg, rgba(244,241,232,.62), rgba(244,241,232,.16));
+    transform-origin: bottom;
+    transform: scaleY(0);
+    transition: transform .7s cubic-bezier(.2,.8,.2,1);
+    transition-delay: var(--d, 0s);
+  }
+  .page.in .bars .b i { transform: scaleY(1); }
+  .bars .b.peak i { background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 28%, transparent)); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .bars .b b { text-align: center; font: 600 9px/1 var(--mono); color: var(--faint); padding-top: 2px; }
+  .bars .b.peak b { color: var(--accent); font-weight: 800; }
+  .bars.hour .b { position: relative; }
+  .bars.hour { gap: 3px; height: 128px; }
+  .hour-axis { display: flex; justify-content: space-between; margin-top: 8px; font: 600 9px/1 var(--mono); color: var(--faint); }
+
+  .weekly-wrap { margin-top: 24px; border: 1px solid var(--line); border-radius: 16px; padding: 12px 8px 8px; background: linear-gradient(180deg, var(--panel), rgba(255,255,255,.012)); }
+  .weekly-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .wk-line { stroke-dasharray: 900; stroke-dashoffset: 900; transition: stroke-dashoffset 1.4s ease .1s; }
+  .page.in .wk-line { stroke-dashoffset: 0; }
+  .wk-area { opacity: 0; transition: opacity 1s ease .35s; }
+  .page.in .wk-area { opacity: 1; }
+  .wk-dot { opacity: 0; transition: opacity .4s ease 1.1s; }
+  .page.in .wk-dot { opacity: 1; }
+  .week-labels { display: flex; justify-content: space-between; margin-top: 6px; padding: 0 6px; font: 600 9px/1 var(--mono); color: var(--faint); }
+
+  .stat-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .pill {
+    display: inline-flex; align-items: baseline; gap: 6px;
+    padding: 9px 11px; border-radius: 11px;
+    border: 1px solid var(--line);
+    background: rgba(0,0,0,.18);
+    font-size: 11px; color: var(--muted);
+  }
+  .pill b { font-size: 17px; font-weight: 900; color: var(--cream); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .pill em { font-style: normal; color: var(--accent); }
+
+  /* ---------- seasons ---------- */
+  .seasons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 26px; }
+  .season {
+    --sc: var(--accent);
+    position: relative;
+    min-height: 168px;
+    padding: 16px 14px 14px;
+    border: 1px solid color-mix(in srgb, var(--sc) 30%, var(--line));
+    border-radius: 18px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--sc) 13%, transparent), rgba(255,255,255,.018) 62%);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .season::after {
+    content: ""; position: absolute; right: -24px; bottom: -28px;
+    width: 96px; height: 96px; border-radius: 50%;
+    border: 1px dashed color-mix(in srgb, var(--sc) 45%, transparent);
+    opacity: .7;
+  }
+  .season .s-name { font: 800 12px/1 var(--mono); color: var(--sc); letter-spacing: .1em; }
+  .season b { display: block; margin-top: 16px; font-size: 18px; line-height: 1.35; font-weight: 800; position: relative; z-index: 1; }
+  .season em { display: block; margin-top: 6px; font-style: normal; font-size: 12px; color: var(--muted); position: relative; z-index: 1; }
+  .season i { display: block; margin-top: auto; padding-top: 12px; font: 700 11px/1 var(--mono); font-style: normal; color: var(--sc); position: relative; z-index: 1; }
+  .s-spring { --sc: var(--green); }
+  .s-summer { --sc: var(--amber); }
+  .s-autumn { --sc: var(--coral); }
+  .s-winter { --sc: var(--ice); }
+
+  /* ---------- loop ---------- */
+  .loop-stage { position: relative; width: 210px; height: 210px; margin: 26px auto 0; display: grid; place-items: center; }
+  .vinyl {
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    background:
+      repeating-radial-gradient(circle at 50% 50%, rgba(255,255,255,.08) 0 1px, transparent 1px 7px),
+      conic-gradient(from 20deg, #1d1e25, #2c2d38 22%, #17181e 48%, #2a2b35 74%, #1d1e25);
+    border: 1px solid rgba(255,255,255,.16);
+    animation: spin 16s linear infinite;
+    box-shadow: 0 28px 60px rgba(0,0,0,.55);
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .vinyl::after { content: ""; position: absolute; inset: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,.1); }
+  .vinyl-core {
+    position: relative; z-index: 2;
+    width: 104px; height: 104px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 90%, white 0%), var(--accent) 55%, #c43f10);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #1a0b04; font-weight: 900;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.24);
+  }
+  .vinyl-core b { font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+  .vinyl-core span { font-size: 10px; margin-top: 3px; letter-spacing: .12em; font-weight: 800; }
+  .progress-line { margin-top: 26px; }
+  .progress-line .pl-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--muted); }
+  .progress-line .pl-head b { color: var(--cream); font-size: 14px; }
+  .progress-line .pl-track { height: 8px; margin-top: 10px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .progress-line .pl-track i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, var(--coral), var(--amber)); transition: width 1s cubic-bezier(.2,.8,.2,1); }
+  .page.in .progress-line .pl-track i { width: var(--w, 0%); }
+  .loop-ul { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }
+
+  /* ---------- keywords ---------- */
+  .kw-cloud {
+    margin-top: 30px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+    gap: 12px 16px;
+    min-height: 200px;
+  }
+  .kw { display: inline-block; line-height: 1.1; font-weight: 900; letter-spacing: -.03em; opacity: 0; transform: translateY(10px) scale(.96); transition: opacity .5s ease, transform .5s cubic-bezier(.2,.8,.2,1); transition-delay: var(--d, 0s); }
+  .page.in .kw { opacity: 1; transform: none; }
+  .kw-0 { font-size: 42px; color: var(--cream); }
+  .kw-1 { font-size: 28px; color: var(--amber); }
+  .kw-2 { font-size: 22px; color: var(--green); }
+  .kw-3 { font-size: 32px; color: var(--ice); }
+  .kw-4 { font-size: 18px; color: var(--lilac); }
+  .kw-5 { font-size: 24px; color: var(--coral); }
+  .kw:nth-child(4n+1) { transform: rotate(-2deg); }
+  .kw:nth-child(4n+2) { transform: rotate(1.5deg); }
+  .kw:nth-child(4n+3) { transform: rotate(.8deg); }
+
+  /* ---------- medals ---------- */
+  .medals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 30px; }
+  .medal-item { text-align: center; }
+  .medal {
+    width: 100%; aspect-ratio: 1; max-width: 110px; margin: 0 auto;
+    border-radius: 20px;
+    border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+    background: radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--accent) 20%, transparent), rgba(255,255,255,.022) 70%);
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .medal::before {
+    content: ""; position: absolute; inset: 7px; border-radius: 14px;
+    border: 1px dashed color-mix(in srgb, var(--accent) 36%, transparent);
+  }
+  .medal b { font-size: 23px; font-weight: 900; letter-spacing: -.03em; color: var(--cream); position: relative; z-index: 1; font-variant-numeric: tabular-nums; }
+  .medal-item span { display: block; margin-top: 10px; font-size: 11px; color: var(--muted); font-weight: 600; }
+
+  /* ---------- tree ---------- */
+  .tree-stage {
+    position: relative; margin: 16px auto 0;
+    width: 100%; max-width: 330px; aspect-ratio: 1;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.05), rgba(255,255,255,.012) 62%, transparent);
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .tree-stage canvas { display: block; width: 100%; height: 100%; }
+  .tree-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+  .tree-chips .chip { font-size: 10px; padding: 5px 8px; }
+  .tree-hint { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font: 600 10px/1.4 var(--mono); color: var(--faint); letter-spacing: .04em; }
+  .tree-hint::before { content: "✦"; color: var(--accent); }
+
+  /* ---------- AI ---------- */
+  .ai-headline { margin: 0; font-size: 31px; line-height: 1.25; font-weight: 900; letter-spacing: -.035em; }
+  .ai-summary { margin: 18px 0 0; font-size: 14px; line-height: 1.95; color: var(--muted); }
+  .ai-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+  .ai-tag { font-size: 11px; font-weight: 700; color: var(--cream); background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
+  .moods { display: flex; flex-direction: column; gap: 9px; margin-top: 20px; }
+  .mood {
+    --mc: var(--accent);
+    display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center;
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+    background: rgba(255,255,255,.022);
+  }
+  .mood .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--mc); box-shadow: 0 0 12px color-mix(in srgb, var(--mc) 45%, transparent); }
+  .mood b { display: block; font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mood em { display: block; margin-top: 3px; font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mood .mtag { font: 700 9px/1 var(--mono); letter-spacing: .06em; color: var(--mc); border: 1px solid color-mix(in srgb, var(--mc) 40%, transparent); border-radius: 5px; padding: 4px 5px; white-space: nowrap; }
+  .palette-row { display: flex; gap: 6px; margin-top: 18px; }
+  .palette-row i { display: block; flex: 1; height: 8px; border-radius: 3px; background: var(--c); }
+
+  /* ---------- final ---------- */
+  .final { justify-content: flex-start; }
+  .final-brand { display: flex; align-items: center; gap: 9px; font: 700 11px/1.3 var(--mono); letter-spacing: .14em; color: var(--faint); text-transform: uppercase; }
+  .final-brand svg { width: 18px; height: 20px; color: var(--cream); }
+  .final-title { margin: 26px 0 0; font-size: 40px; line-height: 1.16; font-weight: 900; letter-spacing: -.04em; }
+  .final-title em { font-style: normal; color: var(--accent); }
+  .final-sub { margin: 20px 0 0; font-size: 15px; line-height: 1.85; color: var(--muted); }
+  .final-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 24px; }
+  .final-stats .stat b { font-size: 23px; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+  .final-stats .stat b em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .share { display: flex; gap: 10px; margin-top: 28px; }
+  .btn {
+    flex: 1; appearance: none; border: 1px solid var(--line);
+    border-radius: 999px; padding: 13px 16px;
+    background: rgba(255,255,255,.04); color: var(--cream);
+    font: 800 14px/1 var(--font); cursor: pointer;
+    transition: transform .15s ease, background .15s ease, border-color .15s ease;
+  }
+  .btn:active { transform: scale(.975); }
+  .btn.primary { background: var(--coral); border-color: var(--coral); color: #1b0903; }
+  .btn.primary:hover { background: #ff6b34; }
+  .btn:hover { border-color: rgba(244,241,232,.34); }
+  .final-foot { margin-top: auto; padding-top: 22px; display: flex; justify-content: space-between; gap: 12px; font: 600 10px/1.5 var(--mono); color: var(--faint); letter-spacing: .04em; }
+
+  .toast {
+    position: absolute; left: 50%; bottom: 38px;
+    transform: translate(-50%, 12px);
+    z-index: 60;
+    padding: 9px 14px; border-radius: 999px;
+    background: rgba(244,241,232,.95); color: #111;
+    font-size: 12px; font-weight: 800;
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+    white-space: nowrap;
+    max-width: calc(100% - 50px);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- embedded (Android WebView / ?embedded=1) ---------- */
+  html.xs-embedded body { padding: 0; background: #050507; display: block; }
+  html.xs-embedded .phone { width: 100vw; height: 100vh; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #050507; box-shadow: none; }
+  html.xs-embedded .phone::after, html.xs-embedded .notch { display: none; }
+  html.xs-embedded .screen { border-radius: 0; height: 100%; }
+  html.xs-embedded .page { min-height: 100vh; padding-top: 76px; padding-bottom: 54px; }
+  html.xs-embedded .topbar { top: 32px; left: 24px; right: 24px; }
+  html.xs-embedded .topbar .counter { padding-right: 44px; }
+  html.xs-embedded .progress { left: 24px; right: 24px; bottom: 12px; }
+
+  @media (max-width: 520px) {
+    body { padding: 0; display: block; }
+    .phone { width: 100vw; height: 100dvh; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+    .phone::after, .notch { display: none; }
+    .screen { border-radius: 0; }
+    .page { min-height: 100dvh; }
+    .topbar { top: 30px; left: 24px; right: 24px; }
+    .topbar .counter { padding-right: 0; }
+    .progress { left: 24px; right: 24px; bottom: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="pp-logo" viewBox="21 7.61 145.76 165.96">
+    <g transform="translate(35.5 45.5) scale(0.253) translate(-35.5 -45.5)" fill="currentColor">
+      <path d="M90.5, -95.8c-44.3,5.7 -84,39.5 -98,83.3 -3.9,12.4 -5.4,20.9 -6.1,35 -1.2,22 0.2,30.9 19.4,124.5 13.2,64.3 14.1,83.9 5.7,125.8 -9.3,46.7 -22.5,116.1 -23.4,123.7 -5.3,42.1 7.8,81.2 36.6,109.5 10.7,10.5 18.9,16.6 31.3,22.9 20.5,10.5 39.2,14.9 63.5,14.9 22.9,-0 38.3,-3 60.7,-11.8 18.7,-7.4 24.6,-11.3 190.8,-126.4 17.9,-12.3 48.5,-33.5 68,-46.9 45.8,-31.6 56.4,-39.6 68.1,-51.2 19.6,-19.5 31,-38.5 37,-61.5 1.9,-7.6 2.3,-11.5 2.3,-25 -0.1,-14 -0.4,-17.2 -2.6,-25.7 -3.6,-13.3 -8.6,-24.3 -16.3,-35.8 -14.5,-21.9 -30.3,-35.2 -81,-68.3l-15,-9.8 -1.2,6.5c-2.8,15.3 -12.5,25.1 -28.4,28.6 -5.5,1.2 -11.6,0.7 -19.9,-1.6 -2.4,-0.7 -2.4,-0.7 0.7,2.9 8.6,9.9 19.9,29.8 24.2,42.7 4.5,14 6.2,24 6.8,42 0.9,27.6 -2.5,45.9 -12.2,65.7 -9,18.4 -17.2,28.2 -51.9,62.6 -17.1,16.9 -34,33.1 -37.6,35.8 -7.5,5.7 -25.3,14.8 -35.3,17.8 -17.5,5.3 -41.7,7 -60.2,4.2 -36,-5.5 -61,-18.4 -83.1,-42.6 -19.4,-21.3 -30.4,-40.6 -37,-65 -2.4,-8.9 -2.7,-12.2 -3.1,-30.5 -0.4,-15.8 -0.1,-22.6 1.1,-29.6 3.3,-19.4 12,-39.3 24,-55.6 10.3,-13.8 41.1,-45.9 59.6,-61.9 14,-12.2 31.2,-22 48.7,-27.8 13.2,-4.4 23.4,-6.2 37.9,-6.8l13.1,-0.6 0.6,-19.1c0.6,-21.9 1.5,-25.8 7.9,-33.1 4.2,-4.7 12.1,-9.5 15.9,-9.5 4,-0 1.2,-2.5 -12.3,-11 -7.4,-4.7 -28.3,-18.2 -46.4,-30.1 -18.1,-11.9 -39,-25.4 -46.4,-29.9 -28.1,-17.3 -50.5,-27 -70.6,-30.5 -7.9,-1.4 -28,-1.8 -35.9,-0.8z" fill-rule="nonzero"/>
+      <path d="M306.7, 24.0c-2.2,0.7 -5,2.4 -6.3,3.6 -5.3,5 -5.4,6.7 -5.4,79 0,36.7 -0.3,67.4 -0.6,68.3 -0.9,2.2 -3.7,2 -16.9,-1.4 -29.4,-7.6 -54.9,-1.6 -74.1,17.5 -14,13.8 -21.1,29.1 -22.1,47.5 -1.3,23.8 9.7,48.1 28,61.7 13.7,10.2 28.1,14.6 47.2,14.5 35.8,-0.2 64.8,-20.2 74.2,-51.2 1.5,-4.9 1.8,-14.8 2.3,-90.9 0.5,-80.1 0.6,-85.5 2.3,-86.5 1.3,-0.9 5.8,-0 20.5,3.8 39.5,10.3 38.7,10.2 43.9,8.8 3.3,-0.9 6,-2.5 8.6,-5.2l3.7,-3.9 0,-17.5c0,-17.3 0,-17.5 -2.6,-20.5 -1.4,-1.7 -4.2,-3.5 -6.2,-4.1 -2,-0.5 -15.2,-4.2 -29.2,-8.1 -47.7,-13.2 -61.3,-16.9 -62.4,-16.9 -0.6,0.1 -2.8,0.7 -4.9,1.5z" fill-rule="nonzero"/>
+    </g>
+  </symbol>
+</svg>
+
+<div class="phone">
+  <div class="notch"></div>
+  <div class="topbar">
+    <span class="brand"><svg viewBox="21 7.61 145.76 165.96"><use href="#pp-logo"/></svg> 像素播放器 · <span class="js-year">2027</span> 年度回顾</span>
+    <span class="counter" id="pageCounter">01 / 15</span>
+  </div>
+  <div class="progress"><i id="progress"></i></div>
+  <div class="toast" id="toast"></div>
+
+  <div class="screen" id="screen">
+    <div class="pages">
+
+      <!-- 00 封面 -->
+      <section class="page cover a-coral" data-page="0">
+        <p class="cover-kicker">PIXELPLAYER · YEAR IN REVIEW <span class="js-year">2027</span></p>
+        <div class="cover-year-row">
+          <div class="cover-year js-year">2027</div>
+          <div class="eq" aria-hidden="true">
+            <i style="--h:38%;--c:var(--coral);--d:.8s"></i>
+            <i style="--h:72%;--c:var(--amber);--d:1.1s"></i>
+            <i style="--h:52%;--c:var(--green);--d:.95s"></i>
+            <i style="--h:88%;--c:var(--ice);--d:1.25s"></i>
+            <i style="--h:44%;--c:var(--lilac);--d:.85s"></i>
+            <i style="--h:64%;--c:var(--coral);--d:1.05s"></i>
+          </div>
+        </div>
+        <h1 class="cover-title">
+          <span>像素播放器</span>
+          <span class="thin">年度回顾</span>
+        </h1>
+        <p class="cover-sub" id="coverSub">把这一年，听成自己的像素世界。</p>
+        <div class="pixel-strip" aria-hidden="true">
+          <span style="--c:var(--coral)"></span><span style="--c:var(--coral)"></span>
+          <span style="--c:var(--amber)"></span><span style="--c:var(--green)"></span>
+          <span style="--c:var(--ice)"></span><span style="--c:var(--lilac)"></span>
+        </div>
+        <div class="cover-chips">
+          <span class="chip">本地计算</span>
+          <span class="chip">只属于你</span>
+          <span class="chip"><span id="coverChipDays">365</span> 天声音记录</span>
+        </div>
+        <div class="cover-hint" id="startBtn">
+          <span>向下滑动，回放这一年</span>
+          <span class="chev" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+          </span>
+        </div>
+      </section>
+
+      <!-- 01 年度总览 -->
+      <section class="page a-amber" data-page="1">
+        <p class="eyebrow"><span class="idx">01</span> 年度总览</p>
+        <h2 class="h1">这一年，你听了</h2>
+        <div class="num-wrap">
+          <span class="num" id="statHours" data-count="0" data-decimals="1">0.0</span>
+          <span class="num-unit">小时</span>
+        </div>
+        <p class="lead" id="hoursSub">相当于连续听了 0 天。</p>
+        <div class="stats-grid">
+          <div class="stat"><b id="statPlays" data-count="0">0</b><span>次播放</span></div>
+          <div class="stat"><b id="statSongs" data-count="0">0</b><span>首歌曲</span></div>
+          <div class="stat"><b id="statArtists" data-count="0">0</b><span>位音乐人</span></div>
+          <div class="stat"><b id="statAlbums" data-count="0">0</b><span>张专辑</span></div>
+          <div class="stat"><b id="statDays" data-count="0">0</b><span>天有播放记录</span></div>
+          <div class="stat"><b id="statStreak" data-count="0">0</b><span>天最长连续聆听</span></div>
+        </div>
+        <p class="note" id="overviewNote">第一首歌与最后一首歌，串起了你的 <span class="js-year">2027</span>。</p>
+      </section>
+
+      <!-- 02 时间轴 -->
+      <section class="page a-green" data-page="2">
+        <p class="eyebrow"><span class="idx">02</span> 时间轴</p>
+        <h2 class="h1" id="timelineTitle">从第一首<br>到最后一首</h2>
+        <div class="timeline">
+          <div class="tl-item">
+            <span class="tl-date" id="firstDate">—</span>
+            <span class="tl-tag">第一首</span>
+            <b id="firstSong">—</b>
+            <em id="firstArtist">—</em>
+          </div>
+          <div class="tl-line" aria-hidden="true"></div>
+          <div class="tl-item">
+            <span class="tl-date" id="lastDate">—</span>
+            <span class="tl-tag">最后一首</span>
+            <b id="lastSong">—</b>
+            <em id="lastArtist">—</em>
+          </div>
+        </div>
+        <p class="note" id="timelineNote">这一年，像素播放器陪你走过了很多天。</p>
+      </section>
+
+      <!-- 03 年度之歌 -->
+      <section class="page a-coral" data-page="3">
+        <p class="eyebrow"><span class="idx">03</span> 年度之歌</p>
+        <div class="song-art">
+          <canvas id="topArtCanvas" width="432" height="432"></canvas>
+          <img id="topArtImg" alt="年度之歌封面">
+        </div>
+        <h2 class="song-title" id="topSongTitle">—<small id="topSongSub">年度单曲</small></h2>
+        <p class="song-artist" id="topSongArtist">—</p>
+        <p class="song-count">全年播放 <em id="topSongPlays" data-count="0">0</em> 次</p>
+        <div class="mini-eq" aria-hidden="true">
+          <span style="--h:42%;--d:.7s"></span><span style="--h:82%;--d:1s"></span>
+          <span style="--h:56%;--d:.85s"></span><span style="--h:94%;--d:1.1s"></span>
+          <span style="--h:48%;--d:.9s"></span><span style="--h:70%;--d:1.05s"></span>
+          <span style="--h:36%;--d:.8s"></span>
+        </div>
+        <p class="note" id="topSongNote" style="text-align:center"></p>
+      </section>
+
+      <!-- 04 年度歌手 -->
+      <section class="page a-green" data-page="4">
+        <p class="eyebrow"><span class="idx">04</span> 年度歌手</p>
+        <div class="artist-main">
+          <b id="topArtistName">—</b>
+          <span id="topArtistMeta">—</span>
+        </div>
+        <div class="artist-list" id="artistList"></div>
+        <div class="album-chip">
+          <span class="tag">年度专辑</span>
+          <b id="topAlbumName">—</b>
+        </div>
+      </section>
+
+      <!-- 05 月度节律 -->
+      <section class="page a-ice" data-page="5">
+        <p class="eyebrow"><span class="idx">05</span> 月度节律</p>
+        <h2 class="h1" id="peakMonthTitle">你听得最多的月份</h2>
+        <div class="chart">
+          <div class="bars" id="monthlyChart"></div>
+        </div>
+        <p class="note" id="monthPeakNote"></p>
+        <p class="note" id="monthlyNote">12 根柱子，是这一年的 12 段声音。</p>
+      </section>
+
+      <!-- 06 时间画像 -->
+      <section class="page a-lilac" data-page="6">
+        <p class="eyebrow"><span class="idx">06</span> 时间画像</p>
+        <h2 class="h1"><span id="peakHourTitle">00:00</span><br>是你最常打开的时刻</h2>
+        <p class="lead" id="peakHourSub">最常在 0 点打开像素播放器。</p>
+        <div class="chart">
+          <div class="bars hour" id="hourChart"></div>
+          <div class="hour-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+        </div>
+        <div class="stat-pills">
+          <span class="pill"><em>夜晚</em> <b id="nightShareVal">0%</b> 的播放</span>
+          <span class="pill"><em>最晚</em> <b id="latestTimeVal">--:--</b></span>
+          <span class="pill"><em>那时在听</em> <b id="latestSongVal">—</b></span>
+        </div>
+      </section>
+
+      <!-- 07 每周脉搏 -->
+      <section class="page a-ice" data-page="7">
+        <p class="eyebrow"><span class="idx">07</span> 每周脉搏</p>
+        <h2 class="h1" id="maxWeekTitle">你听得最多的一周</h2>
+        <div class="weekly-wrap">
+          <svg id="weeklyChart" viewBox="0 0 340 156" role="img" aria-label="全年每周播放曲线"></svg>
+          <div class="week-labels"><span>W01</span><span>W13</span><span>W26</span><span>W39</span><span>W53</span></div>
+        </div>
+        <p class="note" id="weekPeakNote"></p>
+        <p class="note" id="silenceNote"></p>
+      </section>
+
+      <!-- 08 四季歌单 -->
+      <section class="page a-lilac" data-page="8">
+        <p class="eyebrow"><span class="idx">08</span> 四季歌单</p>
+        <h2 class="h1">每个季节<br>都有一首歌</h2>
+        <div class="seasons" id="seasonsGrid"></div>
+        <p class="note" id="seasonsNote">四首歌，替你收好了这一年的四个季节。</p>
+      </section>
+
+      <!-- 09 循环与完整 -->
+      <section class="page a-amber" data-page="9">
+        <p class="eyebrow"><span class="idx">09</span> 循环与完整</p>
+        <h2 class="h1">同一首歌，<br>听了 <em><span id="loopCount" data-count="0">0</span></em> 遍</h2>
+        <div class="loop-stage" aria-hidden="true">
+          <div class="vinyl"></div>
+          <div class="vinyl-core"><b><span id="loopCountCore" data-count="0">0</span>×</b><span>LOOP</span></div>
+        </div>
+        <p class="song-count" id="loopSongLine">《—》· —</p>
+        <div class="progress-line">
+          <div class="pl-head"><span>没听完就切走的播放</span><b id="unfinishedCount" data-count="0">0</b></div>
+          <div class="pl-track"><i id="unfinishedBar" style="--w:0%"></i></div>
+        </div>
+        <p class="note" id="unfinishedNote"></p>
+        <div class="loop-ul">
+          <span class="pill"><em>完整听完</em> <b id="fullyListened" data-count="0">0</b> 首歌</span>
+        </div>
+      </section>
+
+      <!-- 10 关键词 -->
+      <section class="page a-green" data-page="10">
+        <p class="eyebrow"><span class="idx">10</span> 年度关键词</p>
+        <h2 class="h1">这一年，<br>这些词反复出现</h2>
+        <div class="kw-cloud" id="keywordCloud"></div>
+        <p class="note">从你的播放记录与年度歌单里，挑出来的几个词。</p>
+      </section>
+
+      <!-- 11 纪念章 -->
+      <section class="page a-coral" data-page="11">
+        <p class="eyebrow"><span class="idx">11</span> 年度纪念章</p>
+        <h2 class="h1" id="medalTitle">三枚纪念章</h2>
+        <div class="medals" id="medalGrid"></div>
+        <p class="note">几件小事，拼成了你的 <span class="js-year">2027</span>。</p>
+      </section>
+
+      <!-- 12 声年轮 -->
+      <section class="page a-amber" data-page="12">
+        <p class="eyebrow"><span class="idx">12</span> 声年轮</p>
+        <h2 class="h1">听歌年轮</h2>
+        <div class="tree-stage" id="treeStage" title="点一下，让年轮再长一次">
+          <canvas id="treeCanvas" width="680" height="680" aria-label="像素声年轮"></canvas>
+        </div>
+        <p class="note" id="treeNote" style="margin-top:14px">这棵树按你的聆听记录长成。</p>
+        <div class="tree-chips" id="treeChips"></div>
+        <span class="tree-hint">点一下年轮，换一种长法</span>
+      </section>
+
+      <!-- 13 年度判词 -->
+      <section class="page a-lilac" data-page="13">
+        <p class="eyebrow"><span class="idx">13</span> <span id="aiBadge">PixelPlayer AI · 年度判词</span></p>
+        <h2 class="ai-headline" id="aiHeadline">这一年，你把时间调成了喜欢的频率。</h2>
+        <p class="ai-summary" id="aiSummary"></p>
+        <div class="ai-tags" id="aiKeywords"></div>
+        <div class="moods" id="aiMoods"></div>
+        <div class="palette-row" id="aiPalette" aria-hidden="true"></div>
+      </section>
+
+      <!-- 14 终章 -->
+      <section class="page final a-coral" data-page="14">
+        <div class="final-brand">
+          <svg viewBox="21 7.61 145.76 165.96"><use href="#pp-logo"/></svg>
+          PIXELPLAYER · YEAR IN REVIEW <span class="js-year">2027</span>
+        </div>
+        <h2 class="final-title" id="finalTitle"> music，<br>把你带到了这里。</h2>
+        <p class="final-sub" id="finalSub">明年，继续把下一首歌听成自己的故事。</p>
+        <div class="final-stats">
+          <div class="stat"><b><span id="finalHours" data-count="0" data-decimals="1">0.0</span> <em>h</em></b><span>聆听时长</span></div>
+          <div class="stat"><b id="finalPlays" data-count="0">0</b><span>次播放</span></div>
+          <div class="stat"><b id="finalSongs" data-count="0">0</b><span>首歌</span></div>
+          <div class="stat"><b id="finalArtists" data-count="0">0</b><span>位音乐人</span></div>
+        </div>
+        <div class="share">
+          <button class="btn primary" type="button" id="savePosterBtn">保存海报</button>
+          <button class="btn" type="button" id="shareReportBtn">分享回顾</button>
+        </div>
+        <div class="final-foot">
+          <span>像素播放器 · 数据只在本地生成</span>
+          <span>xiangsudev.cn</span>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   PixelPlayer 2027 年度回顾 · 数据层
+   - 浏览器直接打开：使用内置的 2027 演示数据（window.__REPORT_DEFAULTS__）
+   - 像素播放器 WebView：documentStart 注入 window.__REPORT__ 与 __REPORT_EMBEDDED__
+   - 任意时刻可调用 window.renderReport(data) 重渲染
+   数据字段与 AnnualReportPayload（AnnualReportModels.kt）保持一致
+   ============================================================ */
+(function () {
+  'use strict';
+
+  function demoSong(index, title, artist) {
+    return {
+      songId: 'demo-' + index,
+      title: title,
+      subtitle: '年度专辑 · 午夜频道',
+      artist: artist,
+      artworkUrl: '',
+      plays: 168 - index * 18,
+      maxDayPlays: 41 - index * 4,
+      maxDayDate: '08.' + String(17 - index * 3).padStart(2, '0')
+    };
+  }
+
+  var DEFAULT_REPORT = {
+    schema: 1,
+    year: 2027,
+    generatedAt: '2027-12-28T22:30:00+08:00',
+    totalHours: 168.4,
+    totalPlays: 3862,
+    uniqueSongs: 428,
+    uniqueArtists: 237,
+    uniqueAlbums: 256,
+    activeDays: 274,
+    totalDays: 365,
+    firstPlay: { date: '01.03', song: '春日信号', artist: '像素海岸' },
+    lastPlay: { date: '12.21', song: '冬眠频率', artist: '玻璃海' },
+    longestStreakDays: 46,
+    topSong: {
+      songId: 'demo-0',
+      title: '霓虹回声',
+      subtitle: 'Neon Echo · 午夜频道',
+      artist: '像素海岸',
+      artworkUrl: '',
+      plays: 168,
+      maxDayPlays: 41,
+      maxDayDate: '08.17'
+    },
+    topArtists: [
+      { name: '像素海岸', plays: 412, hours: 28.6 },
+      { name: '夜行列車', plays: 305, hours: 19.4 },
+      { name: '玻璃海', plays: 248, hours: 16.8 },
+      { name: '蓝色像素', plays: 190, hours: 12.1 },
+      { name: '北纬三十度', plays: 141, hours: 9.2 }
+    ],
+    topAlbum: '午夜频道',
+    peakHour: 1,
+    nightShare: 0.58,
+    latestTime: '4:59',
+    latestSong: '冬眠频率',
+    keywords: ['霓虹回声', '凌晨1点', '像素海岸', '单曲循环', '完整听完', '冬眠频率'],
+    loopCount: 168,
+    loopSong: '霓虹回声',
+    loopArtist: '像素海岸',
+    unfinishedCount: 312,
+    unfinishedPercent: 8,
+    fullyListenedSongs: 164,
+    maxWeek: 34,
+    maxWeekPlays: 152,
+    silenceDays: 12,
+    medals: [
+      { value: '4:59', label: '最晚的一次' },
+      { value: '41', label: '一天循环' },
+      { value: '152', label: '最响的一周' }
+    ],
+    seasons: [
+      { name: '春', song: '春日信号', artist: '像素海岸', plays: 92 },
+      { name: '夏', song: '霓虹回声', artist: '像素海岸', plays: 168 },
+      { name: '秋', song: '九月末班车', artist: '夜行列車', plays: 84 },
+      { name: '冬', song: '冬眠频率', artist: '玻璃海', plays: 66 }
+    ],
+    monthly: [148, 176, 210, 238, 260, 288, 302, 336, 265, 240, 229, 310],
+    hours: [36, 128, 72, 28, 18, 22, 64, 96, 84, 62, 58, 66, 92, 78, 88, 102, 126, 142, 168, 186, 174, 150, 132, 88],
+    weekly: (function () {
+      var a = [];
+      for (var i = 0; i < 53; i++) {
+        var base = 58 + Math.round(28 * Math.sin((i + 3) / 7.2) + 16 * Math.sin(i / 2.3));
+        if (i === 33) base = 152;
+        if (i === 30) base = 118;
+        if (i >= 40 && i <= 43) base = Math.round(base * 0.45);
+        a.push(Math.max(12, base));
+      }
+      return a;
+    })(),
+    nightHours: [18, 54, 22, 10, 8, 6, 4, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 26, 34, 40, 36, 28, 24, 20],
+    treeStats: {
+      hours: 168.4, plays: 3862, songs: 428, artists: 237, days: 274,
+      nightShare: 0.58, late: 1580, months: 12
+    },
+    treeNote: '这棵树按你的 168.4 小时、428 首歌长成。',
+    ai: {
+      headline: '你把 2027 调成了深夜频道。',
+      summary: '这一年，你在像素播放器里听了 168.4 小时音乐，按下 3862 次播放。深夜的 1 点是你最常出现的时刻，而《霓虹回声》像一个反复亮起的信号，陪你走过了 168 次。你偏爱完整的旋律，也愿意为一首歌停留很久。',
+      keywords: ['霓虹回声', '凌晨1点', '完整听完', '单曲循环', '像素海岸'],
+      palette: { bark: '#6B4A2F', leafWarm: '#FFC24B', leafCool: '#4ADE80', accent: '#FF5A1F', glow: '#8FD8FF' },
+      canopyBoost: 1.2,
+      seed: 2027,
+      songMoods: [
+        { songId: 'demo-0', title: '霓虹回声', artist: '像素海岸', emotion: '夜行', themes: ['霓虹', '城市', '回声'], color: '#FF5A1F', energy: 0.78, imagery: '雨后的街灯' },
+        { songId: 'demo-1', title: '春日信号', artist: '像素海岸', emotion: '明亮', themes: ['春天', '信号', '出发'], color: '#4ADE80', energy: 0.62, imagery: '清晨的窗' },
+        { songId: 'demo-2', title: '冬眠频率', artist: '玻璃海', emotion: '安静', themes: ['冬天', '频率', '房间'], color: '#8FD8FF', energy: 0.36, imagery: '雪落下的声音' }
+      ]
+    }
+  };
+
+  window.__REPORT_DEFAULTS__ = DEFAULT_REPORT;
+  if (!window.__REPORT__) window.__REPORT__ = DEFAULT_REPORT;
+
+  /* ---------- utilities ---------- */
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  var num = function (v) { var n = Number(v); return Number.isFinite(n) ? n : 0; };
+  var fmt = function (v) { return Math.round(num(v)).toLocaleString('en-US'); };
+  var one = function (v) { return (Math.round(num(v) * 10) / 10).toFixed(1); };
+  var esc = function (v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var clamp = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
+  var pad2 = function (v) { return String(v).padStart(2, '0'); };
+  var isObj = function (v) { return v && typeof v === 'object' && !Array.isArray(v); };
+  var reduced = false;
+  try { reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+
+  function mergeDeep(base, extra) {
+    if (Array.isArray(extra)) return extra.slice();
+    if (isObj(extra)) {
+      var out = {};
+      if (isObj(base)) Object.keys(base).forEach(function (k) { out[k] = base[k]; });
+      Object.keys(extra).forEach(function (k) {
+        out[k] = (k in out && isObj(out[k]) && isObj(extra[k])) ? mergeDeep(out[k], extra[k]) : extra[k];
+      });
+      return out;
+    }
+    return extra === undefined ? base : extra;
+  }
+
+  function currentReport() {
+    return window.__REPORT_CURRENT__ || window.__REPORT__ || DEFAULT_REPORT;
+  }
+
+  var screenEl = $('#screen');
+  var pages = $$('.page');
+  var progress = $('#progress');
+  var pageCounter = $('#pageCounter');
+  var toastTimer = null;
+
+  function toast(text) {
+    var el = $('#toast');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2400);
+  }
+
+  /* ---------- count-up ---------- */
+  function formatCount(el, value) {
+    var dec = parseInt(el.dataset.decimals || '0', 10);
+    return dec ? num(value).toFixed(dec) : fmt(value);
+  }
+  function setCount(id, value, decimals) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.count = String(num(value));
+    if (decimals === undefined || decimals === null) delete el.dataset.decimals;
+    else el.dataset.decimals = String(decimals);
+    delete el.dataset.done;
+    el.textContent = formatCount(el, value);
+  }
+  function animateCount(el) {
+    if (!el || el.dataset.done === '1') return;
+    el.dataset.done = '1';
+    var target = num(el.dataset.count);
+    var decimals = parseInt(el.dataset.decimals || '0', 10);
+    if (reduced || Math.abs(target) < 0.01) {
+      el.textContent = decimals ? target.toFixed(decimals) : fmt(target);
+      return;
+    }
+    var start = null;
+    var duration = 900;
+    function frame(now) {
+      if (start === null) start = now;
+      var p = clamp((now - start) / duration, 0, 1);
+      var eased = 1 - Math.pow(1 - p, 3);
+      var v = target * eased;
+      el.textContent = decimals ? v.toFixed(decimals) : Math.round(v).toLocaleString('en-US');
+      if (p < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  function animatePage(page) {
+    $$('[data-count]', page).forEach(animateCount);
+  }
+
+  /* ---------- rendering ---------- */
+  function hashString(s) {
+    var h = 2166136261;
+    s = String(s || '');
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function prng(seed) {
+    var a = (seed >>> 0) || 1;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function renderCover(r) {
+    $$('.js-year').forEach(function (el) { el.textContent = String(r.year); });
+    var sub = $('#coverSub');
+    if (sub) {
+      var head = r.ai && r.ai.headline ? String(r.ai.headline) : '';
+      sub.textContent = head && head.length <= 26 ? head : '把这一年，听成自己的像素世界。';
+    }
+    var chipDays = $('#coverChipDays');
+    if (chipDays) chipDays.textContent = fmt(r.totalDays);
+  }
+
+  function renderOverview(r) {
+    setCount('statHours', r.totalHours, 1);
+    setCount('statPlays', r.totalPlays);
+    setCount('statSongs', r.uniqueSongs);
+    setCount('statArtists', r.uniqueArtists);
+    setCount('statAlbums', r.uniqueAlbums);
+    setCount('statDays', r.activeDays);
+    setCount('statStreak', r.longestStreakDays);
+    var sub = $('#hoursSub');
+    if (sub) {
+      var days = num(r.totalHours) / 24;
+      sub.textContent = '相当于连续听了 ' + one(days) + ' 天 · 你在 ' + fmt(r.activeDays) + ' 天里打开了像素播放器。';
+    }
+    var note = $('#overviewNote');
+    if (note) {
+      var fp = r.firstPlay || {};
+      var lp = r.lastPlay || {};
+      note.textContent = '从 ' + (fp.date || '—') + ' 的《' + (fp.song || '—') + '》开始，到 ' + (lp.date || '—') + ' 的《' + (lp.song || '—') + '》收尾。';
+    }
+  }
+
+  function renderTimeline(r) {
+    var title = $('#timelineTitle');
+    if (title) title.innerHTML = fmt(r.totalDays) + ' 天，<br>从第一首到最后一首';
+    var fp = r.firstPlay || {};
+    var lp = r.lastPlay || {};
+    var set = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text == null || text === '' ? '—' : String(text); };
+    set('firstDate', fp.date); set('firstSong', fp.song); set('firstArtist', fp.artist);
+    set('lastDate', lp.date); set('lastSong', lp.song); set('lastArtist', lp.artist);
+    var note = $('#timelineNote');
+    if (note) note.textContent = fmt(r.totalDays) + ' 天里，有 ' + fmt(r.activeDays) + ' 天留下了播放记录，最长连续听了 ' + fmt(r.longestStreakDays) + ' 天。';
+  }
+
+  function drawPixelArt(canvas, title, palette) {
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    // background
+    var grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#14151c');
+    grad.addColorStop(1, '#0b0c10');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    // palette
+    var colors = palette || ['#FF5A1F', '#FFC24B', '#4ADE80', '#8FD8FF', '#C7A6FF'];
+    var rnd = prng(hashString(title || 'pixelplayer'));
+    // mosaic tiles
+    var cols = 12, rows = 12, cell = W / cols;
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < cols; x++) {
+        var d = Math.sqrt(Math.pow(x - cols / 2 + .5, 2) + Math.pow(y - rows / 2 + .5, 2));
+        if (d > 6.4) continue;
+        var chance = rnd();
+        if (chance < 0.18 + d * 0.06) continue;
+        ctx.fillStyle = colors[Math.floor(rnd() * colors.length)];
+        ctx.globalAlpha = 0.25 + rnd() * 0.55;
+        ctx.fillRect(x * cell + 2, y * cell + 2, cell - 4, cell - 4);
+      }
+    }
+    ctx.globalAlpha = 1;
+    // center disc
+    ctx.fillStyle = '#07080b';
+    ctx.beginPath();
+    ctx.arc(W / 2, H / 2, W * 0.23, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(244,241,232,.28)';
+    ctx.lineWidth = W * 0.012;
+    ctx.stroke();
+    ctx.fillStyle = colors[0];
+    ctx.beginPath();
+    ctx.arc(W / 2, H / 2, W * 0.085, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(244,241,232,.9)';
+    ctx.beginPath();
+    ctx.arc(W / 2, H / 2, W * 0.022, 0, Math.PI * 2);
+    ctx.fill();
+    // corner tag
+    ctx.fillStyle = 'rgba(5,5,7,.65)';
+    ctx.fillRect(0, H - 46, W, 46);
+    ctx.fillStyle = '#F4F1E8';
+    ctx.font = '800 22px "HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    var label = String(title || '年度之歌');
+    if (label.length > 12) label = label.slice(0, 11) + '…';
+    ctx.fillText('♪ ' + label, 18, H - 23);
+  }
+
+  function renderTopSong(r) {
+    var t = r.topSong || {};
+    var titleEl = $('#topSongTitle');
+    if (titleEl) {
+      titleEl.innerHTML = esc(t.title || '—') + '<small id="topSongSub">' + esc(t.subtitle || '年度单曲') + '</small>';
+    }
+    var artistEl = $('#topSongArtist');
+    if (artistEl) artistEl.textContent = t.artist || '—';
+    setCount('topSongPlays', t.plays || 0);
+    var note = $('#topSongNote');
+    if (note) {
+      if (num(t.maxDayPlays) > 0) note.textContent = (t.maxDayDate || '某一天') + ' 那天，你一天听了 ' + fmt(t.maxDayPlays) + ' 遍。';
+      else note.textContent = '它陪你走过了一整年。';
+    }
+    var canvas = $('#topArtCanvas');
+    var img = $('#topArtImg');
+    if (img) { img.style.display = 'none'; img.removeAttribute('src'); }
+    if (canvas) canvas.style.display = 'block';
+    drawPixelArt(canvas, t.title || '年度之歌', ['#FF5A1F', '#FFC24B', '#4ADE80', '#8FD8FF', '#C7A6FF']);
+    var url = typeof t.artworkUrl === 'string' ? t.artworkUrl.trim() : '';
+    if (url && /^(https?:|file:|content:|data:image\/)/i.test(url) && img) {
+      img.onload = function () { img.style.display = 'block'; if (canvas) canvas.style.display = 'none'; };
+      img.onerror = function () { img.style.display = 'none'; if (canvas) canvas.style.display = 'block'; };
+      img.src = url;
+    }
+  }
+
+  function renderArtists(r) {
+    var list = Array.isArray(r.topArtists) ? r.topArtists.filter(Boolean) : [];
+    var top = list[0] || {};
+    var nameEl = $('#topArtistName');
+    if (nameEl) nameEl.textContent = top.name || '—';
+    var metaEl = $('#topArtistMeta');
+    if (metaEl) metaEl.textContent = list.length ? (fmt(top.plays) + ' 次播放 · 累计 ' + one(top.hours) + ' 小时') : '还没有足够的数据';
+    var albumEl = $('#topAlbumName');
+    if (albumEl) albumEl.textContent = r.topAlbum || '—';
+    var wrap = $('#artistList');
+    if (!wrap) return;
+    var max = num(list[0] && list[0].plays) || 1;
+    wrap.innerHTML = list.slice(0, 5).map(function (a, i) {
+      var plays = num(a.plays);
+      var width = clamp(plays / max * 100, 4, 100);
+      return '<div class="arow">' +
+        '<span class="rk">' + pad2(i + 1) + '</span>' +
+        '<span class="nm-wrap"><span class="nm">' + esc(a.name || '未知音乐人') + '</span>' +
+        '<span class="bar-bg"><i style="width:' + width.toFixed(1) + '%;--d:' + (i * 0.07).toFixed(2) + 's"></i></span></span>' +
+        '<span class="pl">' + fmt(plays) + '</span>' +
+        '</div>';
+    }).join('');
+  }
+
+  function list12(v, n) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(num(Array.isArray(v) ? v[i] : 0));
+    return out;
+  }
+
+  function renderMonthly(r) {
+    var list = list12(r.monthly, 12);
+    var max = Math.max.apply(null, list.concat([1]));
+    var peak = 0;
+    list.forEach(function (v, i) { if (v > list[peak]) peak = i; });
+    var total = list.reduce(function (a, b) { return a + b; }, 0);
+    var wrap = $('#monthlyChart');
+    if (wrap) {
+      wrap.innerHTML = list.map(function (v, i) {
+        var h = Math.max(3, Math.round(v / max * 100));
+        return '<div class="b' + (i === peak ? ' peak' : '') + '" style="--d:' + (i * 0.04).toFixed(2) + 's"><i style="height:' + h + '%"></i><b>' + (i + 1) + '</b></div>';
+      }).join('');
+    }
+    var title = $('#peakMonthTitle');
+    if (title) title.innerHTML = (peak + 1) + ' 月，<br>你听得最多';
+    var note = $('#monthPeakNote');
+    if (note) note.innerHTML = '<b>' + (peak + 1) + ' 月</b>共播放 ' + fmt(list[peak]) + ' 次 · 全年月均 ' + fmt(total / 12) + ' 次。';
+  }
+
+  function renderHours(r) {
+    var list = list12(r.hours, 24);
+    var max = Math.max.apply(null, list.concat([1]));
+    var peak = num(r.peakHour);
+    if (peak < 0 || peak > 23) {
+      peak = 0;
+      list.forEach(function (v, i) { if (v > list[peak]) peak = i; });
+    }
+    var wrap = $('#hourChart');
+    if (wrap) {
+      wrap.innerHTML = list.map(function (v, i) {
+        var h = Math.max(4, Math.round(v / max * 100));
+        return '<div class="b' + (i === peak ? ' peak' : '') + '" style="--d:' + (i * 0.025).toFixed(2) + 's"><i style="height:' + h + '%"></i></div>';
+      }).join('');
+    }
+    var title = $('#peakHourTitle');
+    if (title) title.textContent = pad2(peak) + ':00';
+    var sub = $('#peakHourSub');
+    if (sub) sub.textContent = '最常在 ' + peak + ' 点打开像素播放器。';
+    var night = num(r.nightShare);
+    if (night <= 1) night = night * 100;
+    var ns = $('#nightShareVal');
+    if (ns) ns.textContent = Math.round(night) + '%';
+    var lt = $('#latestTimeVal');
+    if (lt) lt.textContent = r.latestTime || '--:--';
+    var ls = $('#latestSongVal');
+    if (ls) ls.textContent = r.latestSong ? '《' + r.latestSong + '》' : '—';
+  }
+
+  function renderWeekly(r) {
+    var list = list12(r.weekly, 53);
+    var max = Math.max.apply(null, list.concat([1]));
+    var peakWeek = num(r.maxWeek) > 0 ? clamp(Math.round(num(r.maxWeek)) - 1, 0, 52) : 0;
+    list.forEach(function (v, i) { if (v > list[peakWeek]) peakWeek = i; });
+    var W = 340, H = 136, padX = 8, padTop = 14, padBottom = 10;
+    var plotW = W - padX * 2;
+    var plotH = H - padTop - padBottom;
+    var pts = list.map(function (v, i) {
+      var x = padX + plotW * (i / 52);
+      var y = padTop + plotH - (v / max) * plotH;
+      return [x, y];
+    });
+    var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ');
+    var area = line + ' L' + (padX + plotW).toFixed(1) + ',' + (padTop + plotH) + ' L' + padX.toFixed(1) + ',' + (padTop + plotH) + ' Z';
+    var pk = pts[peakWeek] || [0, 0];
+    var svg = $('#weeklyChart');
+    if (svg) {
+      svg.innerHTML =
+        '<defs><linearGradient id="wkFill" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#C7A6FF" stop-opacity=".30"/>' +
+        '<stop offset="1" stop-color="#C7A6FF" stop-opacity="0"/>' +
+        '</linearGradient></defs>' +
+        '<path class="wk-area" d="' + area + '" fill="url(#wkFill)"/>' +
+        '<path class="wk-line" d="' + line + '" fill="none" stroke="#C7A6FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<circle class="wk-dot" cx="' + pk[0].toFixed(1) + '" cy="' + pk[1].toFixed(1) + '" r="4" fill="#FFC24B"/>' +
+        '<circle class="wk-dot" cx="' + pk[0].toFixed(1) + '" cy="' + pk[1].toFixed(1) + '" r="9" fill="none" stroke="#FFC24B" stroke-opacity=".35"/>';
+    }
+    var title = $('#maxWeekTitle');
+    if (title) title.innerHTML = '第 ' + (peakWeek + 1) + ' 周，<br>你听得最多';
+    var note = $('#weekPeakNote');
+    if (note) note.innerHTML = '那一周播放了 <b>' + fmt(r.maxWeekPlays || list[peakWeek]) + ' 次</b>，像是给全年按下了一次重音。';
+    var silence = $('#silenceNote');
+    if (silence) {
+      var sd = num(r.silenceDays);
+      silence.textContent = sd > 0 ? '两段播放之间，最长安静了 ' + fmt(sd) + ' 天。' : '这一年，播放器几乎没有长时间安静过。';
+    }
+  }
+
+  function renderSeasons(r) {
+    var wrap = $('#seasonsGrid');
+    if (!wrap) return;
+    var wanted = [
+      { key: '春', cls: 's-spring', names: ['春', '春天', 'spring'] },
+      { key: '夏', cls: 's-summer', names: ['夏', '夏天', 'summer'] },
+      { key: '秋', cls: 's-autumn', names: ['秋', '秋天', 'autumn'] },
+      { key: '冬', cls: 's-winter', names: ['冬', '冬天', 'winter'] }
+    ];
+    var src = Array.isArray(r.seasons) ? r.seasons : [];
+    function find(names, idx) {
+      for (var i = 0; i < src.length; i++) {
+        var s = src[i] || {};
+        if (names.indexOf(String(s.name || '').trim()) >= 0) return s;
+      }
+      return src[idx] || {};
+    }
+    wrap.innerHTML = wanted.map(function (w, idx) {
+      var s = find(w.names, idx);
+      var song = s.song && s.song !== '—' ? s.song : '';
+      var artist = s.artist && s.artist !== '还没有记录' ? s.artist : '';
+      var plays = num(s.plays);
+      return '<article class="season ' + w.cls + '">' +
+        '<span class="s-name">' + w.key + '</span>' +
+        '<b>' + (song ? '《' + esc(song) + '》' : '还没有记录') + '</b>' +
+        '<em>' + (artist ? esc(artist) : '—') + '</em>' +
+        '<i>' + (plays > 0 ? fmt(plays) + ' 次播放' : '—') + '</i>' +
+        '</article>';
+    }).join('');
+    var note = $('#seasonsNote');
+    if (note) {
+      var filled = wanted.filter(function (w, i) { return num(find(w.names, i).plays) > 0; }).length;
+      note.textContent = filled === 4 ? '四首歌，替你收好了这一年的四个季节。' : '有 ' + filled + ' 个季节留下了声音。';
+    }
+  }
+
+  function renderLoop(r) {
+    var count = num(r.loopCount);
+    setCount('loopCount', count);
+    setCount('loopCountCore', count);
+    setCount('unfinishedCount', r.unfinishedCount);
+    setCount('fullyListened', r.fullyListenedSongs);
+    var songLine = $('#loopSongLine');
+    if (songLine) songLine.textContent = '《' + (r.loopSong || '—') + '》· ' + (r.loopArtist || '—');
+    var pct = clamp(num(r.unfinishedPercent), 0, 100);
+    var bar = $('#unfinishedBar');
+    if (bar) bar.style.setProperty('--w', pct.toFixed(1) + '%');
+    var note = $('#unfinishedNote');
+    if (note) {
+      if (pct <= 0) note.textContent = '几乎每一首歌，你都认真听到了最后。';
+      else if (r.unfinishedCount) note.textContent = '有 ' + pct.toFixed(0) + '% 的播放没走到最后，但也有 ' + fmt(r.fullyListenedSongs) + ' 首歌被你完整听完。';
+      else note.textContent = '每一首歌，你都好好听完了。';
+    }
+  }
+
+  function renderKeywords(r) {
+    var wrap = $('#keywordCloud');
+    if (!wrap) return;
+    var words = (Array.isArray(r.keywords) ? r.keywords : []).map(function (w) { return String(w == null ? '' : w).trim(); }).filter(Boolean);
+    if (!words.length) words = ['聆听', '日常', '循环', '夜晚', '陪伴'];
+    words = words.slice(0, 8);
+    wrap.innerHTML = words.map(function (w, i) {
+      return '<span class="kw kw-' + (i % 6) + '" style="--d:' + (i * 0.07).toFixed(2) + 's">' + esc(w) + '</span>';
+    }).join('');
+  }
+
+  function renderMedals(r) {
+    var wrap = $('#medalGrid');
+    if (!wrap) return;
+    var list = Array.isArray(r.medals) ? r.medals.filter(function (m) { return m && m.value != null; }) : [];
+    if (!list.length) {
+      list = [
+        { value: r.latestTime || '--:--', label: '最晚的一次' },
+        { value: String(r.loopCount || 0), label: '循环次数' },
+        { value: String(r.maxWeekPlays || 0), label: '最响的一周' }
+      ];
+    }
+    list = list.slice(0, 3);
+    wrap.innerHTML = list.map(function (m) {
+      return '<div class="medal-item"><div class="medal"><b>' + esc(m.value) + '</b></div><span>' + esc(m.label || '纪念章') + '</span></div>';
+    }).join('');
+    var title = $('#medalTitle');
+    if (title) {
+      var cn = ['零', '一', '两', '三', '四', '五'];
+      title.textContent = (cn[list.length] || list.length) + '枚纪念章';
+    }
+  }
+
+  /* ---------- 声年轮 canvas ---------- */
+  var treeState = { progress: 0, bloom: 1, raf: 0, drawn: false, lastRatio: null };
+  function hashNumber(r) {
+    var seed = r && r.ai && typeof r.ai.seed === 'number' ? r.ai.seed : null;
+    return seed || (hashString(r && r.year) ^ 0x9E3779B9);
+  }
+  function renderTree(r) {
+    var note = $('#treeNote');
+    if (note) {
+      note.textContent = r.treeNote || ('这棵树按你的 ' + one(r.totalHours) + ' 小时、' + fmt(r.uniqueSongs) + ' 首歌长成。');
+    }
+    var chips = $('#treeChips');
+    if (chips) {
+      var ts = r.treeStats || {};
+      var items = [
+        ['时长', one(r.totalHours) + 'h'],
+        ['播放', fmt(r.totalPlays) + ' 次'],
+        ['歌曲', fmt(r.uniqueSongs) + ' 首'],
+        ['音乐人', fmt(r.uniqueArtists) + ' 位'],
+        ['活跃', fmt(r.activeDays) + ' 天'],
+        ['夜晚', Math.round((num(r.nightShare) <= 1 ? num(r.nightShare) * 100 : num(r.nightShare))) + '%']
+      ];
+      chips.innerHTML = items.map(function (it) {
+        return '<span class="chip">' + it[0] + ' ' + esc(it[1]) + '</span>';
+      }).join('');
+    }
+    treeState.progress = 0;
+    treeState.drawn = false;
+    var treePage = document.querySelector('.page[data-page="12"]');
+    if (reduced || (treePage && treePage.classList.contains('in'))) {
+      startTreeAnimation(true);
+    } else {
+      drawTreeFrame(r, 0);
+    }
+  }
+  function treePalette(r) {
+    var p = (r && r.ai && r.ai.palette) || {};
+    return {
+      bark: /^#[0-9a-f]{3,8}$/i.test(p.bark || '') ? p.bark : '#7A5334',
+      warm: /^#[0-9a-f]{3,8}$/i.test(p.leafWarm || '') ? p.leafWarm : '#FFC24B',
+      cool: /^#[0-9a-f]{3,8}$/i.test(p.leafCool || '') ? p.leafCool : '#4ADE80',
+      accent: /^#[0-9a-f]{3,8}$/i.test(p.accent || '') ? p.accent : '#FF5A1F',
+      glow: /^#[0-9a-f]{3,8}$/i.test(p.glow || '') ? p.glow : '#8FD8FF'
+    };
+  }
+  function treeBlocks(r) {
+    var pal = treePalette(r);
+    var seed = hashNumber(r);
+    var rnd = prng(seed);
+    var blocks = [];
+    var ts = r.treeStats || {};
+    var growth = clamp((num(ts.songs) || 100) / 500, 0.25, 1.6);
+    var boost = (r && r.ai && typeof r.ai.canopyBoost === 'number' ? clamp(r.ai.canopyBoost, 0.6, 2) : 1) * (treeState.bloom || 1);
+    // 年轮 rings at base
+    for (var ring = 0; ring < 4; ring++) {
+      var rad = 112 - ring * 24;
+      var count = 44 - ring * 6;
+      for (var k = 0; k < count; k++) {
+        var ang = Math.PI + (Math.PI * k) / (count - 1);
+        var bx = 170 + Math.cos(ang) * rad * 1.24;
+        var by = 286 + Math.sin(ang) * rad * 0.44;
+        blocks.push({ x: bx, y: by, s: 5, c: ring === 0 ? pal.glow : ring === 1 ? pal.accent : pal.cool, a: 0.34 - ring * 0.05, order: -100 + ring });
+      }
+    }
+    // trunk
+    for (var y = 286; y >= 196; y -= 8) {
+      var w = Math.max(1, Math.round((10 + (y - 196) * 0.105)));
+      for (var x = -w; x <= w; x += 1) {
+        if (rnd() < 0.12) continue;
+        blocks.push({ x: 170 + x * 8 + (rnd() - 0.5) * 2, y: y, s: 7, c: pal.bark, a: 0.85, order: 1 + (286 - y) });
+      }
+      if (y < 244 && y > 214 && rnd() < 0.7) {
+        var side = rnd() < 0.5 ? -1 : 1;
+        for (var b = 1; b <= 4; b++) {
+          blocks.push({ x: 170 + side * (w + b) * 8, y: y - b * 5, s: 6, c: pal.bark, a: 0.8, order: 1 + (286 - y) });
+        }
+      }
+    }
+    // canopy
+    var total = Math.round(210 * growth * boost);
+    for (var i = 0; i < total; i++) {
+      var ang2 = rnd() * Math.PI * 2;
+      var dist = Math.pow(rnd(), 0.58);
+      var rx = 116 * dist, ry = 94 * dist;
+      var cx = 170 + Math.cos(ang2) * rx;
+      var cy = 124 + Math.sin(ang2) * ry * 0.82;
+      if (cy > 210) continue;
+      var pick = rnd();
+      var col = dist > 0.72 ? pal.cool : dist < 0.32 ? pal.warm : (pick < 0.2 ? pal.accent : pick < 0.5 ? pal.warm : pal.cool);
+      var glowSpark = rnd() < 0.07;
+      if (glowSpark) col = pal.glow;
+      blocks.push({ x: cx, y: cy, s: glowSpark ? 4 : (rnd() < 0.25 ? 9 : 7), c: col, a: 0.55 + rnd() * 0.45, order: 10 + Math.round((210 - cy) * 1.2 + dist * 120), spark: glowSpark });
+    }
+    // fireflies
+    for (var f = 0; f < 18; f++) {
+      blocks.push({ x: 24 + rnd() * 292, y: 28 + rnd() * 240, s: 3, c: pal.glow, a: 0.5 + rnd() * 0.4, order: 500 + Math.round(rnd() * 80), spark: true });
+    }
+    blocks.sort(function (a, b) { return a.order - b.order; });
+    return blocks;
+  }
+  function drawTreeFrame(r, progress) {
+    var canvas = $('#treeCanvas');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var W = canvas.width, H = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    var scale = W / 340;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    var blocks = treeBlocks(r);
+    var shown = Math.floor(blocks.length * clamp(progress, 0, 1));
+    for (var i = 0; i < shown; i++) {
+      var b = blocks[i];
+      ctx.globalAlpha = b.a == null ? 0.9 : b.a;
+      ctx.fillStyle = b.c;
+      ctx.fillRect(Math.round(b.x), Math.round(b.y), b.s, b.s);
+      if (b.spark) {
+        ctx.globalAlpha = 0.22;
+        ctx.fillRect(Math.round(b.x) - 2, Math.round(b.y) - 2, b.s + 4, b.s + 4);
+      }
+    }
+    ctx.globalAlpha = 1;
+    // small ground line
+    ctx.fillStyle = 'rgba(244,241,232,.10)';
+    ctx.fillRect(42, 300, 256, 1);
+  }
+  function startTreeAnimation(replay) {
+    var canvas = $('#treeCanvas');
+    if (!canvas) return;
+    var r = currentReport();
+    cancelAnimationFrame(treeState.raf);
+    if (reduced) {
+      treeState.progress = 1;
+      drawTreeFrame(r, 1);
+      treeState.drawn = true;
+      return;
+    }
+    var startTime = null;
+    var duration = 1500;
+    function frame(now) {
+      if (startTime === null) startTime = now;
+      var p = clamp((now - startTime) / duration, 0, 1);
+      treeState.progress = 1 - Math.pow(1 - p, 2.2);
+      drawTreeFrame(r, treeState.progress);
+      if (p < 1) treeState.raf = requestAnimationFrame(frame);
+      else { treeState.progress = 1; treeState.drawn = true; }
+    }
+    treeState.raf = requestAnimationFrame(frame);
+  }
+
+  /* ---------- 年度判词 ---------- */
+  function renderAI(r) {
+    var ai = r.ai || null;
+    var badge = $('#aiBadge');
+    var headline = $('#aiHeadline');
+    var summary = $('#aiSummary');
+    var tags = $('#aiKeywords');
+    var moods = $('#aiMoods');
+    var paletteRow = $('#aiPalette');
+
+    var top = r.topSong || {};
+    var peakH = num(r.peakHour);
+    var fallbackHeadline = top.title
+      ? '《' + top.title + '》是这一年最响的回声。'
+      : '这一年，你把时间调成了喜欢的频率。';
+    var fallbackSummary = r.year + ' 年，你在像素播放器里听了 ' + one(r.totalHours) + ' 小时音乐，按下 ' + fmt(r.totalPlays) +
+      ' 次播放，遇见 ' + fmt(r.uniqueArtists) + ' 位音乐人。最常打开播放器的时刻是 ' + peakH + ' 点' +
+      (top.title ? '，而《' + top.title + '》被你播放了 ' + fmt(top.plays) + ' 次。' : '。') +
+      '这些数字最后长成了一棵属于你的听歌年轮。';
+
+    if (badge) badge.textContent = ai && ai.headline ? 'PixelPlayer AI · 年度判词' : '年度小结';
+    if (headline) headline.textContent = (ai && ai.headline) ? String(ai.headline) : fallbackHeadline;
+    if (summary) summary.textContent = (ai && ai.summary) ? String(ai.summary) : fallbackSummary;
+
+    var words = (ai && Array.isArray(ai.keywords) && ai.keywords.length) ? ai.keywords : (Array.isArray(r.keywords) ? r.keywords : []);
+    if (tags) tags.innerHTML = words.slice(0, 6).map(function (w) { return '<span class="ai-tag">' + esc(w) + '</span>'; }).join('');
+
+    var moodList = [];
+    if (ai && Array.isArray(ai.songMoods) && ai.songMoods.length) {
+      moodList = ai.songMoods.map(function (m) {
+        return { title: m.title, artist: m.artist, tag: m.emotion || (m.themes && m.themes[0]) || '情绪', color: m.color || '#FF5A1F' };
+      });
+    } else {
+      if (top.title) moodList.push({ title: top.title, artist: top.artist, tag: '年度之歌', color: '#FF5A1F' });
+      var a0 = (r.topArtists || [])[0];
+      if (a0 && a0.name) moodList.push({ title: a0.name, artist: '全年 ' + fmt(a0.plays) + ' 次播放', tag: '年度歌手', color: '#FFC24B' });
+      if (r.latestSong) moodList.push({ title: r.latestSong, artist: (r.latestTime || '--:--') + ' 的夜晚', tag: '最晚时刻', color: '#8FD8FF' });
+    }
+    if (moods) {
+      moods.innerHTML = moodList.slice(0, 4).map(function (m) {
+        var c = /^#[0-9a-f]{3,8}$/i.test(String(m.color || '')) ? m.color : '#FF5A1F';
+        return '<div class="mood" style="--mc:' + c + '">' +
+          '<span class="dot"></span>' +
+          '<div><b>' + esc(m.title || '—') + '</b><em>' + esc(m.artist || '') + '</em></div>' +
+          '<span class="mtag">' + esc(m.tag || '随想') + '</span>' +
+          '</div>';
+      }).join('');
+    }
+    var pal = (ai && ai.palette) || { bark: '#6B4A2F', leafWarm: '#FFC24B', leafCool: '#4ADE80', accent: '#FF5A1F', glow: '#8FD8FF' };
+    var colors = ['bark', 'leafWarm', 'leafCool', 'accent', 'glow'].map(function (k) {
+      return /^#[0-9a-f]{3,8}$/i.test(pal[k] || '') ? pal[k] : '#FFC24B';
+    });
+    if (paletteRow) paletteRow.innerHTML = colors.map(function (c) { return '<i style="--c:' + c + '"></i>'; }).join('');
+  }
+
+  function renderFinal(r) {
+    var title = $('#finalTitle');
+    if (title) title.innerHTML = esc(String(r.year)) + '，音乐<br>把你带到了这里。';
+    var sub = $('#finalSub');
+    if (sub) sub.textContent = (r.ai && r.ai.summary) ? String(r.ai.summary) : '明年，继续把下一首歌听成自己的故事。';
+    setCount('finalHours', r.totalHours, 1);
+    setCount('finalPlays', r.totalPlays);
+    setCount('finalSongs', r.uniqueSongs);
+    setCount('finalArtists', r.uniqueArtists);
+  }
+
+  function renderAll(r) {
+    renderCover(r);
+    renderOverview(r);
+    renderTimeline(r);
+    renderTopSong(r);
+    renderArtists(r);
+    renderMonthly(r);
+    renderHours(r);
+    renderWeekly(r);
+    renderSeasons(r);
+    renderLoop(r);
+    renderKeywords(r);
+    renderMedals(r);
+    renderTree(r);
+    renderAI(r);
+    renderFinal(r);
+    $$('.page').forEach(function (page) {
+      if (page.classList.contains('in')) {
+        $$('[data-count]', page).forEach(function (el) { delete el.dataset.done; animateCount(el); });
+      }
+    });
+  }
+
+  /* ---------- scroll & page indicators ---------- */
+  function getActiveIndex() {
+    var sr = screenEl.getBoundingClientRect();
+    var mid = sr.top + sr.height / 2;
+    var idx = 0;
+    pages.forEach(function (p, i) {
+      var r = p.getBoundingClientRect();
+      if (r.top <= mid && r.bottom > mid) idx = i;
+    });
+    return idx;
+  }
+  function updateScrollUI() {
+    var idx = getActiveIndex();
+    if (pageCounter) pageCounter.textContent = pad2(idx + 1) + ' / ' + pad2(pages.length);
+    var max = Math.max(1, screenEl.scrollHeight - screenEl.clientHeight);
+    if (progress) progress.style.width = (clamp(screenEl.scrollTop / max, 0, 1) * 100).toFixed(1) + '%';
+  }
+  function goToPage(index) {
+    var i = clamp(index, 0, pages.length - 1);
+    var top = pages[i].offsetTop - pages[0].offsetTop;
+    try { screenEl.scrollTo({ top: top, behavior: 'smooth' }); }
+    catch (e) { screenEl.scrollTop = top; }
+  }
+  var scrollRaf = 0;
+  screenEl.addEventListener('scroll', function () {
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(function () { scrollRaf = 0; updateScrollUI(); });
+  }, { passive: true });
+
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.45) {
+          var page = entry.target;
+          page.classList.add('in');
+          animatePage(page);
+          if (Number(page.getAttribute('data-page')) === 12 && !treeState.drawn) {
+            startTreeAnimation(true);
+          }
+        } else if (!entry.isIntersecting) {
+          entry.target.classList.remove('in');
+        }
+      });
+    }, { root: screenEl, threshold: [0, 0.45, 0.6] });
+    pages.forEach(function (p) { io.observe(p); });
+  } else {
+    pages.forEach(function (p) { p.classList.add('in'); animatePage(p); });
+  }
+  var startBtn = $('#startBtn');
+  if (startBtn) startBtn.addEventListener('click', function () { goToPage(1); });
+  var treeStage = $('#treeStage');
+  if (treeStage) treeStage.addEventListener('click', function () {
+    treeState.bloom = treeState.bloom === 1 ? 1.18 : 1;
+    startTreeAnimation(true);
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+      e.preventDefault(); goToPage(getActiveIndex() + 1);
+    } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+      e.preventDefault(); goToPage(getActiveIndex() - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault(); goToPage(0);
+    } else if (e.key === 'End') {
+      e.preventDefault(); goToPage(pages.length - 1);
+    }
+  });
+  window.addEventListener('resize', function () { updateScrollUI(); });
+
+  /* ---------- 海报生成 ---------- */
+  function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+    var str = String(text || '');
+    var lines = [];
+    var line = '';
+    for (var i = 0; i < str.length; i++) {
+      var test = line + str[i];
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = str[i];
+        if (maxLines && lines.length >= maxLines) break;
+      } else {
+        line = test;
+      }
+    }
+    if (line && (!maxLines || lines.length < maxLines)) lines.push(line);
+    lines.forEach(function (l, idx) { ctx.fillText(l, x, y + idx * lineHeight); });
+    return y + lines.length * lineHeight;
+  }
+
+  window.__buildAnnualPoster = function () {
+    var r = currentReport();
+    var W = 1080, H = 1440;
+    var c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var ctx = c.getContext('2d');
+    var FONT = '"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif';
+    var MONO = 'ui-monospace,Menlo,Consolas,monospace';
+
+    // background
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.075)';
+    for (var gy = 40; gy < H; gy += 28) {
+      for (var gx = 36; gx < W; gx += 28) ctx.fillRect(gx, gy, 2, 2);
+    }
+    // glow
+    var glow = ctx.createRadialGradient(850, 120, 20, 850, 120, 560);
+    glow.addColorStop(0, 'rgba(255,90,31,.30)');
+    glow.addColorStop(1, 'rgba(255,90,31,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // top brand
+    ctx.fillStyle = '#F4F1E8';
+    ctx.font = '800 30px ' + MONO;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillText('PIXELPLAYER', 88, 118);
+    ctx.fillStyle = 'rgba(244,241,232,.58)';
+    ctx.font = '700 24px ' + FONT;
+    ctx.fillText('像素播放器 · ' + r.year + ' 年度回顾', 88, 160);
+    // pixel strip
+    var sw = ['#FF5A1F', '#FFC24B', '#4ADE80', '#8FD8FF', '#C7A6FF'];
+    for (var i = 0; i < 5; i++) { ctx.fillStyle = sw[i]; ctx.fillRect(88 + i * 26, 186, 18, 18); }
+
+    // big year with offset shadow
+    ctx.font = '900 210px ' + FONT;
+    ctx.fillStyle = 'rgba(255,90,31,.9)';
+    ctx.fillText(String(r.year), 92, 436);
+    ctx.fillStyle = '#F4F1E8';
+    ctx.fillText(String(r.year), 82, 424);
+
+    // hours block
+    ctx.fillStyle = '#FF5A1F';
+    ctx.font = '900 150px ' + FONT;
+    ctx.fillText(one(r.totalHours), 82, 626);
+    ctx.fillStyle = 'rgba(244,241,232,.66)';
+    ctx.font = '700 36px ' + FONT;
+    ctx.fillText('小时', 82 + ctx.measureText(one(r.totalHours)).width + 250, 626);
+    ctx.fillStyle = 'rgba(244,241,232,.6)';
+    ctx.font = '500 28px ' + FONT;
+    ctx.fillText('把这一年，听成自己的像素世界。', 86, 676);
+
+    // stats card
+    var sx = 82, sy = 730, sw2 = W - 164, sh = 172;
+    ctx.fillStyle = 'rgba(255,255,255,.045)';
+    roundRect(ctx, sx, sy, sw2, sh, 26); ctx.fill();
+    ctx.strokeStyle = 'rgba(244,241,232,.14)'; ctx.lineWidth = 2; roundRect(ctx, sx, sy, sw2, sh, 26); ctx.stroke();
+    var stats = [
+      [fmt(r.totalPlays), '次播放'],
+      [fmt(r.uniqueSongs), '首歌曲'],
+      [fmt(r.uniqueArtists), '位音乐人'],
+      [fmt(r.activeDays), '天有记录']
+    ];
+    stats.forEach(function (s, idx) {
+      var cx = sx + sw2 / 4 * (idx + 0.5);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#F4F1E8';
+      ctx.font = '900 54px ' + FONT;
+      ctx.fillText(s[0], cx, sy + 84);
+      ctx.fillStyle = 'rgba(244,241,232,.56)';
+      ctx.font = '600 22px ' + FONT;
+      ctx.fillText(s[1], cx, sy + 124);
+    });
+    ctx.textAlign = 'left';
+
+    // top song card
+    var ty = 944;
+    ctx.fillStyle = 'rgba(255,255,255,.04)';
+    roundRect(ctx, 82, ty - 54, W - 164, 164, 26); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,194,75,.34)'; ctx.lineWidth = 2; roundRect(ctx, 82, ty - 54, W - 164, 164, 26); ctx.stroke();
+    ctx.fillStyle = '#FFC24B';
+    ctx.font = '800 22px ' + MONO;
+    ctx.fillText('TOP SONG', 112, ty - 16);
+    ctx.fillStyle = '#F4F1E8';
+    ctx.font = '900 44px ' + FONT;
+    ctx.fillText('《' + ((r.topSong && r.topSong.title) || '—') + '》', 112, ty + 40);
+    ctx.fillStyle = 'rgba(244,241,232,.6)';
+    ctx.font = '600 24px ' + FONT;
+    ctx.fillText(((r.topSong && r.topSong.artist) || '—') + ' · 播放 ' + fmt(r.topSong && r.topSong.plays) + ' 次', 112, ty + 80);
+
+    // artists + keywords
+    ctx.fillStyle = 'rgba(244,241,232,.72)';
+    ctx.font = '800 24px ' + FONT;
+    ctx.fillText('年度音乐人', 86, 1118);
+    ctx.font = '600 25px ' + FONT;
+    var ar = (r.topArtists || []).slice(0, 3).map(function (a) { return a.name + ' · ' + fmt(a.plays); }).join('    /    ');
+    ctx.fillText(ar || '—', 86, 1158);
+    ctx.fillStyle = 'rgba(244,241,232,.72)';
+    ctx.font = '800 24px ' + FONT;
+    ctx.fillText('年度关键词', 86, 1224);
+    ctx.fillStyle = '#4ADE80';
+    ctx.font = '700 26px ' + FONT;
+    ctx.fillText((r.keywords || []).slice(0, 5).join('  ·  '), 86, 1266);
+
+    // footer
+    ctx.fillStyle = 'rgba(244,241,232,.35)';
+    ctx.font = '600 22px ' + MONO;
+    ctx.fillText('数据只在本地生成 · xiangsudev.cn', 86, 1370);
+    ctx.textAlign = 'right';
+    ctx.fillText('PIXELPLAYER ' + r.year, W - 82, 1370);
+    ctx.textAlign = 'left';
+
+    return c.toDataURL('image/jpeg', 0.92);
+  };
+
+  function roundRect(ctx, x, y, w, h, r) {
+    var rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function posterPayload() {
+    var r = currentReport();
+    var top = r.topSong || {};
+    var dataUrl = null;
+    try { dataUrl = window.__buildAnnualPoster ? window.__buildAnnualPoster() : null; }
+    catch (e) { dataUrl = null; }
+    return {
+      dataUrl: dataUrl || undefined,
+      year: r.year,
+      hours: one(r.totalHours),
+      songs: fmt(r.uniqueSongs),
+      artists: fmt(r.uniqueArtists),
+      topSong: top.title || ''
+    };
+  }
+
+  function post(type, payload) {
+    try {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.xsReport) {
+        window.webkit.messageHandlers.xsReport.postMessage(Object.assign({ type: type }, payload || {}));
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function downloadDataUrl(dataUrl, filename) {
+    if (!dataUrl) return;
+    try {
+      var a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {}
+  }
+
+  var saveBtn = $('#savePosterBtn');
+  if (saveBtn) saveBtn.addEventListener('click', function (e) {
+    e.preventDefault();
+    var p = posterPayload();
+    if (post('savePoster', p)) return;
+    if (p.dataUrl) {
+      downloadDataUrl(p.dataUrl, 'PixelPlayer-' + p.year + '-年度回顾.jpg');
+      toast('海报已生成，正在下载');
+    } else {
+      toast('海报生成失败，请重试');
+    }
+  });
+  var shareBtn = $('#shareReportBtn');
+  if (shareBtn) shareBtn.addEventListener('click', function (e) {
+    e.preventDefault();
+    var p = posterPayload();
+    if (post('share', p)) return;
+    var text = '我的 ' + p.year + ' 年度回顾 · 像素播放器\n' +
+      p.hours + ' 小时 · ' + p.songs + ' 首歌 · ' + p.artists + ' 位音乐人' +
+      (p.topSong ? '\n年度之歌：《' + p.topSong + '》' : '');
+    try {
+      if (navigator.share) {
+        navigator.share({ title: 'PixelPlayer ' + p.year + ' 年度回顾', text: text }).catch(function () {});
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { toast('分享文案已复制'); }, function () { toast(text.split('\n')[0]); });
+      } else {
+        toast('分享文案：' + text.split('\n')[0]);
+      }
+    } catch (err) { toast('分享已准备好'); }
+  });
+
+  /* ---------- public API ---------- */
+  window.renderReport = function (data) {
+    var report = mergeDeep(DEFAULT_REPORT, data || {});
+    window.__REPORT_CURRENT__ = report;
+    if (window.__REPORT_EMBEDDED__ === true || /[?&]embedded=1/.test(location.search)) document.documentElement.classList.add('xs-embedded');
+    renderAll(report);
+    updateScrollUI();
+    return report;
+  };
+
+  // boot
+  var initial = window.__REPORT__ || DEFAULT_REPORT;
+  window.renderReport(initial);
+  updateScrollUI();
+})();
+</script>
+</body>
+</html>

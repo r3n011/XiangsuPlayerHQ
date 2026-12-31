@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -19,6 +20,8 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -67,6 +70,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -97,7 +101,7 @@ fun AnnualReportScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ComposeColor.Black)
+            .background(ComposeColor(0xFFF7F0E7))
     ) {
         when {
             state.loading && payload == null -> {
@@ -206,7 +210,7 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
                 settings.mediaPlaybackRequiresUserGesture = false
                 setPadding(0, 0, 0, 0)
                 scrollBarStyle = WebView.SCROLLBARS_INSIDE_OVERLAY
-                setBackgroundColor(Color.BLACK)
+                setBackgroundColor(Color.parseColor("#F7F0E7"))
                 overScrollMode = View.OVER_SCROLL_NEVER
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
@@ -226,16 +230,20 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
-                        // 与 iOS 对齐：一屏一页。百分比高度在 WebView 里会退化成 0（.screen 高度为 0），
-                        // 这里用原生测得的视图高度（px / density = CSS px）写死 .screen 与 .page 高度。
-                        view?.let { applyReportFit(it) }
-                        // 首屏注入的是打开时的 JSON；若 AI 文案在加载期间已回填，这里补一次最新渲染。
-                        val latest = jsonRef
-                        appliedJson = latest
-                        view?.evaluateJavascript(renderReportScript(latest), null)
-                        // ⚡ 渲染完成后稍等一帧再收起进度浮层，避免 JS 首屏绘制前的黑/白闪。
+                        // 网易样式年度回顾（assets/annual2027）在注入 HTML 时已带入本地 JSON，
+                        // 页面自己根据数据决定展示哪些章节；这里只需要收起进度浮层。
+                        appliedJson = jsonRef
                         loadProgress = 100
                         view?.postDelayed({ pageRendered = true }, 420L)
+                    }
+
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): WebResourceResponse? {
+                        val uri = request?.url ?: return null
+                        if (!uri.host.equals(REPORT_ASSET_HOST, ignoreCase = true)) return null
+                        return serveReportAsset(ctx, uri)
                     }
                 }
                 webChromeClient = object : android.webkit.WebChromeClient() {
@@ -258,7 +266,7 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
                     }
                 }
                 loadDataWithBaseURL(
-                    "file:///android_asset/",
+                    REPORT_BASE_URL,
                     buildReportHtml(ctx, jsonRef),
                     "text/html",
                     "utf-8",
@@ -271,11 +279,12 @@ private fun AnnualReportWebView(json: String, year: Int, modifier: Modifier = Mo
             }
         },
         update = { web ->
-            // 同一年份再次进入 / AI 回填后 state.json 变化：直接重渲染，不再重建 WebView。
+            // AI 文案回填后同步给页面变量；网易样式报告首次加载时已读取，重新进入会使用最新数据。
             val latest = jsonRef
             if (latest != appliedJson) {
                 appliedJson = latest
-                web.evaluateJavascript(renderReportScript(latest), null)
+                val safeJson = latest.replace("</", "<\\/")
+                web.evaluateJavascript("window.__PP_LOCAL_REPORT__=$safeJson;", null)
             }
         }
     )
@@ -292,7 +301,7 @@ private fun RenderProgressOverlay(progress: Int) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ComposeColor(0xFF050507)),
+            .background(ComposeColor(0xFFF7F0E7)),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -303,12 +312,12 @@ private fun RenderProgressOverlay(progress: Int) {
                 progress = { (progress.coerceIn(0, 100) / 100f) },
                 modifier = Modifier.size(44.dp),
                 color = ComposeColor(0xFFFF5A1F),
-                trackColor = ComposeColor(0x33FFFFFF),
+                trackColor = ComposeColor(0x22000000),
                 strokeWidth = 3.dp
             )
             Text(
                 text = stringResource(R.string.annual_report_rendering, progress.coerceIn(0, 100)),
-                color = ComposeColor(0xCCF4F1E8),
+                color = ComposeColor(0xCC4A4038),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -336,17 +345,26 @@ private fun renderReportScript(json: String): String {
     return "try{window.renderReport($safeJson)}catch(e){console.error('renderReport',e)}"
 }
 
+private const val REPORT_ASSET_HOST = "appassets.androidplatform.net"
+private const val REPORT_ASSET_DIR = "annual2027"
+private const val REPORT_BASE_URL = "https://appassets.androidplatform.net/ur/rzPQ7yuR-date/radsjl5104389381"
+
+/** 网易样式年度回顾（本地播放数据版）：HTML 内直接注入 AnnualReportPayload。 */
 private fun buildReportHtml(context: Context, json: String): String {
     val raw = runCatching {
-        context.assets.open("AnnualReport2026.html").bufferedReader().use { it.readText() }
+        context.assets.open("$REPORT_ASSET_DIR/index.html").bufferedReader().use { it.readText() }
     }.getOrElse {
-        return "<html><body style='background:#050507;color:#F4F1E8;padding:40px'>年度报告资源缺失</body></html>"
+        return "<html><body style='background:#F7F0E7;color:#4A4038;padding:40px'>年度回顾资源缺失</body></html>"
     }
-    val safeJson = json.replace("</", "<\\/")
-    val shim = """
+    val safeJson = json
+        .replace("</", "<\\/")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    val inject = """
         <script>
         (function(){
           window.__REPORT_EMBEDDED__ = true;
+          window.__PP_LOCAL_REPORT__ = $safeJson;
           window.__REPORT__ = $safeJson;
           window.webkit = window.webkit || {};
           window.webkit.messageHandlers = window.webkit.messageHandlers || {};
@@ -357,8 +375,55 @@ private fun buildReportHtml(context: Context, json: String): String {
         </script>
     """.trimIndent()
     return when {
-        raw.contains("<head>") -> raw.replace("<head>", "<head>$shim")
-        else -> raw.replace("<body>", "<body>$shim")
+        raw.contains("<head>") -> raw.replaceFirst("<head>", "<head>$inject")
+        else -> raw.replaceFirst("<body>", "<body>$inject")
+    }
+}
+
+private fun serveReportAsset(context: Context, uri: Uri): WebResourceResponse {
+    val rawPath = uri.path ?: "/"
+    val rel = when {
+        rawPath.startsWith("/ur/") || rawPath == "/" || rawPath.isNullOrEmpty() -> "index.html"
+        else -> rawPath.trimStart('/')
+    }
+    if (rel.contains("..") || rel.contains('\\')) {
+        return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    }
+    val assetPath = "$REPORT_ASSET_DIR/$rel"
+    val mime = reportAssetMime(rel)
+    val encoding = if (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json")) "utf-8" else null
+    return try {
+        val stream = context.applicationContext.assets.open(assetPath)
+        WebResourceResponse(mime, encoding, 200, "OK", mapOf("Cache-Control" to "no-cache"), stream)
+    } catch (e: Exception) {
+        Timber.tag("AnnualReport").w(e, "Missing report asset: %s", assetPath)
+        WebResourceResponse(mime, encoding, 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    }
+}
+
+private fun reportAssetMime(path: String): String {
+    val ext = path.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+        "html", "htm" -> "text/html"
+        "js", "mjs" -> "application/javascript"
+        "css" -> "text/css"
+        "json" -> "application/json"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "apng" -> "image/apng"
+        "svg" -> "image/svg+xml"
+        "ico" -> "image/x-icon"
+        "mp4" -> "video/mp4"
+        "webm" -> "video/webm"
+        "mp3" -> "audio/mpeg"
+        "m4a" -> "audio/mp4"
+        "woff2" -> "font/woff2"
+        "woff" -> "font/woff"
+        "ttf" -> "font/ttf"
+        "otf" -> "font/otf"
+        else -> "application/octet-stream"
     }
 }
 

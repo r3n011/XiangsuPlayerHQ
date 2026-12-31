@@ -37,6 +37,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import com.theveloper.pixelplay.presentation.components.ThickSliderTrack
+import com.theveloper.pixelplay.presentation.components.rememberValueSliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -273,8 +275,14 @@ fun NavBarCornerRadiusContent(
 
                             // Slider
                             Box(modifier = Modifier.weight(1f)) {
-                                Slider(
+                                val radiusRange =
+                                    MIN_NAV_BAR_CORNER_RADIUS.toFloat()..MAX_NAV_BAR_CORNER_RADIUS.toFloat()
+                                val radiusSliderState = rememberValueSliderState(
                                     value = sliderValue,
+                                    valueRange = radiusRange
+                                )
+                                Slider(
+                                    state = radiusSliderState,
                                     onValueChange = {
                                         if (sliderValue != it) {
                                             if (it.toInt() != sliderValue.toInt()) {
@@ -283,7 +291,6 @@ fun NavBarCornerRadiusContent(
                                             sliderValue = it.safeRadius()
                                         }
                                     },
-                                    valueRange = MIN_NAV_BAR_CORNER_RADIUS.toFloat()..MAX_NAV_BAR_CORNER_RADIUS.toFloat(),
                                     colors = SliderDefaults.colors(
                                         thumbColor = MaterialTheme.colorScheme.primary,
                                         activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -292,10 +299,13 @@ fun NavBarCornerRadiusContent(
                                     modifier = Modifier
                                         .fillMaxWidth(),
                                     track = { sliderState ->
-                                        SliderDefaults.Track(
+                                        ThickSliderTrack(
                                             sliderState = sliderState,
-                                            trackCornerSize = 14.dp,
-                                            modifier = Modifier.height(36.dp)
+                                            modifier = Modifier.height(36.dp),
+                                            trackHeight = 36.dp,
+                                            cornerRadius = 14.dp,
+                                            activeColor = MaterialTheme.colorScheme.primary,
+                                            inactiveColor = MaterialTheme.colorScheme.surfaceContainerHighest
                                         )
                                     }
                                 )

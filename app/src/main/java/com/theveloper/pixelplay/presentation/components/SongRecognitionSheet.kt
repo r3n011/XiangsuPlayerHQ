@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
@@ -126,15 +127,21 @@ fun SongRecognitionSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        items(state.songs, key = { it.id }, contentType = { "recognized_song" }) { song ->
+                        itemsIndexed(
+                            state.songs,
+                            key = { _, song -> song.id },
+                            contentType = { _, _ -> "recognized_song" }
+                        ) { index, song ->
                             EnhancedSongListItem(
                                 song = song,
                                 isPlaying = false,
                                 isCurrentSong = false,
                                 showMoreOptionsButton = false,
                                 showFavoriteButton = false,
+                                groupIndex = index,
+                                groupCount = state.songs.size,
                                 onMoreOptionsClick = {},
                                 onClick = { onPlaySong(song) },
                             )

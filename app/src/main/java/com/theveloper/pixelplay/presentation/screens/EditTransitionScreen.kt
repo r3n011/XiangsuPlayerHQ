@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import com.theveloper.pixelplay.presentation.components.rememberValueSliderState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -483,17 +484,20 @@ private fun TransitionDurationSection(
         // Visualizador contextual de canciones
         CrossfadeVisualizer(durationMs = settings.durationMs)
 
-        Slider(
+        val durationSliderState = rememberValueSliderState(
             value = settings.durationMs.toFloat(),
-            onValueChange = { onDurationChange(it.toInt()) },
             valueRange = 0f..12000f,
-            steps = 11,
+            steps = 11
+        )
+        Slider(
+            state = durationSliderState,
+            onValueChange = { onDurationChange(it.toInt()) },
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,
                 activeTrackColor = MaterialTheme.colorScheme.primary,
                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             ),
-            thumb = {
+            thumb = { _ ->
                 Box(
                     modifier = Modifier
                         .size(height = 36.dp, width = 8.dp)

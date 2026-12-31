@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.presentation.model
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.DeveloperMode
@@ -63,6 +64,12 @@ enum class SettingsCategory(
         titleRes = R.string.settings_category_download_title,
         subtitleRes = R.string.settings_category_download_subtitle,
         icon = Icons.Rounded.Download
+    ),
+    CACHE(
+        id = "cache",
+        titleRes = R.string.cache_management_title,
+        subtitleRes = R.string.cache_management_entry_subtitle,
+        icon = Icons.Rounded.DeleteSweep
     ),
     USB_EXCLUSIVE(
         id = "usb_exclusive",

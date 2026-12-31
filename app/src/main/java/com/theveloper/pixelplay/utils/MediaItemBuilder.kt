@@ -111,13 +111,45 @@ object MediaItemBuilder {
     const val EXTERNAL_EXTRA_NAVIDROME_ID = EXTERNAL_EXTRA_PREFIX + "NAVIDROME_ID"
     const val EXTERNAL_EXTRA_NETEASE_ID = EXTERNAL_EXTRA_PREFIX + "NETEASE_ID"
 
-    fun build(song: Song): MediaItem {
-        return MediaItem.Builder()
+    /**
+     * @param allowStemMix 这首歌有已完成的人声分离时，播放 URI 指向 `stimmix://{jobId}`
+     *   （由播放器的 StemMixDataSource 实时混音播放，人声/伴奏音量滑杆即时生效）。
+     *   投屏 / 外部控制器等不能访问本机混音流的场景传 false，继续用原始音频。
+     */
+    fun build(song: Song, allowStemMix: Boolean = true): MediaItem {
+        if (allowStemMix) {
+            registerStemMixUris(song)
+        }
+        val stemMixUri = if (allowStemMix) {
+            com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry
+                .mixUriForSong(song.id)
+                ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        } else {
+            null
+        }
+        val builder = MediaItem.Builder()
             .setMediaId(song.id)
-            .setUri(playbackUri(song))
-            .setMimeType(playbackMimeType(song))
+            .setUri(stemMixUri ?: playbackUri(song))
             .setMediaMetadata(buildMediaMetadataForSong(song))
-            .build()
+        if (stemMixUri == null) {
+            // 混音流固定是 WAV，不让原歌曲的 mimeType 干扰 ExoPlayer 选择提取器
+            builder.setMimeType(playbackMimeType(song))
+        }
+        return builder.build()
+    }
+
+    /** 登记这首歌可能的播放 URI（原音频），供数据源层在分离完成后重映射到混音流 */
+    private fun registerStemMixUris(song: Song) {
+        val registry = com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry
+        runCatching { registry.registerSongUri(playbackUri(song).toString(), song.id) }
+        registry.registerSongUri(song.contentUriString, song.id)
+        song.path.takeIf { it.startsWith("/") }?.let { path ->
+            registry.registerSongUri(Uri.fromFile(File(path)).toString(), song.id)
+        }
+        song.localFilePath?.takeIf { it.isNotBlank() }?.let { fp ->
+            val normalized = if (fp.startsWith("/")) Uri.fromFile(File(fp)).toString() else fp
+            registry.registerSongUri(normalized, song.id)
+        }
     }
 
     fun buildForExternalController(context: Context, song: Song): MediaItem {

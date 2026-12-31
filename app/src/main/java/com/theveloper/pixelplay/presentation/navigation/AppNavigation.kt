@@ -8,7 +8,10 @@ import com.theveloper.pixelplay.presentation.screens.MashupScreen
 import com.theveloper.pixelplay.presentation.screens.WordDelimiterConfigScreen
 import com.theveloper.pixelplay.presentation.screens.ArtistWhitelistConfigScreen
 import com.theveloper.pixelplay.presentation.screens.EasterEggScreen
+import com.theveloper.pixelplay.presentation.screens.AiSeparationsScreen
+import com.theveloper.pixelplay.presentation.screens.CacheManagementScreen
 import com.theveloper.pixelplay.presentation.screens.DeviceCapabilitiesScreen
+import com.theveloper.pixelplay.presentation.screens.LogViewerScreen
 import com.theveloper.pixelplay.presentation.screens.ResearchLegalScreen
 import com.theveloper.pixelplay.presentation.screens.ResearchNoticesScreen
 import android.annotation.SuppressLint
@@ -71,6 +74,7 @@ import com.theveloper.pixelplay.presentation.screens.ArtistSettingsScreen
 import com.theveloper.pixelplay.presentation.screens.DailyMixScreen
 import com.theveloper.pixelplay.presentation.screens.DailyRecommendScreen
 import com.theveloper.pixelplay.presentation.screens.AiMixScreen
+import com.theveloper.pixelplay.presentation.screens.SmartMixScreen
 import com.theveloper.pixelplay.presentation.bit.BitChatScreen
 import com.theveloper.pixelplay.presentation.bit.BitHostBridge
 import com.theveloper.pixelplay.presentation.bit.BitSettingsScreen
@@ -683,6 +687,16 @@ fun AppNavigation(
                 }
             }
             composable(
+                Screen.SmartMixScreen.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    SmartMixScreen(
+                        playerViewModel = playerViewModel,
+                        navController = navController,
+                    )
+                }
+            }
+            composable(
                 Screen.Bit.route,
             ) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
@@ -987,6 +1001,29 @@ fun AppNavigation(
                         viewModel = hiltViewModel(),
                         playerViewModel = playerViewModel
                     )
+                }
+            }
+            // ⚡ 人声分离结果 / 集中缓存管理 / 日志查看：手机单栏布局（外层 NavHost）同样要注册，
+            //    之前只注册在平板设置的双栏 detailNavController 里，手机上点进去没有任何反应。
+            composable(
+                Screen.AiSeparations.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    AiSeparationsScreen(onBack = { navController.popBackStack() })
+                }
+            }
+            composable(
+                Screen.CacheManagement.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    CacheManagementScreen(onBack = { navController.popBackStack() })
+                }
+            }
+            composable(
+                Screen.LogViewer.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    LogViewerScreen(onBack = { navController.popBackStack() })
                 }
             }
             composable(

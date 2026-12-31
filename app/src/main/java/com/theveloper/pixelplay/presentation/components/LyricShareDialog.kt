@@ -39,8 +39,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -214,7 +217,7 @@ internal fun LyricShareDialog(
                         label = "shareSelectedCount"
                     ) { count ->
                         Text(
-                            text = stringResource(R.string.lyric_share_selected_count, count),
+                            text = stringResource(R.string.lyric_share_selected_count, count) + " · 不限条数",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                             fontFamily = LocalAppFontFamily.current,
@@ -239,27 +242,39 @@ internal fun LyricShareDialog(
                     // 选中态用颜色过渡而不是硬切，勾选 / 取消更顺滑
                     val rowColor by animateColorAsState(
                         targetValue = if (chosen) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                            MaterialTheme.colorScheme.primaryContainer
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLow
                         },
                         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
                         label = "shareRowColor"
                     )
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(rowColor)
                             .clickable { selected = if (chosen) selected - index else selected + index }
-                            .padding(horizontal = SHARE_ROW_H_PADDING, vertical = SHARE_ROW_V_PADDING)
+                            .padding(horizontal = SHARE_ROW_H_PADDING, vertical = SHARE_ROW_V_PADDING),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = line,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (chosen) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurface,
                             fontFamily = LocalAppFontFamily.current,
-                            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal
+                            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (chosen) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }

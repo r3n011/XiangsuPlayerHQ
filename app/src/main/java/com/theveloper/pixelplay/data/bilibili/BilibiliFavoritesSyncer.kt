@@ -200,7 +200,10 @@ class BilibiliFavoritesSyncer @Inject constructor(
                         artistsJson = serializeArtistRefs(
                             listOf(ArtistRef(id = artistId, name = artistName, isPrimary = true))
                         ),
-                        sourceType = SourceType.BILIBILI
+                        sourceType = SourceType.BILIBILI,
+                        cloudSource = "bilibili",
+                        cloudId = video.bvid,
+                        isUserSaved = false
                     )
                 )
             }
@@ -314,13 +317,12 @@ class BilibiliFavoritesSyncer @Inject constructor(
         }
     }
 
-    private fun toUnifiedBilibiliSongId(bvid: String): Long {
-        return -(BILIBILI_SONG_ID_OFFSET + bvid.hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedBilibiliSongId(bvid: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.songIdFor("bilibili", bvid)
 
-    private fun toUnifiedBilibiliAlbumId(): Long = -BILIBILI_ALBUM_ID_OFFSET
+    private fun toUnifiedBilibiliAlbumId(): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.albumIdFor("bilibili", "bilibili")
 
-    private fun toUnifiedBilibiliArtistId(artistName: String): Long {
-        return -(BILIBILI_ARTIST_ID_OFFSET + artistName.lowercase().hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedBilibiliArtistId(artistName: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.artistIdFor("bilibili", artistName)
 }

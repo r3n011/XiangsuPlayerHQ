@@ -43,7 +43,6 @@ class MusicRepositoryImplTest {
     private val mockTelegramRepository: com.theveloper.pixelplay.data.telegram.TelegramRepository = mockk(relaxed = true)
     private val mockTelegramCacheManagerProvider: Lazy<com.theveloper.pixelplay.data.telegram.TelegramCacheManager> = mockk()
     private val mockTelegramRepositoryProvider: Lazy<com.theveloper.pixelplay.data.telegram.TelegramRepository> = mockk()
-    private val mockSongRepository: SongRepository = mockk(relaxed = true)
     private val mockFavoritesDao: FavoritesDao = mockk(relaxed = true)
     private val mockArtistImageRepository: ArtistImageRepository = mockk(relaxed = true)
 
@@ -111,8 +110,6 @@ class MusicRepositoryImplTest {
             telegramDao = mockTelegramDao,
             telegramCacheManagerProvider = mockTelegramCacheManagerProvider,
             telegramRepositoryProvider = mockTelegramRepositoryProvider,
-            songRepository = mockSongRepository,
-
             favoritesDao = mockFavoritesDao,
             artistImageRepository = mockArtistImageRepository,
             folderTreeBuilder = mockk(relaxed = true),

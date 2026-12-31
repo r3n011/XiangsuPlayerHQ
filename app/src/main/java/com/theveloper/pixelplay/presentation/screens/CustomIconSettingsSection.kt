@@ -80,6 +80,11 @@ fun CustomIconSettingsSection(viewModel: CustomIconViewModel = hiltViewModel()) 
     ) { uri ->
         if (uri != null) viewModel.importBackground(uri)
     }
+    val foregroundPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) viewModel.importForeground(uri)
+    }
 
     var editingColor by remember { mutableStateOf<ColorTarget?>(null) }
 
@@ -155,6 +160,92 @@ fun CustomIconSettingsSection(viewModel: CustomIconViewModel = hiltViewModel()) 
                         Text(stringResource(R.string.custom_icon_background_remove))
                     }
                 }
+            }
+
+            SettingsItem(
+                title = stringResource(R.string.custom_icon_foreground_title),
+                subtitle = if (settings.hasForeground) {
+                    stringResource(R.string.custom_icon_foreground_selected)
+                } else {
+                    stringResource(R.string.custom_icon_foreground_default)
+                },
+                leadingIcon = {
+                    Icon(Icons.Rounded.PhotoLibrary, null, tint = MaterialTheme.colorScheme.secondary)
+                },
+                trailingIcon = {
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                onClick = {
+                    foregroundPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                }
+            )
+            if (settings.hasForeground) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = viewModel::removeForeground) {
+                        Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.custom_icon_foreground_remove))
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.custom_icon_shape_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                listOf("rounded" to R.string.custom_icon_shape_rounded, "circle" to R.string.custom_icon_shape_circle)
+                    .forEach { (shape, labelRes) ->
+                        FilterChip(
+                            selected = settings.iconShape == shape,
+                            onClick = { viewModel.setIconShape(shape) },
+                            label = { Text(stringResource(labelRes)) },
+                            modifier = Modifier.padding(start = 6.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        )
+                    }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.custom_icon_logo_scale_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${(settings.logoScale * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Slider(
+                    value = settings.logoScale,
+                    onValueChange = viewModel::setLogoScale,
+                    valueRange = 0.25f..0.92f
+                )
             }
 
             SwitchSettingItem(

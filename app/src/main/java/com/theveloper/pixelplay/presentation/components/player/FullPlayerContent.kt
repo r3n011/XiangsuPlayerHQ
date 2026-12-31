@@ -106,6 +106,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -191,6 +192,7 @@ import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.collectAsState
@@ -208,6 +210,9 @@ import com.theveloper.pixelplay.data.preferences.BackgroundStyle
 import com.theveloper.pixelplay.MainActivity
 import com.theveloper.pixelplay.data.canvas.AppleMusicCanvasProvider
 import com.theveloper.pixelplay.data.canvas.CanvasArtwork
+import com.theveloper.pixelplay.data.ai.ondevice.depth.CanvasLookup
+import com.theveloper.pixelplay.data.ai.ondevice.depth.DepthFrame
+import com.theveloper.pixelplay.presentation.ai.rememberOnDeviceAi
 import com.theveloper.pixelplay.data.preferences.ThemePreference
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.materials.HazeMaterials
@@ -480,15 +485,63 @@ fun FullPlayerContent(
     //    本地封面方案始终优先 —— 未开启 / 未命中 / 加载失败都保持现有静态封面；
     //    命中后由封面槽交叉淡入循环静音播放（跟随播放/暂停），检索结果带 24h 进程内缓存。
     var canvasArtwork by remember(currentSong?.id) { mutableStateOf<CanvasArtwork?>(null) }
+    // ⚡ 封面景深：状态由 CoverDepthStateHolder 统一调度（与动态封面互斥），这里只取当前结果
+    val onDeviceAiEntry = rememberOnDeviceAi()
+    val coverDepthHolder = onDeviceAiEntry.coverDepthStateHolder()
+    val coverDepthFrame by coverDepthHolder.depth.collectAsStateWithLifecycle()
+    // 当前歌曲是否已有完成的人声分离（进度条右侧快捷混音入口 / 混音面板）
+    val separationJobs by onDeviceAiEntry.separationJobStore().jobs.collectAsStateWithLifecycle()
+    val aiFeaturesEnabled by onDeviceAiEntry.onDeviceAiPreferences().aiFeaturesEnabled
+        .collectAsStateWithLifecycle(
+            initialValue = com.theveloper.pixelplay.data.ai.ondevice.OnDeviceAiFeatureGate.enabled
+        )
+    val stemMixJobForSong = remember(separationJobs, currentSong?.id, aiFeaturesEnabled) {
+        if (!aiFeaturesEnabled) {
+            null
+        } else {
+            currentSong?.id?.let { songId ->
+                separationJobs.firstOrNull { it.songId == songId && it.isCompleted }
+            }
+        }
+    }
+    // 端侧 AI 总开关关闭时：正在播放混音流的歌切回原始音频
+    LaunchedEffect(aiFeaturesEnabled, currentSong?.id) {
+        if (!aiFeaturesEnabled) {
+            currentSong?.let { playerViewModel.switchToOriginalIfStemMix(it) }
+        }
+    }
+    var showStemMixerJobId by remember(currentSong?.id) { mutableStateOf<String?>(null) }
+    // 分离刚完成 / 切到已分离的歌：让正在播放的这首歌原地切到混音流（音量滑杆才能直接生效）
+    LaunchedEffect(stemMixJobForSong?.id, currentSong?.id) {
+        val job = stemMixJobForSong
+        val song = currentSong
+        if (job != null && song != null) {
+            playerViewModel.switchToStemMixIfNeeded(song)
+        }
+    }
+    DisposableEffect(coverDepthHolder) {
+        coverDepthHolder.onPlayerVisible(true)
+        onDispose { coverDepthHolder.onPlayerVisible(false) }
+    }
+    LaunchedEffect(coverDepthHolder, currentSong?.id, currentSong?.albumArtUriString, currentSong?.dateModified) {
+        coverDepthHolder.bind(currentSong?.id, currentSong?.albumArtUriString, currentSong?.dateModified ?: 0L)
+    }
     LaunchedEffect(currentSong?.id, appleCanvasEnabled) {
         canvasArtwork = null
-        val target = currentSong ?: return@LaunchedEffect
-        if (!appleCanvasEnabled) return@LaunchedEffect
-        canvasArtwork = AppleMusicCanvasProvider.getBySongArtist(
+        val target = currentSong
+        if (target == null || !appleCanvasEnabled) {
+            coverDepthHolder.onCanvasLookup(CanvasLookup.DISABLED)
+            return@LaunchedEffect
+        }
+        // 先告诉景深那边「动态封面在查」，让它等结果，免得算完又命中动态封面白算
+        coverDepthHolder.onCanvasLookup(CanvasLookup.PENDING)
+        val found = AppleMusicCanvasProvider.getBySongArtist(
             song = target.title,
             artist = target.displayArtist,
             album = target.album
         )
+        canvasArtwork = found
+        coverDepthHolder.onCanvasLookup(if (found != null) CanvasLookup.HIT else CanvasLookup.MISS)
     }
     // ⚡ 歌词界面按钮 / 文字强制黑白开关
     val lyricsMonoContentColors by playerViewModel.lyricsMonoContentColors.collectAsStateWithLifecycle()
@@ -549,6 +602,15 @@ fun FullPlayerContent(
 
     // AutoEQ device suggestion (port from Rhythm)
     val autoEqViewModel: AutoEqViewModel = hiltViewModel()
+    // 音频书签（上游 Audio Bookmarks 移植）
+    val bookmarksViewModel: com.theveloper.pixelplay.presentation.viewmodel.AudioBookmarksViewModel = hiltViewModel()
+    val audioBookmarks by bookmarksViewModel.allBookmarks.collectAsStateWithLifecycle()
+    val bookmarkScope = rememberCoroutineScope()
+    var showBookmarksSheet by remember { mutableStateOf(false) }
+    var showSpectrumVisualizer by remember { mutableStateOf(false) }
+    var bookmarkDraft by remember { mutableStateOf<Pair<Song, Long>?>(null) }
+    val homePinsViewModel: com.theveloper.pixelplay.presentation.viewmodel.HomePinsViewModel = hiltViewModel()
+    val pinnedSongIds by homePinsViewModel.pinnedSongIds.collectAsStateWithLifecycle()
     val equalizerEnabled by autoEqViewModel.equalizerEnabled.collectAsStateWithLifecycle()
     var showAutoEQSuggestion by remember { mutableStateOf(false) }
     var showDeviceConfigFromSuggestion by remember { mutableStateOf(false) }
@@ -1012,6 +1074,8 @@ fun FullPlayerContent(
             immersiveCoverDim = immersiveFraction,
             canvasArtwork = canvasArtwork,
             canvasIsPlaying = isPlayingProvider,
+            // ⚡ 封面景深：当前封面命中静态封面景深时叠在轮播当前页上（动态封面命中时 holder 会给 null）
+            coverDepth = coverDepthFrame,
             loadingTweaks = loadingTweaks,
             isSheetDragGestureActive = isSheetDragGestureActive,
             expansionFractionProvider = expansionFractionProvider,
@@ -1052,9 +1116,9 @@ fun FullPlayerContent(
                         playerViewModel.playUrl(
                             url = station.streamUrl,
                             title = station.name,
-                            artist = station.country.ifBlank { "Radio" },
-                            cover = station.favicon,
-                            songId = "radio://${station.stationUuid}"
+                            artist = station.country.orEmpty().ifBlank { "Radio" },
+                            cover = station.favicon.orEmpty(),
+                            songId = com.theveloper.pixelplay.data.radio.RadioStationMedia.mediaId(station.uuid)
                         )
                     }
                 )
@@ -1082,7 +1146,9 @@ fun FullPlayerContent(
                     progressStyle = PlayerProgressStyle.fromStorage(progressStyleRaw),
                     progressThumbStyle = PlayerThumbStyle.fromStorage(progressThumbStyleRaw),
                     rotateThumbWhenPlaying = progressThumbRotate,
-                    waveformPeaks = waveformPeaks
+                    waveformPeaks = waveformPeaks,
+                    stemMixJobId = stemMixJobForSong?.id,
+                    onOpenStemMixer = { jobId -> showStemMixerJobId = jobId }
                 )
             }
         }
@@ -1128,6 +1194,20 @@ fun FullPlayerContent(
             inviteTextProvider = { playerViewModel.listenTogetherCoordinator.inviteText() },
             onDismiss = { showListenTogetherFriendPicker = false }
         )
+    }
+    // ⚡ 人声 / 伴奏音量面板：播放由播放器控制（已分离的歌曲播放的是实时混音流），面板只调两路音量
+    val stemMixerJobId = showStemMixerJobId
+    if (stemMixerJobId != null) {
+        val mixJob = separationJobs.firstOrNull { it.id == stemMixerJobId && it.isCompleted }
+        if (mixJob != null) {
+            com.theveloper.pixelplay.presentation.ai.StemMixerSheet(
+                jobId = mixJob.id,
+                title = mixJob.title,
+                artist = mixJob.artist,
+                coverUri = mixJob.albumArtUri,
+                onDismiss = { showStemMixerJobId = null }
+            )
+        }
     }
 
     val controlsSection: @Composable () -> Unit = {
@@ -1673,7 +1753,9 @@ fun FullPlayerContent(
                             //    expressiveCoverShapeId 不传 → 走经典 clipToBounds 路径。
                             // ⚡ 动态封面：命中 Canvas 时沉浸清晰层播动态视频而不是静态图。
                             canvasArtwork = canvasArtwork,
-                            canvasIsPlaying = { fullPlayerStableState.isPlaying }
+                            canvasIsPlaying = { fullPlayerStableState.isPlaying },
+                            // 封面景深（视差）：沉浸清晰层同样生效；命中动态封面时让位
+                            coverDepth = coverDepthFrame
                         )
                     }
                 }
@@ -2097,8 +2179,84 @@ fun FullPlayerContent(
                 showPlayerMoreSheet = false
                 playerViewModel.triggerAlbumNavigationFromPlayer(song)
             },
+            onOpenFocusClock = {
+                showPlayerMoreSheet = false
+                com.theveloper.pixelplay.presentation.focus.FocusClockController.show()
+            },
+            onAddBookmark = {
+                showPlayerMoreSheet = false
+                bookmarkDraft = song to currentPositionProvider().coerceAtLeast(0L)
+            },
+            onOpenBookmarks = {
+                showPlayerMoreSheet = false
+                showBookmarksSheet = true
+            },
+            isPinnedToHome = song.id in pinnedSongIds,
+            onToggleHomePin = {
+                val wasPinned = song.id in pinnedSongIds
+                showPlayerMoreSheet = false
+                homePinsViewModel.togglePin(song)
+                playerViewModel.sendToast(if (wasPinned) "已取消置顶" else "已置顶到主页")
+            },
+            onOpenVisualizer = {
+                showPlayerMoreSheet = false
+                showSpectrumVisualizer = true
+            },
             // ⚡ 菜单跟随「播放器取色」（封面派生配色），而不是 App 主题色
             scheme = LocalMaterialTheme.current
+        )
+    }
+
+    bookmarkDraft?.let { (draftSong, draftPosition) ->
+        AddBookmarkDialog(
+            song = draftSong,
+            timestampMs = draftPosition,
+            onSave = { title ->
+                bookmarksViewModel.addBookmark(draftSong, draftPosition, title)
+                bookmarkDraft = null
+                playerViewModel.sendToast("已添加书签")
+            },
+            onDismiss = { bookmarkDraft = null }
+        )
+    }
+
+    if (showSpectrumVisualizer) {
+        SpectrumVisualizerDialog(
+            song = song,
+            isPlaying = isPlayingProvider(),
+            onDismiss = { showSpectrumVisualizer = false }
+        )
+    }
+
+    val longAudioSuggestion by playerViewModel.longAudioResumeSuggestion.collectAsStateWithLifecycle()
+    longAudioSuggestion?.let { suggestion ->
+        LongAudioResumeDialog(
+            suggestion = suggestion,
+            onContinue = playerViewModel::acceptLongAudioResume,
+            onStartOver = playerViewModel::dismissLongAudioResume,
+            onDismiss = playerViewModel::dismissLongAudioResume
+        )
+    }
+
+    if (showBookmarksSheet) {
+        AudioBookmarksSheet(
+            bookmarks = audioBookmarks,
+            onDismiss = { showBookmarksSheet = false },
+            onPlay = { bookmark ->
+                bookmarkScope.launch {
+                    val target = bookmarksViewModel.findSong(bookmark.songId)
+                    if (target != null) {
+                        playerViewModel.playSongs(listOf(target), target, "书签")
+                        showBookmarksSheet = false
+                        delay(350)
+                        playerViewModel.seekTo(bookmark.timestampMs)
+                    } else {
+                        playerViewModel.sendToast("歌曲已不在媒体库中")
+                    }
+                }
+            },
+            onRename = bookmarksViewModel::renameBookmark,
+            onDelete = bookmarksViewModel::deleteBookmark,
         )
     }
 
@@ -2352,6 +2510,8 @@ private fun FullPlayerAlbumCoverSection(
     // ⚡ 动态封面（Apple Music Canvas）：命中时由轮播当前页覆盖显示
     canvasArtwork: CanvasArtwork? = null,
     canvasIsPlaying: () -> Boolean = { true },
+    // ⚡ 封面景深：当前封面的景深图（null = 不显示视差）
+    coverDepth: DepthFrame? = null,
     // ⚡ 沉浸式封面展开进度（1 = 完全展开）：普通封面卡片按其淡出 + 轻微缩小
     immersiveCoverDim: Float = 0f,
     // ⚡ Expressive 布局传 false：外层 FullPlayerExpressiveContent 已有 Rhythm 0.85 暂停缩放，
@@ -2468,7 +2628,8 @@ private fun FullPlayerAlbumCoverSection(
                     },
                 albumArtQuality = albumArtQuality,
                 canvasArtwork = canvasArtwork,
-                canvasIsPlaying = canvasIsPlaying
+                canvasIsPlaying = canvasIsPlaying,
+                coverDepth = coverDepth
             )
         }
         }
@@ -2689,7 +2850,9 @@ private fun FullPlayerProgressSection(
     progressStyle: PlayerProgressStyle,
     progressThumbStyle: PlayerThumbStyle,
     rotateThumbWhenPlaying: Boolean,
-    waveformPeaks: WaveformPeaks? = null
+    waveformPeaks: WaveformPeaks? = null,
+    stemMixJobId: String? = null,
+    onOpenStemMixer: ((String) -> Unit)? = null
 ) {
     val isMetadataForCurrentSong = playbackMetadataMediaId == song.id
     // 只采用属于当前歌曲的波形，避免切歌瞬间把上一首的波形画到新歌上
@@ -2749,7 +2912,13 @@ private fun FullPlayerProgressSection(
         progressStyle = progressStyle,
         progressThumbStyle = progressThumbStyle,
         rotateThumbWhenPlaying = rotateThumbWhenPlaying,
-        waveformPeaks = waveformForCurrentSong
+        waveformPeaks = waveformForCurrentSong,
+        hasStemMix = stemMixJobId != null && onOpenStemMixer != null,
+        onOpenStemMixer = if (stemMixJobId != null && onOpenStemMixer != null) {
+            { onOpenStemMixer(stemMixJobId) }
+        } else {
+            null
+        }
     )
 }
 
@@ -4367,6 +4536,9 @@ private fun PlayerProgressBarSection(
     progressThumbStyle: PlayerThumbStyle,
     rotateThumbWhenPlaying: Boolean,
     waveformPeaks: FloatArray? = null,
+    /** 当前歌曲有完成的人声分离：进度条右侧显示快捷混音按钮 */
+    hasStemMix: Boolean = false,
+    onOpenStemMixer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val progressSectionHorizontalInset = 0.dp
@@ -4528,44 +4700,62 @@ private fun PlayerProgressBarSection(
             // playerSheetVerticalDragGesture from intercepting slider touches. If the
             // user's drag has a vertical component, the inner handler absorbs it (consuming
             // the events) so the sheet-collapse gesture never activates in this area.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(onVerticalDrag = { _, _ -> })
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                EfficientSlider(
-                    valueState = animatedProgressState,
-                    onValueChange = { sliderDragValue = it },
-                    onValueCommit = { finalValue ->
-                        val targetMs = (finalValue * durationForCalc).roundToLong()
-                        targetSeekFraction = finalValue
-                        lastSeekFinishedTime = System.currentTimeMillis()
-                        AdvancedPerformanceDiagnostics.recordEventIfEnabled(
-                            type = AdvancedPerformanceDiagnostics.EventTypes.UI,
-                            name = "player_seek_commit"
-                        ) {
-                            mapOf(
-                                "targetMs" to targetMs.toString(),
-                                "durationMs" to displayDurationValue.toString()
-                            )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(onVerticalDrag = { _, _ -> })
                         }
-                        onSeek(targetMs)
-                        sliderDragValue = null
-                    },
-                    thumbColor = thumbColor,
-                    activeTrackColor = activeTrackColor,
-                    inactiveTrackColor = inactiveTrackColor,
-                    gradientColors = gradientColors,
-                    progressStyle = progressStyle,
-                    progressThumbStyle = progressThumbStyle,
-                    rotateThumbWhenPlaying = rotateThumbWhenPlaying,
-                    waveformPeaks = waveformPeaks,
-                    isPlaying = shouldAnimateWavyProgress,
-                    isVisible = isVisible,
-                    trackEdgePadding = progressSectionHorizontalInset
-                )
+                ) {
+                    EfficientSlider(
+                        valueState = animatedProgressState,
+                        onValueChange = { sliderDragValue = it },
+                        onValueCommit = { finalValue ->
+                            val targetMs = (finalValue * durationForCalc).roundToLong()
+                            targetSeekFraction = finalValue
+                            lastSeekFinishedTime = System.currentTimeMillis()
+                            AdvancedPerformanceDiagnostics.recordEventIfEnabled(
+                                type = AdvancedPerformanceDiagnostics.EventTypes.UI,
+                                name = "player_seek_commit"
+                            ) {
+                                mapOf(
+                                    "targetMs" to targetMs.toString(),
+                                    "durationMs" to displayDurationValue.toString()
+                                )
+                            }
+                            onSeek(targetMs)
+                            sliderDragValue = null
+                        },
+                        thumbColor = thumbColor,
+                        activeTrackColor = activeTrackColor,
+                        inactiveTrackColor = inactiveTrackColor,
+                        gradientColors = gradientColors,
+                        progressStyle = progressStyle,
+                        progressThumbStyle = progressThumbStyle,
+                        rotateThumbWhenPlaying = rotateThumbWhenPlaying,
+                        waveformPeaks = waveformPeaks,
+                        isPlaying = shouldAnimateWavyProgress,
+                        isVisible = isVisible,
+                        trackEdgePadding = progressSectionHorizontalInset
+                    )
+                }
+                // ⚡ 已有人声分离的歌曲：进度条右侧快捷按钮，弹出人声 / 伴奏音量面板
+                if (hasStemMix && onOpenStemMixer != null) {
+                    IconButton(
+                        onClick = onOpenStemMixer,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = stringResource(R.string.ai_sep_mixer_title),
+                            tint = thumbColor
+                        )
+                    }
+                }
             }
 
             // Isolated Time Labels
@@ -4658,8 +4848,12 @@ private fun EfficientTimeLabels(
     val posStr by remember(isVisible, coarsePositionMs) {
         derivedStateOf { if (isVisible) formatDuration(coarsePositionMs) else "--:--" }
     }
-    val durStr = remember(isVisible, duration) {
-        if (isVisible) formatDuration(duration.coerceAtLeast(0L)) else "--:--"
+    // 点击右上角时长在“总时长 / 剩余时间”之间切换（参考上游 remaining-time 更新）
+    var showRemainingTime by rememberSaveable { mutableStateOf(false) }
+    val durStr = remember(isVisible, duration, coarsePositionMs, showRemainingTime) {
+        if (!isVisible) "--:--"
+        else if (showRemainingTime) "-" + formatDuration((duration - coarsePositionMs).coerceAtLeast(0L))
+        else formatDuration(duration.coerceAtLeast(0L))
     }
 
     Box(
@@ -4682,6 +4876,7 @@ private fun EfficientTimeLabels(
             )
             Text(
                 durStr,
+                modifier = Modifier.clickable { showRemainingTime = !showRemainingTime },
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                 fontWeight = FontWeight.SemiBold,
                 color = textColor
@@ -5829,7 +6024,7 @@ private fun RadioRecommendationSection(
     val topStations = uiState.topStations
     val recommendations = remember(topStations, currentSongId) {
         topStations
-            .filter { currentSongId != "radio://${it.stationUuid}" }
+            .filter { currentSongId != com.theveloper.pixelplay.data.radio.RadioStationMedia.mediaId(it.uuid) }
             .take(20)
     }
     // 仅横屏（右侧布局）显示热门电台列表；竖屏（手机或平板）不显示任何指示。
@@ -5882,11 +6077,11 @@ private fun RadioRecommendationSection(
             ) {
                 items(
                     items = recommendations.take(10),
-                    key = { it.stationUuid }
+                    key = { it.uuid }
                 ) { station ->
                     RadioSuggestionCard(
                         station = station,
-                        isPlaying = currentSongId == "radio://${station.stationUuid}",
+                        isPlaying = currentSongId == com.theveloper.pixelplay.data.radio.RadioStationMedia.mediaId(station.uuid),
                         onBaseColor = onBaseColor,
                         onClick = { onStationClick(station) }
                     )
@@ -5943,9 +6138,9 @@ private fun RadioSuggestionCard(
                     .background(onBaseColor.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                if (station.favicon.isNotBlank()) {
+                if (!station.favicon.isNullOrBlank()) {
                     SmartImage(
-                        model = station.favicon,
+                        model = station.favicon.orEmpty(),
                         contentDescription = station.name,
                         contentScale = ContentScale.Crop,
                         shape = albumShape,
@@ -5972,7 +6167,7 @@ private fun RadioSuggestionCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = station.subtitle(),
+                    text = com.theveloper.pixelplay.data.radio.RadioStationMedia.describe(station),
                     style = MaterialTheme.typography.bodyMedium,
                     color = onBaseColor.copy(alpha = 0.55f),
                     maxLines = 1,
@@ -6364,6 +6559,11 @@ private fun ParallelLyricsPanel(
         .map { it.isLoadingLyrics }
         .distinctUntilChanged()
         .collectAsStateWithLifecycle(initialValue = false)
+    // 逐字填充在两次进度采样之间按帧平滑外推，需要知道是否正在播放
+    val parallelIsPlaying by stablePlayerStateFlow
+        .map { it.isPlaying }
+        .distinctUntilChanged()
+        .collectAsStateWithLifecycle(initialValue = false)
 
     // 使用专辑取色主题（与主歌词页一致）
     val colorScheme = LocalMaterialTheme.current
@@ -6496,7 +6696,8 @@ private fun ParallelLyricsPanel(
                         lyricsAlignment = lyricsAlignment,
                         showTranslation = showTranslation,
                         showRomanization = showRomanization,
-                        gradientOverlayEnabled = gradientOverlayEnabled
+                        gradientOverlayEnabled = gradientOverlayEnabled,
+                        isPlaying = parallelIsPlaying
                     )
                 }
             }

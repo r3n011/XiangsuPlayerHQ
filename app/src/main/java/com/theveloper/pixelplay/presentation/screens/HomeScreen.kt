@@ -161,6 +161,7 @@ import com.theveloper.pixelplay.presentation.viewmodel.DailyRecommendUiState
 import com.theveloper.pixelplay.presentation.components.HomeOptionsBottomSheet
 import com.theveloper.pixelplay.presentation.components.HomeCardOrderSheet
 import com.theveloper.pixelplay.presentation.components.HomeCardOrderEntry
+import com.theveloper.pixelplay.presentation.components.HomePinnedCard
 import com.theveloper.pixelplay.presentation.components.MiniPlayerHeight
 import com.theveloper.pixelplay.presentation.components.RecentlyPlayedSection
 import com.theveloper.pixelplay.presentation.components.RecentlyPlayedSectionMinSongsToShow
@@ -464,6 +465,8 @@ fun HomeScreen(
         }
     }
     val aiMixViewModel: AiMixViewModel = hiltViewModel()
+    val homePinsViewModel: com.theveloper.pixelplay.presentation.viewmodel.HomePinsViewModel = hiltViewModel()
+    val pinnedSongs by homePinsViewModel.pinnedSongs.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
     val betaSheetState = rememberModalBottomSheetState()
@@ -493,7 +496,7 @@ fun HomeScreen(
     )
     val homeCardOrder by settingsViewModel.homeCardOrder.collectAsStateWithLifecycle()
     val defaultHomeCardOrder = listOf(
-        "banner", "bit", "discover", "daily_recommend", "for_you", "today_trending", "today_hot",
+        "banner", "bit", "discover", "pinned", "daily_recommend", "for_you", "today_trending", "today_hot",
         "ai_recommendation", "daily_mix", "favorite_artists", "recently_played", "stats",
         "most_listened"
     )
@@ -526,6 +529,7 @@ fun HomeScreen(
                 "banner" -> R.string.home_card_banner
                 "bit" -> R.string.home_card_bit
                 "discover" -> R.string.nav_bar_discover
+                "pinned" -> R.string.home_card_pinned
                 "daily_recommend" -> R.string.home_card_daily_recommend
                 "for_you" -> R.string.home_card_for_you
                 "today_trending" -> R.string.home_card_today_trending
@@ -637,6 +641,7 @@ fun HomeScreen(
         "banner" -> !isCarModeEnabled && homeBanners.isNotEmpty()
         "bit" -> !isCarModeEnabled
         "discover" -> !isCarModeEnabled
+        "pinned" -> !isCarModeEnabled && pinnedSongs.isNotEmpty()
         // ⚡ 主页新增的网易云推荐卡片：只在有数据时渲染（未登录/接口失败自动隐藏）
         "daily_recommend" ->
             !isCarModeEnabled &&
@@ -726,6 +731,7 @@ fun HomeScreen(
                     }
                 },
                 onRecognitionClick = { showSongRecognitionSheet = true },
+                onSmartMixClick = { navController.navigateSafely(Screen.SmartMixScreen.route) },
                 // ⚡ 私人FM 需要酷狗登录：未登录和网易云那几个入口一样，先提示再去账户设置登录
                 onKugouFmClick = {
                     // ⚡ 先按本地凭证自愈一次：凭证还在就直接开 FM，不因为状态错位误提示登录
@@ -836,6 +842,14 @@ fun HomeScreen(
                 onClickOpen = {
                     navController.navigateSafely(Screen.AiMixScreen.route)
                 }
+            )
+
+            "pinned" -> HomePinnedCard(
+                modifier = cardModifier.padding(horizontal = 16.dp),
+                songs = pinnedSongs,
+                onPlay = { song -> playerViewModel.playSongs(pinnedSongs, song, "置顶歌曲") },
+                onUnpin = { song -> homePinsViewModel.togglePin(song) },
+                onClear = { homePinsViewModel.clearPins() }
             )
 
             "daily_mix" -> DailyMixSection(
@@ -1313,6 +1327,7 @@ fun HomeScreen(
                                                     }
                                                 },
                                                 onRecognitionClick = { showSongRecognitionSheet = true },
+                                                onSmartMixClick = { navController.navigateSafely(Screen.SmartMixScreen.route) },
                                                 onKugouFmClick = { playerViewModel.startKugouFm() },
                                                 onAudiobookClick = { navController.navigateSafely(Screen.Audiobook.route) },
                                                 onListenTogetherClick = {
@@ -1327,7 +1342,7 @@ fun HomeScreen(
                                         }
                                     }
 
-                                    // ⚡ 主页新增：网易云推荐卡片（横屏同款）
+                                    // ⚡ 主页新增：网易云推荐卡片（横屏同款，外层 28dp 平滑圆角 Card 已在组件内统一）
                                     "daily_recommend" -> {
                                         val tracks = (dailyRecommendState as? DailyRecommendUiState.Ready)
                                             ?.songs
@@ -1335,23 +1350,17 @@ fun HomeScreen(
                                             .orEmpty()
                                         if (tracks.isNotEmpty()) {
                                             item(key = "card_daily_recommend", contentType = "card") {
-                                                Card(
-                                                    modifier = Modifier.width(cardWidth).fillMaxHeight(),
-                                                    shape = RoundedCornerShape(24.dp),
-                                                    colors = CardDefaults.cardColors(
-                                                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                                                    ),
-                                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                                                ) {
-                                                    HeroWithRowListSection(
-                                                        title = stringResource(R.string.home_card_daily_recommend),
-                                                        tracks = tracks,
-                                                        onTrackClick = { index ->
-                                                            playerViewModel.playDailyRecommend(startIndex = index)
-                                                        },
-                                                        modifier = Modifier.fillMaxSize().padding(12.dp)
-                                                    )
-                                                }
+                                                HeroWithRowListSection(
+                                                    title = stringResource(R.string.home_card_daily_recommend),
+                                                    tracks = tracks,
+                                                    onTrackClick = { index ->
+                                                        playerViewModel.playDailyRecommend(startIndex = index)
+                                                    },
+                                                    onSeeAll = {
+                                                        navController.navigateSafely(Screen.DailyRecommendScreen.route)
+                                                    },
+                                                    modifier = Modifier.width(cardWidth).fillMaxHeight()
+                                                )
                                             }
                                         }
                                     }
@@ -1359,81 +1368,69 @@ fun HomeScreen(
                                     "for_you" -> homeFeedSections?.forYou.orEmpty().let { tracks ->
                                         if (tracks.isEmpty()) return@let
                                         item(key = "card_for_you", contentType = "card") {
-                                            Card(
-                                                modifier = Modifier.width(cardWidth).fillMaxHeight(),
-                                                shape = RoundedCornerShape(24.dp),
-                                                colors = CardDefaults.cardColors(
-                                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                                                ),
-                                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                                            ) {
-                                                ForYouCarouselSection(
-                                                    title = stringResource(R.string.home_card_for_you),
-                                                    tracks = tracks,
-                                                    onTrackClick = { index ->
-                                                        playerViewModel.playHomeFeedTracks(
-                                                            tracks = tracks,
-                                                            startIndex = index,
-                                                            queueName = AppLocaleManager.getString(R.string.ui_residue_home_card_for_you)
-                                                        )
-                                                    },
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            }
+                                            ForYouCarouselSection(
+                                                title = stringResource(R.string.home_card_for_you),
+                                                tracks = tracks,
+                                                onTrackClick = { index ->
+                                                    playerViewModel.playHomeFeedTracks(
+                                                        tracks = tracks,
+                                                        startIndex = index,
+                                                        queueName = AppLocaleManager.getString(R.string.ui_residue_home_card_for_you)
+                                                    )
+                                                },
+                                                onSeeAll = {
+                                                    navController.navigateSafely(
+                                                        Screen.HomeFeedTracks.createRoute(Screen.HomeFeedSection.FOR_YOU)
+                                                    )
+                                                },
+                                                modifier = Modifier.width(cardWidth).fillMaxHeight()
+                                            )
                                         }
                                     }
 
                                     "today_trending" -> homeFeedSections?.todayTrending.orEmpty().let { tracks ->
                                         if (tracks.isEmpty()) return@let
                                         item(key = "card_today_trending", contentType = "card") {
-                                            Card(
-                                                modifier = Modifier.width(cardWidth).fillMaxHeight(),
-                                                shape = RoundedCornerShape(24.dp),
-                                                colors = CardDefaults.cardColors(
-                                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                                                ),
-                                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                                            ) {
-                                                TrendingRankSection(
-                                                    title = stringResource(R.string.home_card_today_trending),
-                                                    tracks = tracks,
-                                                    onTrackClick = { index ->
-                                                        playerViewModel.playHomeFeedTracks(
-                                                            tracks = tracks,
-                                                            startIndex = index,
-                                                            queueName = AppLocaleManager.getString(R.string.ui_residue_home_card_today_trending)
-                                                        )
-                                                    },
-                                                    modifier = Modifier.fillMaxSize().padding(12.dp)
-                                                )
-                                            }
+                                            TrendingRankSection(
+                                                title = stringResource(R.string.home_card_today_trending),
+                                                tracks = tracks,
+                                                onTrackClick = { index ->
+                                                    playerViewModel.playHomeFeedTracks(
+                                                        tracks = tracks,
+                                                        startIndex = index,
+                                                        queueName = AppLocaleManager.getString(R.string.ui_residue_home_card_today_trending)
+                                                    )
+                                                },
+                                                onSeeAll = {
+                                                    navController.navigateSafely(
+                                                        Screen.HomeFeedTracks.createRoute(Screen.HomeFeedSection.TODAY_TRENDING)
+                                                    )
+                                                },
+                                                modifier = Modifier.width(cardWidth).fillMaxHeight()
+                                            )
                                         }
                                     }
 
                                     "today_hot" -> homeFeedSections?.todayHot.orEmpty().let { tracks ->
                                         if (tracks.isEmpty()) return@let
                                         item(key = "card_today_hot", contentType = "card") {
-                                            Card(
-                                                modifier = Modifier.width(cardWidth).fillMaxHeight(),
-                                                shape = RoundedCornerShape(24.dp),
-                                                colors = CardDefaults.cardColors(
-                                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                                                ),
-                                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                                            ) {
-                                                TodayHotGridSection(
-                                                    title = stringResource(R.string.home_card_today_hot),
-                                                    tracks = tracks,
-                                                    onTrackClick = { index ->
-                                                        playerViewModel.playHomeFeedTracks(
-                                                            tracks = tracks,
-                                                            startIndex = index,
-                                                            queueName = AppLocaleManager.getString(R.string.ui_popular_today)
-                                                        )
-                                                    },
-                                                    modifier = Modifier.fillMaxSize().padding(12.dp)
-                                                )
-                                            }
+                                            TodayHotGridSection(
+                                                title = stringResource(R.string.home_card_today_hot),
+                                                tracks = tracks,
+                                                onTrackClick = { index ->
+                                                    playerViewModel.playHomeFeedTracks(
+                                                        tracks = tracks,
+                                                        startIndex = index,
+                                                        queueName = AppLocaleManager.getString(R.string.ui_popular_today)
+                                                    )
+                                                },
+                                                onSeeAll = {
+                                                    navController.navigateSafely(
+                                                        Screen.HomeFeedTracks.createRoute(Screen.HomeFeedSection.TODAY_HOT)
+                                                    )
+                                                },
+                                                modifier = Modifier.width(cardWidth).fillMaxHeight()
+                                            )
                                         }
                                     }
 
@@ -2395,7 +2392,9 @@ fun HomeDiscoverCard(
     onKugouFmClick: () -> Unit = {},
     // ⚡ 听书（酷狗长音频）/ 一起听（网易云）
     onAudiobookClick: () -> Unit = {},
-    onListenTogetherClick: () -> Unit = {}
+    onListenTogetherClick: () -> Unit = {},
+    // ⚡ 本地离线智能混音（上游 Smart Mix）
+    onSmartMixClick: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     // ⚡ 配色语言统一（此前 primary/secondary/tertiary 是随手分配的，九宫格里看着乱）：
@@ -2495,6 +2494,16 @@ fun HomeDiscoverCard(
                 containerColor = localContainer,
                 contentColor = localOnContainer,
                 onClick = onRecognitionClick
+            )
+        )
+        // ⚡ 智能混音：上游离线 Smart Mix，补齐九宫格最后一个空位
+        add(
+            DiscoverEntry(
+                icon = Icons.Rounded.AutoAwesome,
+                labelRes = R.string.home_discover_smart_mix,
+                containerColor = localContainer,
+                contentColor = localOnContainer,
+                onClick = onSmartMixClick
             )
         )
     }

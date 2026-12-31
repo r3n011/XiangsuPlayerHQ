@@ -85,6 +85,10 @@ constructor(
         private val lyricsRepository: LyricsRepository,
         private val telegramDao: TelegramDao,
         private val neteaseDao: NeteaseDao,
+        private val neteaseRepository: com.theveloper.pixelplay.data.netease.NeteaseRepository,
+        private val qqMusicRepository: com.theveloper.pixelplay.data.qqmusic.QqMusicRepository,
+        private val gdriveRepository: com.theveloper.pixelplay.data.gdrive.GDriveRepository,
+        private val jellyfinRepository: com.theveloper.pixelplay.data.jellyfin.JellyfinRepository,
         private val navidromeRepository: NavidromeRepository,
         private val bilibiliRepository: BilibiliRepository,
         private val bilibiliFavoritesSyncer: BilibiliFavoritesSyncer,
@@ -205,11 +209,10 @@ constructor(
                         if (deletedIds.isNotEmpty()) {
                             Timber.tag(TAG)
                                 .i("Found ${deletedIds.size} deleted songs. Removing from database...")
-                            // Chunk deletions to avoid SQLite variable limit (default 999)
+                            // 走统一删除入口：同时清理收藏/歌词/关联并清理孤儿专辑/歌手
                             val batchSize = 500
                             deletedIds.chunked(batchSize).forEach { chunk ->
-                                musicDao.deleteSongsByIds(chunk.toList())
-                                musicDao.deleteCrossRefsBySongIds(chunk.toList())
+                                musicDao.deleteSongsAndRelatedData(chunk.toList())
                             }
                         } else {
                             Timber.tag(TAG).d("No deleted songs found.")
@@ -251,8 +254,21 @@ constructor(
 
                     Log.i(TAG, "Fetched ${songsToInsert.size} new/modified songs from MediaStore.")
 
+                    // ⚡ P3 去重：已下载的在线歌曲已经写回统一行（local_file_path），
+                    //    MediaStore 扫描出的同一文件不再生成第二条本地行。
+                    val downloadedCloudPaths = runCatching {
+                        musicDao.getAllDownloadedCloudSongs()
+                            .mapNotNull { it.localFilePath?.takeIf { p -> p.isNotBlank() } }
+                            .toSet()
+                    }.getOrDefault(emptySet())
+                    val filteredSongsToInsert = if (downloadedCloudPaths.isEmpty()) {
+                        songsToInsert
+                    } else {
+                        songsToInsert.filterNot { it.filePath in downloadedCloudPaths }
+                    }
+
                     // --- PROCESSING PHASE ---
-                    val anySongsFetched = songsToInsert.isNotEmpty()
+                    val anySongsFetched = filteredSongsToInsert.isNotEmpty()
                     if (anySongsFetched) {
 
                         val allExistingArtists =
@@ -276,11 +292,11 @@ constructor(
                         val maxArtistId = musicDao.getMaxArtistId() ?: 0L
 
                         Timber.tag(TAG)
-                            .i("Processing ${songsToInsert.size} songs for upsert. Hash: ${songsToInsert.hashCode()}")
+                            .i("Processing ${filteredSongsToInsert.size} songs for upsert. Hash: ${filteredSongsToInsert.hashCode()}")
 
                         val (correctedSongs, albums, artists, crossRefs) =
                                 preProcessAndDeduplicateWithMultiArtist(
-                                        songs = songsToInsert,
+                                        songs = filteredSongsToInsert,
                                         artistDelimiters = artistDelimiters,
                                         wordDelimiters = artistWordDelimiters,
                                         protectedNames = artistSplitWhitelist,
@@ -362,7 +378,7 @@ constructor(
                     PerformanceMetrics.increment(PerformanceMetrics.Counters.SCAN_RUNS)
                     PerformanceMetrics.increment(
                         PerformanceMetrics.Counters.SONGS_SCANNED,
-                        songsToInsert.size.toLong()
+                        filteredSongsToInsert.size.toLong()
                     )
 
                     // Count total songs for the output
@@ -485,12 +501,34 @@ constructor(
                         Log.d(TAG, "Skipping Telegram sync — no channels configured.")
                     }
 
-                    // syncNeteaseData already has an internal isEmpty guard; a lightweight
-                    // count check here avoids even calling into the function.
-                    if (neteaseCount > 0) {
-                        syncNeteaseData()
+                    // ⚡ 统一云歌同步：各来源都委托给对应 Repository 的唯一同步实现，
+                    //    避免 SyncWorker 内再维护一份重复的网易云统一库同步逻辑。
+                    if (neteaseCount > 0 || neteaseRepository.isLoggedIn) {
+                        runCatching { neteaseRepository.syncUnifiedLibrarySongsFromNetease() }
+                            .onFailure { Log.e(TAG, "Failed to sync Netease unified songs", it) }
                     } else {
-                        Log.d(TAG, "Skipping Netease sync — no songs in local cache.")
+                        Log.d(TAG, "Skipping Netease sync — not logged in and no cached songs.")
+                    }
+
+                    if (qqMusicRepository.isLoggedIn) {
+                        runCatching { qqMusicRepository.syncUnifiedLibrarySongsFromQqMusic() }
+                            .onFailure { Log.e(TAG, "Failed to sync QQ unified songs", it) }
+                    } else {
+                        Log.d(TAG, "Skipping QQ sync — not logged in.")
+                    }
+
+                    if (gdriveRepository.isLoggedIn) {
+                        runCatching { gdriveRepository.syncUnifiedLibrarySongsFromGDrive() }
+                            .onFailure { Log.e(TAG, "Failed to sync GDrive unified songs", it) }
+                    } else {
+                        Log.d(TAG, "Skipping GDrive sync — not logged in.")
+                    }
+
+                    if (jellyfinRepository.isLoggedIn) {
+                        runCatching { jellyfinRepository.syncUnifiedLibrarySongsFromJellyfin() }
+                            .onFailure { Log.e(TAG, "Failed to sync Jellyfin unified songs", it) }
+                    } else {
+                        Log.d(TAG, "Skipping Jellyfin sync — not logged in.")
                     }
 
                     if (navidromeRepository.isLoggedIn) {
@@ -1422,11 +1460,6 @@ constructor(
         const val PROGRESS_TOTAL = "progress_total"
         const val PROGRESS_PHASE = "progress_phase"
         const val OUTPUT_TOTAL_SONGS = "output_total_songs"
-        private const val NETEASE_SONG_ID_OFFSET = 3_000_000_000_000L
-        private const val NETEASE_ALBUM_ID_OFFSET = 4_000_000_000_000L
-        private const val NETEASE_ARTIST_ID_OFFSET = 5_000_000_000_000L
-        private const val NETEASE_PARENT_DIRECTORY = "/Cloud/Netease"
-        private const val NETEASE_GENRE = "Netease Cloud"
 
         // Genre cache - shared across worker instances to avoid refetching on incremental syncs
         private const val GENRE_CACHE_TTL_MS = 60 * 60 * 1000L // 1 hour
@@ -1705,7 +1738,10 @@ constructor(
                     telegramChatId = tSong.chatId,
                     telegramFileId = tSong.fileId,
                     artistsJson = serializeArtistRefs(telegramArtistRefs),
-                    sourceType = SourceType.TELEGRAM
+                    sourceType = SourceType.TELEGRAM,
+                    cloudSource = "telegram",
+                    cloudId = "${tSong.chatId}/${tSong.messageId}",
+                    isUserSaved = false
                 )
                 songsToInsert.add(songEntity)
             }
@@ -1731,145 +1767,6 @@ constructor(
         } catch (e: Exception) {
             Log.e(TAG, "Failed to sync Telegram data", e)
         }
-    }
-
-    private suspend fun syncNeteaseData() {
-        Log.i(TAG, "Syncing Netease songs to main database (Unified Mode)...")
-        try {
-            val neteaseSongs = neteaseDao.getAllNeteaseSongsList()
-            val existingUnifiedNeteaseIds = musicDao.getAllNeteaseSongIds()
-
-            if (neteaseSongs.isEmpty()) {
-                if (existingUnifiedNeteaseIds.isNotEmpty()) {
-                    musicDao.clearAllNeteaseSongs()
-                }
-                Log.d(TAG, "No Netease songs to sync.")
-                return
-            }
-
-            val songsToInsert = ArrayList<SongEntity>(neteaseSongs.size)
-            val artistsToInsert = LinkedHashMap<Long, ArtistEntity>()
-            val albumsToInsert = LinkedHashMap<Long, AlbumEntity>()
-            val crossRefsToInsert = mutableListOf<SongArtistCrossRef>()
-
-            neteaseSongs.forEach { nSong ->
-                val songId = toUnifiedNeteaseSongId(nSong.neteaseId)
-                val artistNames = com.theveloper.pixelplay.data.stream.CloudMusicUtils.parseNeteaseArtistNames(nSong.artist)
-                val primaryArtistName = artistNames.firstOrNull() ?: "Unknown Artist"
-                val primaryArtistId = toUnifiedNeteaseArtistId(primaryArtistName)
-
-                artistNames.forEachIndexed { index, artistName ->
-                    val artistId = toUnifiedNeteaseArtistId(artistName)
-                    artistsToInsert.putIfAbsent(
-                        artistId,
-                        ArtistEntity(
-                            id = artistId,
-                            name = artistName,
-                            trackCount = 0,
-                            imageUrl = null
-                        )
-                    )
-                    crossRefsToInsert.add(
-                        SongArtistCrossRef(
-                            songId = songId,
-                            artistId = artistId,
-                            isPrimary = index == 0
-                        )
-                    )
-                }
-
-                val albumId = toUnifiedNeteaseAlbumId(nSong.albumId, nSong.album)
-                val albumName = nSong.album.ifBlank { "Unknown Album" }
-                albumsToInsert.putIfAbsent(
-                    albumId,
-                    AlbumEntity(
-                        id = albumId,
-                        title = albumName,
-                        artistName = primaryArtistName,
-                        artistId = primaryArtistId,
-                        songCount = 0,
-                        dateAdded = nSong.dateAdded,
-                        year = 0,
-                        albumArtUriString = nSong.albumArtUrl
-                    )
-                )
-
-                // Build artists JSON
-                val neteaseArtistRefs = artistNames.mapIndexed { idx, name ->
-                    ArtistRef(
-                        id = toUnifiedNeteaseArtistId(name),
-                        name = name,
-                        isPrimary = idx == 0
-                    )
-                }
-
-                songsToInsert.add(
-                    SongEntity(
-                        id = songId,
-                        title = nSong.title,
-                        artistName = nSong.artist.ifBlank { primaryArtistName },
-                        artistId = primaryArtistId,
-                        albumArtist = null,
-                        albumName = albumName,
-                        albumId = albumId,
-                        contentUriString = "netease://${nSong.neteaseId}",
-                        albumArtUriString = nSong.albumArtUrl,
-                        duration = nSong.duration,
-                        genre = NETEASE_GENRE,
-                        filePath = "",
-                        parentDirectoryPath = NETEASE_PARENT_DIRECTORY,
-                        isFavorite = false,
-                        lyrics = null,
-                        trackNumber = 0,
-                        year = 0,
-                        dateAdded = nSong.dateAdded.takeIf { it > 0 } ?: System.currentTimeMillis(),
-                        mimeType = nSong.mimeType,
-                        bitrate = nSong.bitrate,
-                        sampleRate = null,
-                        telegramChatId = null,
-                        telegramFileId = null,
-                        artistsJson = serializeArtistRefs(neteaseArtistRefs),
-                        sourceType = SourceType.NETEASE
-                    )
-                )
-            }
-
-            val albumCounts = songsToInsert.groupingBy { it.albumId }.eachCount()
-            val finalAlbums = albumsToInsert.values.map { album ->
-                album.copy(songCount = albumCounts[album.id] ?: 0)
-            }
-
-            val currentUnifiedSongIds = songsToInsert.map { it.id }.toSet()
-            val deletedUnifiedSongIds = existingUnifiedNeteaseIds.filter { it !in currentUnifiedSongIds }
-
-            musicDao.incrementalSyncMusicData(
-                songs = songsToInsert,
-                albums = finalAlbums,
-                artists = artistsToInsert.values.toList(),
-                crossRefs = crossRefsToInsert,
-                deletedSongIds = deletedUnifiedSongIds
-            )
-            Log.i(TAG, "Synced ${songsToInsert.size} Netease songs with Unified Metadata.")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to sync Netease data", e)
-        }
-    }
-
-    private fun toUnifiedNeteaseSongId(neteaseId: Long): Long {
-        return -(NETEASE_SONG_ID_OFFSET + neteaseId.absoluteValue)
-    }
-
-    private fun toUnifiedNeteaseAlbumId(albumId: Long, albumName: String): Long {
-        val normalized = if (albumId > 0L) {
-            albumId.absoluteValue
-        } else {
-            albumName.lowercase().hashCode().toLong().absoluteValue
-        }
-        return -(NETEASE_ALBUM_ID_OFFSET + normalized)
-    }
-
-    private fun toUnifiedNeteaseArtistId(artistName: String): Long {
-        return -(NETEASE_ARTIST_ID_OFFSET + artistName.lowercase().hashCode().toLong().absoluteValue)
     }
 
     private suspend fun syncNavidromeData() {

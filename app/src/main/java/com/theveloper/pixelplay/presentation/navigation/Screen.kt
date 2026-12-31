@@ -31,6 +31,7 @@ sealed class Screen(val route: String) {
 
     object DailyMixScreen : Screen("daily_mix")
     object AiMixScreen : Screen("ai_mix")
+    object SmartMixScreen : Screen("smart_mix")
     /** Bit 智能体对话页（未授权时在同一页内完成授权引导）。 */
     object Bit : Screen("bit")
     /** Bit 智能体设置页：授权状态、模型、能力与会话管理。 */
@@ -112,6 +113,11 @@ sealed class Screen(val route: String) {
 
     object CloudMusicSettings : Screen("cloud_music_settings")
     object DotDeviceSettings : Screen("dot_device_settings")
+    // ⚡ 人声分离结果页：试听 / 导出 / 分享 / 删除 / 继续被中断的任务
+    object AiSeparations : Screen("ai_separations")
+    // ⚡ 集中缓存管理 / 诊断日志查看与导出
+    object CacheManagement : Screen("cache_management")
+    object LogViewer : Screen("log_viewer")
     object Roaming : Screen("roaming_action")
     object Radio : Screen("radio")
 

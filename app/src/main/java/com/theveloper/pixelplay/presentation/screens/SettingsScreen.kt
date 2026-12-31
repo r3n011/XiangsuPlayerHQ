@@ -677,106 +677,155 @@ private fun getSettingsItemIndex(): List<Pair<String, SettingsCategory>> = listO
     stringResource(R.string.settings_category_device_capabilities_title) to SettingsCategory.DEVICE_CAPABILITIES
 )
 
+/** 设置首页的一个大分组：分组标题 + 该组里的入口 */
+private class SettingsHomeGroup(val titleRes: Int, val items: List<SettingsHomeItem>)
+
+/** 设置首页大分组里的一个入口：设置分类，或独立的跳转页 */
+private sealed interface SettingsHomeItem {
+    data class Category(val category: SettingsCategory) : SettingsHomeItem
+    data class Destination(
+        val title: String,
+        val subtitle: String,
+        val icon: androidx.compose.ui.graphics.vector.ImageVector,
+        val route: String
+    ) : SettingsHomeItem
+}
+
+/**
+ * 连体卡片堆里单个条目的圆角（模仿 Rhythm 的 Material3SettingsGroup）：
+ * 单项 24dp；首项上 24 / 下 6；末项上 6 / 下 24；中间 6dp。
+ */
+private fun settingsGroupItemShape(index: Int, count: Int): androidx.compose.ui.graphics.Shape = when {
+    count <= 1 -> RoundedCornerShape(24.dp)
+    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+    index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+    else -> RoundedCornerShape(6.dp)
+}
+
+/** 设置分类 → 对应页面：均衡器 / 设备能力 / 关于各有独立路由，其余走通用分类页 */
+private fun NavController.navigateSettingsCategory(category: SettingsCategory) {
+    when (category) {
+        SettingsCategory.EQUALIZER -> navigateSafely(Screen.Equalizer.route)
+        SettingsCategory.DEVICE_CAPABILITIES -> navigateSafely(Screen.DeviceCapabilities.route)
+        SettingsCategory.ABOUT -> navigateSafely("about")
+        else -> navigateSafely(Screen.SettingsCategory.createRoute(category.id))
+    }
+}
+
+/**
+ * 设置首页的入口列表。此前 22 个入口挤在**同一个**连体卡片堆里、没有分组标题，一眼望不到头；
+ * 现在按「常用 → 在线服务 → 音频与设备 → 通用与数据 → 进阶与关于」拆成五个大分组，
+ * 每组一个主色小标题 + 自己的连体卡片堆（模仿 Rhythm 的设置页）。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsCategoryGrid(
     navController: NavController,
     isDark: Boolean
 ) {
-    ExpressiveSettingsGroup {
-        val mainCategories = SettingsCategory.entries.filter {
-            it != SettingsCategory.ABOUT &&
-            it != SettingsCategory.DEVICE_CAPABILITIES
-        }
-
-        val totalItems = mainCategories.size + 5 // Device + Accounts + CloudMusic + Dot + About
-        fun shapeFor(index: Int) =
-            when {
-                totalItems == 1 -> RoundedCornerShape(24.dp)
-                index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-                index == totalItems - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                else -> RoundedCornerShape(4.dp)
-            }
-
-        var itemIndex = 0
-
-        mainCategories.forEach { category ->
-            val colors = getCategoryColors(category, isDark)
-
-            ExpressiveCategoryItem(
-                category = category,
-                customColors = colors,
-                onClick = {
-                    if (category == SettingsCategory.EQUALIZER) {
-                        navController.navigateSafely(Screen.Equalizer.route)
-                    } else {
-                        navController.navigateSafely(Screen.SettingsCategory.createRoute(category.id))
-                    }
-                },
-                shape = shapeFor(itemIndex)
+    val groups = listOf(
+        SettingsHomeGroup(
+            titleRes = R.string.settings_group_frequent,
+            items = listOf(
+                SettingsHomeItem.Category(SettingsCategory.PLAYBACK),
+                SettingsHomeItem.Category(SettingsCategory.APPEARANCE),
+                SettingsHomeItem.Category(SettingsCategory.LIBRARY),
+                SettingsHomeItem.Category(SettingsCategory.DOWNLOAD),
+                SettingsHomeItem.Category(SettingsCategory.CACHE),
+                SettingsHomeItem.Category(SettingsCategory.EQUALIZER)
             )
-            if (itemIndex < totalItems - 1) {
-                Spacer(modifier = Modifier.height(2.dp))
+        ),
+        SettingsHomeGroup(
+            titleRes = R.string.settings_group_online,
+            items = listOf(
+                SettingsHomeItem.Category(SettingsCategory.AI_INTEGRATION),
+                SettingsHomeItem.Category(SettingsCategory.RESEARCH),
+                SettingsHomeItem.Category(SettingsCategory.WEB_REMOTE),
+                SettingsHomeItem.Category(SettingsCategory.API_MANAGEMENT),
+                SettingsHomeItem.Category(SettingsCategory.PLUGINS),
+                SettingsHomeItem.Category(SettingsCategory.SOULSEEK_SHARING),
+                SettingsHomeItem.Destination(
+                    title = stringResource(R.string.settings_accounts_row_title),
+                    subtitle = stringResource(R.string.settings_accounts_row_subtitle),
+                    icon = Icons.Rounded.AccountCircle,
+                    route = Screen.Accounts.route
+                ),
+                SettingsHomeItem.Destination(
+                    title = AppLocaleManager.getString(R.string.ui_online_sources),
+                    subtitle = AppLocaleManager.getString(R.string.ui_manage_javascript_music_sources),
+                    icon = Icons.Rounded.Cloud,
+                    route = Screen.CloudMusicSettings.route
+                )
+            )
+        ),
+        SettingsHomeGroup(
+            titleRes = R.string.settings_group_device,
+            items = listOf(
+                SettingsHomeItem.Category(SettingsCategory.USB_EXCLUSIVE),
+                SettingsHomeItem.Category(SettingsCategory.DEVICE_CAPABILITIES),
+                SettingsHomeItem.Category(SettingsCategory.GLYPH_MATRIX),
+                SettingsHomeItem.Destination(
+                    title = AppLocaleManager.getString(R.string.ui_dot_e_ink_display),
+                    subtitle = AppLocaleManager.getString(R.string.ui_send_album_art_to_an_e_ink_display),
+                    icon = Icons.Rounded.Palette,
+                    route = Screen.DotDeviceSettings.route
+                )
+            )
+        ),
+        SettingsHomeGroup(
+            titleRes = R.string.settings_group_general,
+            items = listOf(
+                SettingsHomeItem.Category(SettingsCategory.BEHAVIOR),
+                SettingsHomeItem.Category(SettingsCategory.BACKUP_RESTORE),
+                SettingsHomeItem.Category(SettingsCategory.UPDATES)
+            )
+        ),
+        SettingsHomeGroup(
+            titleRes = R.string.settings_group_advanced,
+            items = listOf(
+                SettingsHomeItem.Category(SettingsCategory.DEVELOPER),
+                SettingsHomeItem.Category(SettingsCategory.ABOUT)
+            )
+        )
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        groups.forEach { group ->
+            Text(
+                text = stringResource(group.titleRes),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 8.dp)
+            )
+            ExpressiveSettingsGroup {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    group.items.forEachIndexed { index, item ->
+                        val shape = settingsGroupItemShape(index = index, count = group.items.size)
+                        when (item) {
+                            is SettingsHomeItem.Category -> {
+                                val category = item.category
+                                ExpressiveCategoryItem(
+                                    category = category,
+                                    customColors = getCategoryColors(category, isDark),
+                                    onClick = { navController.navigateSettingsCategory(category) },
+                                    shape = shape
+                                )
+                            }
+
+                            is SettingsHomeItem.Destination -> ExpressiveNavigationItem(
+                                title = item.title,
+                                subtitle = item.subtitle,
+                                icon = item.icon,
+                                colors = getAccountsColors(isDark),
+                                onClick = { navController.navigateSafely(item.route) },
+                                shape = shape
+                            )
+                        }
+                    }
+                }
             }
-            itemIndex++
         }
-
-        ExpressiveCategoryItem(
-            category = SettingsCategory.DEVICE_CAPABILITIES,
-            customColors = getCategoryColors(SettingsCategory.DEVICE_CAPABILITIES, isDark),
-            onClick = { navController.navigateSafely(Screen.DeviceCapabilities.route) },
-            shape = shapeFor(itemIndex)
-        )
-        if (itemIndex < totalItems - 1) {
-            Spacer(modifier = Modifier.height(2.dp))
-        }
-        itemIndex++
-
-        ExpressiveNavigationItem(
-            title = stringResource(R.string.settings_accounts_row_title),
-            subtitle = stringResource(R.string.settings_accounts_row_subtitle),
-            icon = Icons.Rounded.AccountCircle,
-            colors = getAccountsColors(isDark),
-            onClick = { navController.navigateSafely(Screen.Accounts.route) },
-            shape = shapeFor(itemIndex)
-        )
-        if (itemIndex < totalItems - 1) {
-            Spacer(modifier = Modifier.height(2.dp))
-        }
-        itemIndex++
-
-        ExpressiveNavigationItem(
-            title = AppLocaleManager.getString(R.string.ui_online_sources),
-            subtitle = AppLocaleManager.getString(R.string.ui_manage_javascript_music_sources),
-            icon = Icons.Rounded.Cloud,
-            colors = getAccountsColors(isDark),
-            onClick = { navController.navigateSafely(Screen.CloudMusicSettings.route) },
-            shape = shapeFor(itemIndex)
-        )
-        if (itemIndex < totalItems - 1) {
-            Spacer(modifier = Modifier.height(2.dp))
-        }
-        itemIndex++
-
-        ExpressiveNavigationItem(
-            title = AppLocaleManager.getString(R.string.ui_dot_e_ink_display),
-            subtitle = AppLocaleManager.getString(R.string.ui_send_album_art_to_an_e_ink_display),
-            icon = Icons.Rounded.Palette,
-            colors = getAccountsColors(isDark),
-            onClick = { navController.navigateSafely(Screen.DotDeviceSettings.route) },
-            shape = shapeFor(itemIndex)
-        )
-        if (itemIndex < totalItems - 1) {
-            Spacer(modifier = Modifier.height(2.dp))
-        }
-        itemIndex++
-
-        ExpressiveCategoryItem(
-            category = SettingsCategory.ABOUT,
-            customColors = getCategoryColors(SettingsCategory.ABOUT, isDark),
-            onClick = { navController.navigateSafely("about") },
-            shape = shapeFor(itemIndex)
-        )
     }
 }
 
@@ -957,6 +1006,9 @@ private fun TabletSettingsScreen(
         ?: when (currentBackStackEntry?.destination?.route) {
             Screen.Equalizer.route -> "equalizer"
             Screen.DeviceCapabilities.route -> "device_capabilities"
+            Screen.AiSeparations.route -> "ai_separations"
+            Screen.CacheManagement.route -> "cache_management"
+            Screen.LogViewer.route -> "log_viewer"
             Screen.Accounts.route -> "accounts"
             Screen.CloudMusicSettings.route -> "cloud_music_settings"
             Screen.DotDeviceSettings.route -> "dot_device_settings"
@@ -1069,6 +1121,17 @@ private fun TabletSettingsScreen(
                         navController = detailNavController,
                         playerViewModel = playerViewModel
                     )
+                }
+                // ⚡ 人声分离结果页（入口在「AI 集成 → 端侧 AI（离线）」里）
+                composable(Screen.AiSeparations.route) {
+                    AiSeparationsScreen(onBack = { detailNavController.popBackStack() })
+                }
+                // ⚡ 集中缓存管理 / 日志查看与导出（入口在「通用与数据」里）
+                composable(Screen.CacheManagement.route) {
+                    CacheManagementScreen(onBack = { detailNavController.popBackStack() })
+                }
+                composable(Screen.LogViewer.route) {
+                    LogViewerScreen(onBack = { detailNavController.popBackStack() })
                 }
                 composable(Screen.Accounts.route) {
                     AccountsScreen(
@@ -1469,6 +1532,7 @@ private fun getCategoryColors(category: SettingsCategory, isDark: Boolean): Pair
             SettingsCategory.WEB_REMOTE -> Color(0xFF2E7D32) to Color(0xFFC8E6C9)
             SettingsCategory.LIBRARY -> Color(0xFF004A77) to Color(0xFFC2E7FF) 
             SettingsCategory.DOWNLOAD -> Color(0xFF3B3B6B) to Color(0xFFDDE1FF)
+            SettingsCategory.CACHE -> Color(0xFF4A3B2A) to Color(0xFFFFE0B2)
             SettingsCategory.USB_EXCLUSIVE -> Color(0xFF4A3000) to Color(0xFFFFDF9E)
             SettingsCategory.SOULSEEK_SHARING -> Color(0xFF004E5A) to Color(0xFFB8F0F6)
             SettingsCategory.APPEARANCE -> Color(0xFF7D5260) to Color(0xFFFFD8E4) 
@@ -1491,6 +1555,7 @@ private fun getCategoryColors(category: SettingsCategory, isDark: Boolean): Pair
             SettingsCategory.WEB_REMOTE -> Color(0xFFC8E6C9) to Color(0xFF1B5E20)
             SettingsCategory.LIBRARY -> Color(0xFFD7E3FF) to Color(0xFF005AC1)
             SettingsCategory.DOWNLOAD -> Color(0xFFDDE1FF) to Color(0xFF2A2A5A)
+            SettingsCategory.CACHE -> Color(0xFFFFE0B2) to Color(0xFF4A2E00)
             SettingsCategory.USB_EXCLUSIVE -> Color(0xFFFFDF9E) to Color(0xFF3D2A00)
             SettingsCategory.SOULSEEK_SHARING -> Color(0xFFB8F0F6) to Color(0xFF002F36)
             SettingsCategory.APPEARANCE -> Color(0xFFFFD8E4) to Color(0xFF631835)

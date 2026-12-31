@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.theveloper.pixelplay.MainActivity
 import dev.chrisbanes.haze.hazeSource
@@ -353,14 +354,14 @@ fun AlbumDetailScreen(
                             end = if (showScrollBar) 24.dp else 16.dp,
                             bottom = fabBottomPadding + 80.dp // To account for FAB
                         ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (isManualMode) {
-                            items(
+                            itemsIndexed(
                                 items = localReorderableSongs,
-                                key = { song -> "album_song_${song.id}" },
-                                contentType = { "album_song" }
-                            ) { song ->
+                                key = { _, song -> "album_song_${song.id}" },
+                                contentType = { _, _ -> "album_song" }
+                            ) { index, song ->
                                 ReorderableItem(
                                     state = reorderableState,
                                     key = "album_song_${song.id}"
@@ -393,6 +394,8 @@ fun AlbumDetailScreen(
                                             isCurrentSong = stablePlayerState.currentSong?.id == song.id,
                                             isPlaying = stablePlayerState.isPlaying,
                                             showAlbumArt = false,
+                                            groupIndex = index,
+                                            groupCount = localReorderableSongs.size,
                                             onMoreOptionsClick = {
                                                 playerViewModel.selectSongForInfo(song)
                                                 showSongInfoBottomSheet = true
@@ -416,16 +419,18 @@ fun AlbumDetailScreen(
                                         )
                                     }
                                 }
-                                items(
+                                itemsIndexed(
                                     items = discSongs,
-                                    key = { song -> "album_song_${song.id}" },
-                                    contentType = { "album_song" }
-                                ) { song ->
+                                    key = { _, song -> "album_song_${song.id}" },
+                                    contentType = { _, _ -> "album_song" }
+                                ) { index, song ->
                                     EnhancedSongListItem(
                                         song = song,
                                         isCurrentSong = stablePlayerState.currentSong?.id == song.id,
                                         isPlaying = stablePlayerState.isPlaying,
                                         showAlbumArt = false,
+                                        groupIndex = index,
+                                        groupCount = discSongs.size,
                                         onMoreOptionsClick = {
                                             playerViewModel.selectSongForInfo(song)
                                             showSongInfoBottomSheet = true

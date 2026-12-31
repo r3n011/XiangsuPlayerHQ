@@ -85,7 +85,8 @@ class MusicDownloadService @Inject constructor(
     private val playerEngine: Provider<DualPlayerEngine>,
     private val okHttpClient: OkHttpClient,
     private val songMetadataEditor: SongMetadataEditor,
-    private val lyricsRepository: LyricsRepository
+    private val lyricsRepository: LyricsRepository,
+    private val musicDao: com.theveloper.pixelplay.data.database.MusicDao
 ) {
 
     companion object {
@@ -368,18 +369,16 @@ class MusicDownloadService @Inject constructor(
     }
 
     fun isOnlineSong(song: Song): Boolean {
-        // 只要是在线源（有网易云/QQ/自建库等 ID，或播放地址是 http(s) URL）都算在线，
-        // 下载按钮对所有在线源歌曲显示
-        if (song.neteaseId != null || song.qqMusicMid != null || song.navidromeId != null ||
-            song.gdriveFileId != null || song.telegramFileId != null ||
-            song.path?.startsWith("http", ignoreCase = true) == true ||
+        // 统一判定：直接以 source_type 为准（本地=0；在线/云来源非 0）。
+        // 内存构造的云歌曲（未写库）由 effectiveSourceType 按 contentUri 推断。
+        if (song.isOnline) return true
+        if (song.path?.startsWith("http", ignoreCase = true) == true ||
             song.contentUriString?.startsWith("http", ignoreCase = true) == true
         ) {
             return true
         }
         // ⚡ cloud://lx/{json} 占位（在线搜索/歌单入列）与 netease://、bilibili:// 等
         //    自定义 scheme 同样是在线歌曲：由播放引擎在实际播放时懒解析真实直链。
-        //    此前不识别导致这类歌曲在播放器里不显示下载按钮。
         val uri = song.contentUriString ?: return false
         return ONLINE_CUSTOM_SCHEMES.any { uri.startsWith(it, ignoreCase = true) }
     }
@@ -468,6 +467,7 @@ class MusicDownloadService @Inject constructor(
             if (skipExisting && existingPath != null) {
                 deleteTempFile(songId)
                 task.filePath = existingPath
+                recordDownloadedLocalPath(song, existingPath)
                 updateDownloadStatus(songId, song.title, song.displayArtist, 100f, DownloadStatus.Completed, existingPath, fileName)
                 showDownloadNotification(notificationId, song.title, 100f, isDone = true, success = true, text = AppLocaleManager.getString(R.string.ui_already_exists_skipped))
                 return true
@@ -492,6 +492,7 @@ class MusicDownloadService @Inject constructor(
             scanFile(finalPath)
 
             task.filePath = finalPath
+            recordDownloadedLocalPath(song, finalPath)
             updateDownloadStatus(songId, song.title, song.displayArtist, 100f, DownloadStatus.Completed, finalPath, fileName)
             showDownloadNotification(notificationId, song.title, 100f, isDone = true, success = true, text = AppLocaleManager.getString(R.string.ui_residue_setcat_download_complete))
             return true
@@ -505,8 +506,40 @@ class MusicDownloadService @Inject constructor(
         }
     }
 
-    private fun failTask(task: Task, notificationId: Int, text: String) {
-        updateDownloadStatus(
+    /**
+     * P3：把下载完成的本地路径写回统一媒体库行（local_file_path），
+     * 并清理同一路径下可能由 MediaStore 扫描生成的重复本地行。
+     * 写入后离线过滤会包含该在线歌曲，播放时优先使用本地文件。
+     */
+    private suspend fun recordDownloadedLocalPath(song: Song, localPath: String) {
+        if (localPath.isBlank()) return
+        runCatching {
+            val numericId = song.id.toLongOrNull()
+            if (numericId != null) {
+                musicDao.updateLocalFilePath(numericId, localPath)
+            } else {
+                // 非数值 ID（如云端临时 ID）：按 cloud 身份或 content URI 查找统一行
+                val byUri = song.contentUriString.takeIf { it.isNotBlank() }
+                    ?.let { musicDao.getSongByContentUri(it) }
+                val byIdentity = song.cloudSource?.takeIf { it.isNotBlank() }?.let { src ->
+                    song.cloudId?.takeIf { it.isNotBlank() }?.let { cid ->
+                        musicDao.getSongByCloudIdentity(src, cid)
+                    }
+                }
+                val target = byUri ?: byIdentity
+                if (target != null) {
+                    musicDao.updateLocalFilePath(target.id, localPath)
+                }
+            }
+            // 删除同一文件的本地扫描重复行（保留在线统一行）
+            val localDup = musicDao.getLocalSongByFilePath(localPath)
+            if (localDup != null && localDup.id.toString() != song.id) {
+                musicDao.deleteSongExplicitly(localDup.id)
+            }
+        }.onFailure { Timber.w(it, "MusicDownloadService: recordDownloadedLocalPath failed songId=${song.id}") }
+    }
+
+    private fun failTask(task: Task, notificationId: Int, text: String) {        updateDownloadStatus(
             songId = task.song.id,
             title = task.song.title,
             artist = task.song.displayArtist,

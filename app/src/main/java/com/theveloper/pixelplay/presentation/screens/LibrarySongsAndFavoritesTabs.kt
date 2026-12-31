@@ -266,7 +266,7 @@ fun LibraryFavoritesTab(
                             ),
                         state = listState,
                         columns = rememberLibraryListGridCells(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + 30.dp)
                     ) {
@@ -280,6 +280,8 @@ fun LibraryFavoritesTab(
                                 LibraryPlaybackAwareSongItem(
                                     song = song,
                                     playerViewModel = playerViewModel,
+                                    groupIndex = index,
+                                    groupCount = favoriteSongs.itemCount,
                                     onMoreOptionsClick = { onMoreOptionsClick(song) },
                                     isSelected = selectedSongIds.contains(song.id),
                                     selectionIndex = if (isSelectionMode) getSelectionIndex(song.id) else null,
@@ -300,6 +302,8 @@ fun LibraryFavoritesTab(
                                     isPlaying = false,
                                     isLoading = true,
                                     isCurrentSong = false,
+                                    groupIndex = index,
+                                    groupCount = favoriteSongs.itemCount,
                                     onMoreOptionsClick = {},
                                     onClick = {}
                                 )
@@ -383,11 +387,12 @@ private fun LibraryFavoritesTabCustomOrderContent(
                             .fillMaxSize(),
                         state = listState,
                         columns = rememberLibraryListGridCells(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + 30.dp)
                     ) {
-                        items(songs, key = { it.id }) { song ->
+                        items(count = songs.size, key = { songs[it].id }) { index ->
+                            val song = songs[index]
                             val isSelected = selectedSongIds.contains(song.id)
                             val rememberedOnMoreOptionsClick: (Song) -> Unit = remember(onMoreOptionsClick) {
                                 { songFromListItem -> onMoreOptionsClick(songFromListItem) }
@@ -402,6 +407,8 @@ private fun LibraryFavoritesTabCustomOrderContent(
                             LibraryPlaybackAwareSongItem(
                                 song = song,
                                 playerViewModel = playerViewModel,
+                                groupIndex = index,
+                                groupCount = songs.size,
                                 onMoreOptionsClick = rememberedOnMoreOptionsClick,
                                 onClick = rememberedOnClick,
                                 onLongPress = { onSongLongPress(song) },
@@ -460,16 +467,18 @@ fun LibrarySongsTabPaginated(
                     )
                     .fillMaxSize(),
                 columns = rememberLibraryListGridCells(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + ListExtraBottomGap)
             ) {
-                items(12, key = { "skeleton_song_$it" }) {
+                items(12, key = { "skeleton_song_$it" }) { index ->
                     EnhancedSongListItem(
                         song = Song.emptySong(),
                         isPlaying = false,
                         isLoading = true,
                         isCurrentSong = false,
+                        groupIndex = index,
+                        groupCount = 12,
                         onMoreOptionsClick = {},
                         onClick = {}
                     )
@@ -559,7 +568,7 @@ fun LibrarySongsTabPaginated(
                                 ),
                             state = activeListState,
                             columns = rememberLibraryListGridCells(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + 30.dp)
                         ) {
@@ -590,6 +599,8 @@ fun LibrarySongsTabPaginated(
                                         isPlaying = isPlayingThisSong,
                                         isCurrentSong = stablePlayerState.currentSong?.id == song.id,
                                         isLoading = false,
+                                        groupIndex = index,
+                                        groupCount = paginatedSongs.itemCount,
                                         onMoreOptionsClick = rememberedOnMoreOptionsClick,
                                         onClick = rememberedOnClick
                                     )
@@ -599,6 +610,8 @@ fun LibrarySongsTabPaginated(
                                         isPlaying = false,
                                         isLoading = true,
                                         isCurrentSong = false,
+                                        groupIndex = index,
+                                        groupCount = paginatedSongs.itemCount,
                                         onMoreOptionsClick = {},
                                         onClick = {}
                                     )

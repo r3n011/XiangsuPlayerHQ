@@ -22,8 +22,10 @@ data class AnnualReportPayload(
     val lastPlay: AnnualReportEvent? = null,
     val longestStreakDays: Int = 0,
     val topSong: AnnualReportTopSong? = null,
+    val topSongs: List<AnnualReportTopSong> = emptyList(),
     val topArtists: List<AnnualReportTopArtist> = emptyList(),
     val topAlbum: String = "",
+    val topAlbums: List<AnnualReportTopAlbum> = emptyList(),
     val peakHour: Int = 0,
     val nightShare: Double = 0.0,
     val latestTime: String = "--:--",
@@ -65,14 +67,27 @@ data class AnnualReportTopSong(
     val artworkUrl: String,
     val plays: Int,
     val maxDayPlays: Int,
-    val maxDayDate: String
+    val maxDayDate: String,
+    val playDays: Int = 1
 )
 
 @Serializable
 data class AnnualReportTopArtist(
     val name: String,
     val plays: Int,
-    val hours: Double
+    val hours: Double,
+    val artworkUrl: String = "",
+    val playDays: Int = 1
+)
+
+@Serializable
+data class AnnualReportTopAlbum(
+    val album: String,
+    val artist: String,
+    val artworkUrl: String,
+    val plays: Int,
+    val hours: Double,
+    val playDays: Int = 1
 )
 
 @Serializable

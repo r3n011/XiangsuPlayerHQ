@@ -79,7 +79,11 @@ private const val SONG_DETAIL_PROJECTION = """
     songs.telegram_chat_id AS telegram_chat_id,
     songs.telegram_file_id AS telegram_file_id,
     substr(songs.artists_json, 1, 16384) AS artists_json,
-    songs.source_type AS source_type
+    songs.source_type AS source_type,
+    songs.cloud_source AS cloud_source,
+    songs.cloud_id AS cloud_id,
+    songs.is_user_saved AS is_user_saved,
+    substr(songs.local_file_path, 1, 4096) AS local_file_path
 """
 
 // Projection for list queries: excludes lyrics to prevent CursorWindow overflow (2MB limit)
@@ -115,7 +119,11 @@ private const val SONG_LIST_PROJECTION = """
     telegram_chat_id,
     telegram_file_id,
     substr(artists_json, 1, 16384) AS artists_json,
-    source_type
+    source_type,
+    cloud_source,
+    cloud_id,
+    is_user_saved,
+    substr(local_file_path, 1, 4096) AS local_file_path
 """
 
 data class DeviceCapabilitySongRow(
@@ -292,6 +300,10 @@ interface MusicDao {
     @Query("SELECT * FROM songs WHERE parent_directory_path = 'cloud'")
     suspend fun getUserCloudSongs(): List<SongEntity>
 
+    /** 统一云歌保护：用户主动保存的（is_user_saved=1）或旧数据 parent_directory_path='cloud'。 */
+    @Query("SELECT id FROM songs WHERE source_type != 0 AND (is_user_saved = 1 OR parent_directory_path = 'cloud')")
+    suspend fun getProtectedCloudSongIds(): List<Long>
+
     @Query("DELETE FROM songs WHERE id IN (:songIds)")
     suspend fun deleteSongsByIds(songIds: List<Long>)
 
@@ -362,10 +374,21 @@ interface MusicDao {
      * source cleanup / sync never wipes songs the user explicitly saved from an online playlist.
      */
     private suspend fun withoutUserCloudSongs(songIds: List<Long>): List<Long> {
-        val protectedIds = getUserCloudSongIds()
+        val protectedIds = getProtectedCloudSongIds()
         if (protectedIds.isEmpty()) return songIds
         val protectedSet = protectedIds.toHashSet()
         return songIds.filterNot { it in protectedSet }
+    }
+
+    /** 用户主动从媒体库移除：不做云歌保护，同时清理收藏/歌词/关联并清理孤儿。 */
+    @Transaction
+    suspend fun deleteSongExplicitly(songId: Long) {
+        deleteCrossRefsBySongIds(listOf(songId))
+        deleteFavoritesBySongIds(listOf(songId))
+        deleteLyricsBySongIds(listOf(songId))
+        deleteById(songId)
+        deleteOrphanedAlbums()
+        deleteOrphanedArtists()
     }
 
     @Transaction
@@ -515,6 +538,62 @@ interface MusicDao {
     @Query("SELECT id FROM songs WHERE content_uri_string = :contentUri LIMIT 1")
     suspend fun getSongIdByContentUri(contentUri: String): Long?
 
+    @Query("SELECT * FROM songs WHERE content_uri_string = :contentUri LIMIT 1")
+    suspend fun getSongByContentUri(contentUri: String): SongEntity?
+
+    /** 按统一云身份 (cloud_source, cloud_id) 查找歌曲（旧数据可能为空，调用方应回退 URI 匹配）。 */
+    @Query("SELECT * FROM songs WHERE cloud_source = :source AND cloud_id = :cloudId LIMIT 1")
+    suspend fun getSongByCloudIdentity(source: String, cloudId: String): SongEntity?
+
+    @Query("SELECT * FROM songs WHERE source_type != 0 AND cloud_source = :source")
+    suspend fun getSongsByCloudSource(source: String): List<SongEntity>
+
+    @Query("SELECT * FROM songs WHERE source_type != 0 AND cloud_source = :source AND cloud_id = :cloudId")
+    suspend fun getAllSongsByCloudIdentity(source: String, cloudId: String): List<SongEntity>
+
+    @Query("SELECT * FROM songs WHERE source_type != 0 AND cloud_source IS NULL AND content_uri_string LIKE :uriPrefix")
+    suspend fun getLegacyCloudSongsByUriPrefix(uriPrefix: String): List<SongEntity>
+
+    @Query("SELECT * FROM songs WHERE source_type != 0 AND cloud_id IS NULL")
+    suspend fun getCloudSongsMissingIdentity(): List<SongEntity>
+
+    @Query("SELECT * FROM songs WHERE source_type != 0 AND cloud_source = :source AND cloud_source IS NOT NULL AND title = :title AND artist_name = :artist LIMIT 1")
+    suspend fun getCloudSongBySourceTitleArtist(source: String, title: String, artist: String): SongEntity?
+
+    @Query("SELECT * FROM songs WHERE source_type != 0 AND title = :title AND artist_name = :artist LIMIT 1")
+    suspend fun getAnyCloudSongByTitleArtist(title: String, artist: String): SongEntity?
+
+    @Query("SELECT * FROM songs WHERE id = :songId LIMIT 1")
+    suspend fun getSongEntityByIdOnce(songId: Long): SongEntity?
+
+    @Query("SELECT * FROM songs WHERE source_type != 0 AND local_file_path IS NOT NULL AND local_file_path != ''")
+    suspend fun getAllDownloadedCloudSongs(): List<SongEntity>
+
+    @Query("SELECT * FROM songs WHERE source_type = 0 AND file_path = :path LIMIT 1")
+    suspend fun getLocalSongByFilePath(path: String): SongEntity?
+
+    @Query("SELECT * FROM songs WHERE source_type != 0 AND is_user_saved = 1")
+    suspend fun getAllUserSavedCloudSongs(): List<SongEntity>
+
+    @Query("UPDATE songs SET local_file_path = :localPath WHERE id = :songId")
+    suspend fun updateLocalFilePath(songId: Long, localPath: String?)
+
+    @Query("UPDATE songs SET local_file_path = NULL WHERE local_file_path = :localPath")
+    suspend fun clearLocalFilePathByPath(localPath: String)
+
+    @Query("UPDATE songs SET cloud_source = :source, cloud_id = :cloudId WHERE id = :songId")
+    suspend fun updateCloudIdentity(songId: Long, source: String?, cloudId: String?)
+
+    @Query("UPDATE songs SET is_user_saved = 1 WHERE id = :songId")
+    suspend fun markUserSaved(songId: Long)
+
+    @Query("SELECT * FROM songs WHERE source_type != 0 AND (is_user_saved = 1 OR parent_directory_path = 'cloud')")
+    suspend fun getProtectedCloudSongs(): List<SongEntity>
+
+    /** 已下载到本地的歌曲：source_type != 0 且 local_file_path 非空。 */
+    @Query("SELECT COUNT(*) FROM songs WHERE source_type != 0 AND local_file_path IS NOT NULL AND local_file_path != ''")
+    fun getDownloadedOnlineSongCount(): Flow<Int>
+
     /**
      * Finds a cloud song (source_type = 7) by matching title and artist name.
      */
@@ -630,6 +709,16 @@ interface MusicDao {
         allowedParentDirs: List<String> = emptyList(),
         applyDirectoryFilter: Boolean = false
     ): Flow<Int>
+
+    @Query("""
+        SELECT COUNT(*) FROM songs
+        WHERE source_type != 0
+        AND (is_user_saved = 1 OR parent_directory_path = 'cloud')
+    """)
+    fun getUserCloudSongCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM songs WHERE source_type = 0")
+    fun getLocalSongCount(): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM songs WHERE source_type != 0")
     fun getCloudSongCount(): Flow<Int>
@@ -778,11 +867,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND source_type = 0
+                AND (source_type = 0 OR (local_file_path IS NOT NULL AND local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND source_type != 0
+                AND (local_file_path IS NULL OR local_file_path = '')
             )
         )
         ORDER BY parent_directory_path ASC, IFNULL(title_sort_key, X'') ASC
@@ -800,11 +890,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND source_type = 0
+                AND (source_type = 0 OR (local_file_path IS NOT NULL AND local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND source_type != 0
+                AND (local_file_path IS NULL OR local_file_path = '')
             )
         )
         ORDER BY
@@ -839,11 +930,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         ORDER BY
@@ -877,11 +969,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND source_type = 0
+                AND (source_type = 0 OR (local_file_path IS NOT NULL AND local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND source_type != 0
+                AND (local_file_path IS NULL OR local_file_path = '')
             )
         )
         ORDER BY
@@ -918,11 +1011,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND source_type = 0
+                AND (source_type = 0 OR (local_file_path IS NOT NULL AND local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND source_type != 0
+                AND (local_file_path IS NULL OR local_file_path = '')
             )
         )
         ORDER BY
@@ -965,11 +1059,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         ORDER BY
@@ -1002,11 +1097,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         ORDER BY IFNULL(songs.title_sort_key, X'') ASC
@@ -1026,11 +1122,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         ORDER BY
@@ -1066,11 +1163,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
     """)
@@ -1164,7 +1262,8 @@ interface MusicDao {
         allowedParentDirs: List<String>,
         applyDirectoryFilter: Boolean,
         limit: Int,
-        titleOnly: Boolean = false
+        titleOnly: Boolean = false,
+        filterMode: Int = 0
     ): Flow<List<SongEntity>> {
         val ftsFlow = searchSongsLimitedMatch(
             matchQuery = if (titleOnly) buildSongTitleSearchMatchQuery(query) else buildSongSearchMatchQuery(query),
@@ -1191,7 +1290,16 @@ interface MusicDao {
             val seen = LinkedHashMap<Long, SongEntity>(ftsResults.size + likeResults.size)
             ftsResults.forEach { seen.putIfAbsent(it.id, it) }
             likeResults.forEach { seen.putIfAbsent(it.id, it) }
-            seen.values.toList().take(limit)
+            seen.values.filter { matchesStorageFilterMode(it, filterMode) }.take(limit)
+        }
+    }
+
+    private fun matchesStorageFilterMode(song: SongEntity, filterMode: Int): Boolean {
+        val downloaded = !song.localFilePath.isNullOrBlank()
+        return when (filterMode) {
+            1 -> song.sourceType == SourceType.LOCAL || downloaded
+            2 -> song.sourceType != SourceType.LOCAL && !downloaded
+            else -> true
         }
     }
 
@@ -1230,11 +1338,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         GROUP BY
@@ -1274,11 +1383,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         GROUP BY
@@ -1331,11 +1441,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         GROUP BY
@@ -1494,6 +1605,11 @@ interface MusicDao {
         INNER JOIN albums ON albums.id = songs.album_id
         WHERE (:applyDirectoryFilter = 0 OR songs.id < 0 OR songs.parent_directory_path IN (:allowedParentDirs))
         AND (albums.title LIKE '%' || :query || '%' OR albums.artist_name LIKE '%' || :query || '%')
+        AND (
+            :filterMode = 0
+            OR (:filterMode = 1 AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != '')))
+            OR (:filterMode = 2 AND songs.source_type != 0 AND (songs.local_file_path IS NULL OR songs.local_file_path = ''))
+        )
         GROUP BY
             albums.id,
             albums.title,
@@ -1510,7 +1626,8 @@ interface MusicDao {
         query: String,
         allowedParentDirs: List<String>,
         applyDirectoryFilter: Boolean,
-        minTracks: Int
+        minTracks: Int,
+        filterMode: Int = 0
     ): Flow<List<AlbumEntity>>
 
     // --- Artist Queries ---
@@ -1536,11 +1653,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         GROUP BY artists.id
@@ -1570,11 +1688,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         GROUP BY artists.id
@@ -1637,13 +1756,19 @@ interface MusicDao {
         INNER JOIN artists ON artists.id = song_artist_cross_ref.artist_id
         WHERE (:applyDirectoryFilter = 0 OR songs.id < 0 OR songs.parent_directory_path IN (:allowedParentDirs))
         AND artists.name LIKE '%' || :query || '%'
+        AND (
+            :filterMode = 0
+            OR (:filterMode = 1 AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != '')))
+            OR (:filterMode = 2 AND songs.source_type != 0 AND (songs.local_file_path IS NULL OR songs.local_file_path = ''))
+        )
         GROUP BY artists.id
         ORDER BY artists.name ASC
     """)
     fun searchArtists(
         query: String,
         allowedParentDirs: List<String>,
-        applyDirectoryFilter: Boolean
+        applyDirectoryFilter: Boolean,
+        filterMode: Int = 0
     ): Flow<List<ArtistEntity>>
 
     // --- Artist Image Operations ---
@@ -2034,11 +2159,12 @@ interface MusicDao {
             :filterMode = 0
             OR (
                 :filterMode = 1
-                AND songs.source_type = 0
+                AND (songs.source_type = 0 OR (songs.local_file_path IS NOT NULL AND songs.local_file_path != ''))
             )
             OR (
                 :filterMode = 2
                 AND songs.source_type != 0
+                AND (songs.local_file_path IS NULL OR songs.local_file_path = '')
             )
         )
         GROUP BY artists.id
@@ -2089,20 +2215,22 @@ interface MusicDao {
         artists: List<ArtistEntity>,
         crossRefs: List<SongArtistCrossRef>
     ) {
-        // User-saved cloud songs are not part of the MediaStore scan, so a plain clear would delete
-        // them and empty every saved online playlist. Snapshot them together with their
-        // albums / artists / cross-refs and restore everything right after the rebuild.
-        val preservedSongs = getUserCloudSongs()
-        val preservedSongIds = preservedSongs.map { it.id }
+        // ⚡ 统一云歌保护：重建只针对本地 MediaStore 行，所有在线/云歌曲（source_type != 0）
+        //    连同收藏/歌词/关联一起保留。此前只保护 parent_directory_path='cloud' 的用户保存行，
+        //    导致云歌单同步行与电台行在 REBUILD 时被整批清空。
+        val allPreserved = getAllCloudSongs()
+        val preservedSongIds = allPreserved.map { it.id }
         val preservedCrossRefs = if (preservedSongIds.isEmpty()) {
             emptyList()
         } else {
             preservedSongIds.chunked(CROSS_REF_BATCH_SIZE).flatMap { getCrossRefsForSongIds(it) }
         }
-        val preservedAlbums = preservedSongs.map { it.albumId }.distinct()
+        val preservedAlbums = allPreserved.map { it.albumId }.distinct()
             .takeIf { it.isNotEmpty() }?.let { getAlbumsByIds(it) } ?: emptyList()
-        val preservedArtists = preservedSongs.map { it.artistId }.distinct()
+        val preservedArtists = allPreserved.map { it.artistId }.distinct()
             .takeIf { it.isNotEmpty() }?.let { getArtistsByIds(it) } ?: emptyList()
+        val preservedFavorites = if (preservedSongIds.isEmpty()) emptyList() else getFavoritesBySongIds(preservedSongIds)
+        val preservedLyrics = if (preservedSongIds.isEmpty()) emptyList() else getLyricsBySongIds(preservedSongIds)
 
         clearAllSongArtistCrossRefs()
         clearAllSongs()
@@ -2116,15 +2244,41 @@ interface MusicDao {
             insertSongArtistCrossRefs(chunk)
         }
 
-        if (preservedSongs.isNotEmpty()) {
+        if (allPreserved.isNotEmpty()) {
             insertArtists(preservedArtists)
             insertAlbums(preservedAlbums)
-            insertSongs(preservedSongs)
+            insertSongs(allPreserved)
             preservedCrossRefs.chunked(CROSS_REF_BATCH_SIZE).forEach { chunk ->
                 insertSongArtistCrossRefs(chunk)
             }
+            if (preservedFavorites.isNotEmpty()) insertFavorites(preservedFavorites)
+            if (preservedLyrics.isNotEmpty()) insertLyrics(preservedLyrics)
         }
     }
+
+    @Query("SELECT * FROM songs WHERE source_type != 0")
+    suspend fun getAllCloudSongs(): List<SongEntity>
+
+    @Query("SELECT * FROM favorites WHERE songId IN (:songIds)")
+    suspend fun getFavoritesBySongIds(songIds: List<Long>): List<FavoritesEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFavorites(favorites: List<FavoritesEntity>)
+
+    @Query("SELECT * FROM lyrics WHERE songId IN (:songIds)")
+    suspend fun getLyricsBySongIds(songIds: List<Long>): List<LyricsEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLyrics(lyrics: List<LyricsEntity>)
+
+    @Query("INSERT OR IGNORE INTO playlist_songs (playlist_id, song_id, sort_order) SELECT playlist_id, :newSongId, sort_order FROM playlist_songs WHERE song_id = :oldSongId")
+    suspend fun migratePlaylistSongRefs(oldSongId: String, newSongId: String)
+
+    @Query("DELETE FROM playlist_songs WHERE song_id = :oldSongId")
+    suspend fun deletePlaylistSongRefs(oldSongId: String)
+
+    @Query("UPDATE OR REPLACE song_engagements SET song_id = :newSongId WHERE song_id = :oldSongId")
+    suspend fun migrateEngagementRefs(oldSongId: String, newSongId: String)
 
     // ─── 拼音排序键回填（46→47 迁移新增列的历史数据补齐）─────────────────────
 

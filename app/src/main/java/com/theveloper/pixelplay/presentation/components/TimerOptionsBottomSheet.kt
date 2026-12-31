@@ -171,14 +171,19 @@ fun TimerOptionsBottomSheet(
                             )
                         )
                 ) {
-                    Slider(
+                    val timerValueRange = 0f..(predefinedTimes.size - 1).toFloat()
+                    val timerSteps = predefinedTimes.size - 2 // Number of discrete intervals
+                    val timerSliderState = rememberValueSliderState(
                         value = timerSliderPosition,
+                        valueRange = timerValueRange,
+                        steps = timerSteps
+                    )
+                    Slider(
+                        state = timerSliderState,
                         onValueChange = {
                             timerSliderPosition = it
                             isTimerMode = true
                         },
-                        valueRange = 0f..(predefinedTimes.size - 1).toFloat(),
-                        steps = predefinedTimes.size - 2, // Number of discrete intervals
                         enabled = isTimerMode || counterSliderPosition == 1f,
                         onValueChangeFinished = {
                             val selectedIndexOnFinish = timerSliderPosition.roundToInt()
@@ -252,14 +257,17 @@ fun TimerOptionsBottomSheet(
                             shape = RoundedCornerShape(18.dp)
                         )
                 ) {
-                    Slider(
+                    val counterSliderState = rememberValueSliderState(
                         value = counterSliderPosition,
+                        valueRange = 1f..10f,
+                        steps = 8
+                    )
+                    Slider(
+                        state = counterSliderState,
                         onValueChange = {
                             counterSliderPosition = it
                             isTimerMode = false
                         },
-                        valueRange = 1f..10f,
-                        steps = 8,
                         enabled = !isTimerMode || timerSliderPosition == 0f,
                         onValueChangeFinished = {
                             onCancelTimer()

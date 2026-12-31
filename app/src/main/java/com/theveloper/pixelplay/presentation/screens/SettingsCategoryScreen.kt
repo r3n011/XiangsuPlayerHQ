@@ -92,7 +92,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -609,7 +611,10 @@ fun SettingsCategoryScreen(
                                     navController.navigateSafely(Screen.BitSettings.route)
                                 }
                             )
-                            AiIntegrationSettingsContent(settingsViewModel = settingsViewModel)
+                            AiIntegrationSettingsContent(
+                                settingsViewModel = settingsViewModel,
+                                onOpenSeparations = { navController.navigateSafely(Screen.AiSeparations.route) }
+                            )
                         }
                         SettingsCategory.RESEARCH -> {
                             ResearchSettingsContent(
@@ -2381,6 +2386,16 @@ fun SettingsCategoryScreen(
                                 )
                             }
 
+                            SettingsSubsection(title = stringResource(R.string.settings_volume_section)) {
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.settings_pause_on_volume_zero),
+                                    subtitle = stringResource(R.string.settings_pause_on_volume_zero_desc),
+                                    checked = uiState.pauseOnVolumeZero,
+                                    onCheckedChange = { settingsViewModel.setPauseOnVolumeZero(it) },
+                                    leadingIcon = { Icon(painterResource(R.drawable.rounded_volume_down_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                            }
+
                             SettingsSubsection(title = stringResource(R.string.setcat_headphones)) {
                                 SwitchSettingItem(
                                     title = stringResource(R.string.setcat_headphones_resume_title),
@@ -2682,8 +2697,7 @@ fun SettingsCategoryScreen(
                                 )
                             }
                             SettingsSubsection(
-                                title = stringResource(R.string.setcat_haptics),
-                                addBottomSpace = false
+                                title = stringResource(R.string.setcat_haptics)
                             ) {
                                 SwitchSettingItem(
                                     title = stringResource(R.string.setcat_haptic_feedback_title),
@@ -2691,6 +2705,51 @@ fun SettingsCategoryScreen(
                                     checked = uiState.hapticsEnabled,
                                     onCheckedChange = { settingsViewModel.setHapticsEnabled(it) },
                                     leadingIcon = { Icon(painterResource(R.drawable.rounded_touch_app_24), null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                            }
+                        }
+                        SettingsCategory.CACHE -> {
+                            SettingsSubsection(
+                                title = stringResource(R.string.setcat_storage_diagnostics),
+                                addBottomSpace = false
+                            ) {
+                                SettingsItem(
+                                    title = stringResource(R.string.cache_management_title),
+                                    subtitle = stringResource(R.string.cache_management_entry_subtitle),
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.DeleteSweep,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    onClick = { navController.navigateSafely(Screen.CacheManagement.route) }
+                                )
+                                SettingsItem(
+                                    title = stringResource(R.string.log_viewer_title),
+                                    subtitle = stringResource(R.string.log_viewer_entry_subtitle),
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Article,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    onClick = { navController.navigateSafely(Screen.LogViewer.route) }
                                 )
                             }
                         }

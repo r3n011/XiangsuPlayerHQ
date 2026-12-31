@@ -20,6 +20,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import coil.size.Size
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.ai.ondevice.depth.DepthFrame
+import com.theveloper.pixelplay.presentation.components.player.coverDepthTilt
 import com.theveloper.pixelplay.data.canvas.CanvasArtwork
 import com.theveloper.pixelplay.data.preferences.CarouselStyle
 import com.theveloper.pixelplay.presentation.components.player.CanvasArtworkPlayer
@@ -56,7 +58,9 @@ fun AlbumCarouselSection(
     albumArtQuality: AlbumArtQuality = AlbumArtQuality.MEDIUM,
     // ⚡ 动态封面（Apple Music Canvas）：当前歌曲命中动态视频封面时覆盖显示
     canvasArtwork: CanvasArtwork? = null,
-    canvasIsPlaying: () -> Boolean = { true }
+    canvasIsPlaying: () -> Boolean = { true },
+    // ⚡ 封面景深：当前封面的景深图（null = 不显示视差）
+    coverDepth: DepthFrame? = null
 ) {
     if (queue.isEmpty()) return
 
@@ -222,10 +226,14 @@ fun AlbumCarouselSection(
                             onClick = { onAlbumClick(song) }
                         )
                 ) { // Enforce 1:1 aspect ratio for the item itself
+                    val showDepth = isFocusedItem && coverDepth != null && canvasArtwork?.preferredAnimationUrl == null
                     OptimizedAlbumArt(
                         uri = song.albumArtUriString,
                         title = song.title,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            // ⚡ 封面景深：只在当前页、没有动态封面时叠视差（跟随手机倾斜）
+                            .coverDepthTilt(depth = coverDepth, enabled = showDepth),
                         targetSize = targetSize,
                         placeholderModel = if (song.albumArtUriString?.startsWith("telegram_art") == true) {
                              "${song.albumArtUriString}?quality=thumb"

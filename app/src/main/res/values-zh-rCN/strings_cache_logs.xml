@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 集中缓存管理与日志查看 -->
+
+    <string name="setcat_storage_diagnostics">存储与诊断</string>
+
+    <string name="cache_management_title">缓存管理</string>
+    <string name="cache_management_entry_subtitle">集中管理景深缓存、分离文件、图片/歌词缓存与日志</string>
+    <string name="cache_management_total">共占用 %1$s</string>
+
+    <string name="cache_depth_title">封面景深缓存</string>
+    <string name="cache_depth_subtitle">景深推理结果 · 自动管理（上限 16MB，超出自动淘汰最旧）· %1$s</string>
+    <string name="cache_sep_temp_title">分离临时文件</string>
+    <string name="cache_sep_temp_subtitle">在线歌曲分离时下载的临时音频（任务结束自动删除）· %1$s</string>
+    <string name="cache_sep_results_title">分离结果</string>
+    <string name="cache_sep_results_subtitle">已完成 %1$d 首 · %2$s · 清理后这些歌曲恢复播放原始音频</string>
+    <string name="cache_image_title">封面图片缓存</string>
+    <string name="cache_image_subtitle">Coil 磁盘与内存缓存 · %1$s</string>
+    <string name="cache_lyrics_title">歌词缓存</string>
+    <string name="cache_lyrics_subtitle">已缓存的在线歌词文件 · %1$s</string>
+    <string name="cache_logs_title">诊断日志</string>
+    <string name="cache_logs_subtitle">端侧 AI / 歌词排障日志 · %1$s</string>
+    <string name="cache_action_clear">清理</string>
+    <string name="cache_cleared">已清理</string>
+    <string name="cache_sep_results_confirm_title">删除全部人声分离结果？</string>
+    <string name="cache_sep_results_confirm_body">所有人声与伴奏 WAV 文件都会被删除，相关歌曲恢复播放原始音频。已下载的模型不受影响。</string>
+
+    <string name="log_viewer_title">日志查看</string>
+    <string name="log_viewer_entry_subtitle">查看、导出或分享诊断日志</string>
+    <string name="log_viewer_empty">暂无日志</string>
+    <string name="log_viewer_refresh">刷新</string>
+    <string name="log_viewer_share">分享</string>
+    <string name="log_viewer_share_title">分享日志</string>
+    <string name="log_viewer_share_failed">无法分享日志文件</string>
+    <string name="log_viewer_export">导出到文件</string>
+    <string name="log_viewer_export_done">日志已导出</string>
+    <string name="log_viewer_export_failed">导出失败：%1$s</string>
+    <string name="log_viewer_clear">清空</string>
+    <string name="log_viewer_clear_title">清空日志？</string>
+    <string name="log_viewer_clear_body">本机上的全部诊断日志都会被删除。</string>
+</resources>

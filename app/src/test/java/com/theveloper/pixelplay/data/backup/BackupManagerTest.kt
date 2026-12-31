@@ -83,8 +83,10 @@ class BackupManagerTest {
         coEvery { restorePlanner.buildRestorePlan(backupUri) } returns Result.success(plan)
         every { validationPipeline.validateManifest(plan.manifest) } returns BackupValidationResult.Valid
         coEvery {
-            backupReader.readModulePayload(backupUri, BackupSection.LISTENING_STATS.key)
-        } returns Result.success("""[{"playCount": 1}]""")
+            backupReader.readModulePayloads(backupUri, any())
+        } returns Result.success(
+            mapOf(BackupSection.LISTENING_STATS.key to """[{"playCount": 1}]""")
+        )
         every {
             validationPipeline.validateModulePayload(
                 BackupSection.LISTENING_STATS,
@@ -121,7 +123,7 @@ class BackupManagerTest {
         coEvery { restorePlanner.buildRestorePlan(backupUri) } returns Result.success(plan)
         every { validationPipeline.validateManifest(plan.manifest) } returns BackupValidationResult.Valid
         coEvery {
-            backupReader.readModulePayload(backupUri, BackupSection.FAVORITES.key)
+            backupReader.readModulePayloads(backupUri, any())
         } returns Result.failure(IllegalArgumentException("Module 'favorites' not found in backup"))
 
         val result = manager.inspectBackup(backupUri)
@@ -131,6 +133,64 @@ class BackupManagerTest {
             "Module 'favorites' not found in backup",
             result.exceptionOrNull()?.message
         )
+    }
+
+    @Test
+    fun `inspectBackup skips a module whose checksum fails instead of rejecting the whole backup`() = runTest {
+        val plan = restorePlan(selectedModules = setOf(BackupSection.FAVORITES, BackupSection.ASSETS))
+
+        every { validationPipeline.validateFile(backupUri) } returns BackupValidationResult.Valid
+        coEvery { restorePlanner.buildRestorePlan(backupUri) } returns Result.success(plan)
+        every { validationPipeline.validateManifest(plan.manifest) } returns BackupValidationResult.Valid
+        coEvery { backupReader.readModulePayloads(backupUri, any()) } returns Result.success(
+            mapOf(
+                BackupSection.FAVORITES.key to "[]",
+                BackupSection.ASSETS.key to """{"files":[]}"""
+            )
+        )
+        every {
+            validationPipeline.validateModulePayload(BackupSection.FAVORITES, any(), any())
+        } returns BackupValidationResult.Invalid(
+            listOf(
+                ValidationError(
+                    code = "CHECKSUM_MISMATCH",
+                    message = "Checksum mismatch for module 'favorites'. The backup may be corrupted.",
+                    module = BackupSection.FAVORITES.key
+                )
+            )
+        )
+        every {
+            validationPipeline.validateModulePayload(BackupSection.ASSETS, any(), any())
+        } returns BackupValidationResult.Valid
+
+        val result = manager.inspectBackup(backupUri).getOrThrow()
+
+        assertEquals(setOf(BackupSection.ASSETS), result.availableModules)
+        assertEquals(setOf(BackupSection.ASSETS), result.selectedModules)
+        assertEquals(setOf(BackupSection.ASSETS), result.moduleDetails.keys)
+        assertTrue(result.warnings.any { it.contains("Checksum mismatch for module 'favorites'") })
+    }
+
+    @Test
+    fun `inspectBackup fails when every module fails validation`() = runTest {
+        val plan = restorePlan(selectedModules = setOf(BackupSection.FAVORITES))
+
+        every { validationPipeline.validateFile(backupUri) } returns BackupValidationResult.Valid
+        coEvery { restorePlanner.buildRestorePlan(backupUri) } returns Result.success(plan)
+        every { validationPipeline.validateManifest(plan.manifest) } returns BackupValidationResult.Valid
+        coEvery { backupReader.readModulePayloads(backupUri, any()) } returns Result.success(
+            mapOf(BackupSection.FAVORITES.key to "[]")
+        )
+        every {
+            validationPipeline.validateModulePayload(BackupSection.FAVORITES, any(), any())
+        } returns BackupValidationResult.Invalid(
+            listOf(ValidationError(code = "CHECKSUM_MISMATCH", message = "Checksum mismatch for module 'favorites'."))
+        )
+
+        val result = manager.inspectBackup(backupUri)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("Checksum mismatch"))
     }
 
     @Test

@@ -23,6 +23,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import androidx.core.net.toUri
 import com.theveloper.pixelplay.data.database.FavoritesDao
+import com.theveloper.pixelplay.data.database.LibraryIdSpace
 import com.theveloper.pixelplay.data.database.MusicDao
 import com.theveloper.pixelplay.data.database.SearchHistoryDao
 import com.theveloper.pixelplay.data.database.SearchHistoryEntity
@@ -101,7 +102,6 @@ class MusicRepositoryImpl @Inject constructor(
     private val telegramDao: TelegramDao,
     private val telegramCacheManagerProvider: Lazy<com.theveloper.pixelplay.data.telegram.TelegramCacheManager>,
     private val telegramRepositoryProvider: Lazy<com.theveloper.pixelplay.data.telegram.TelegramRepository>,
-    private val songRepository: SongRepository,
     private val favoritesDao: FavoritesDao,
     private val artistImageRepository: ArtistImageRepository,
     private val folderTreeBuilder: FolderTreeBuilder,
@@ -247,7 +247,32 @@ class MusicRepositoryImpl @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun getPaginatedSongs(sortOption: SortOption, storageFilter: com.theveloper.pixelplay.data.model.StorageFilter): Flow<PagingData<Song>> {
-        return songRepository.getPaginatedSongs(sortOption, storageFilter)
+        return combine(
+            userPreferencesRepository.allowedDirectoriesFlow,
+            userPreferencesRepository.blockedDirectoriesFlow
+        ) { allowedDirs, blockedDirs ->
+            allowedDirs to blockedDirs
+        }.flatMapLatest { (allowedDirs, blockedDirs) ->
+            flow {
+                val (allowedParentDirs, applyDirectoryFilter) =
+                    computeAllowedDirs(allowedDirs, blockedDirs)
+                emit(
+                    Pager(
+                        config = defaultLibraryPagingConfig,
+                        pagingSourceFactory = {
+                            musicDao.getSongsPaginated(
+                                allowedParentDirs = allowedParentDirs,
+                                applyDirectoryFilter = applyDirectoryFilter,
+                                sortOrder = sortOption.storageKey,
+                                filterMode = storageFilter.toFilterMode()
+                            )
+                        }
+                    ).flow
+                )
+            }.flatMapLatest { it }
+        }.map { pagingData ->
+            pagingData.map { entity -> entity.toSong() }
+        }.flowOn(Dispatchers.IO)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -320,11 +345,41 @@ class MusicRepositoryImpl @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun getPaginatedFavoriteSongs(sortOption: SortOption, storageFilter: StorageFilter): Flow<PagingData<Song>> {
-        return songRepository.getPaginatedFavoriteSongs(sortOption, storageFilter)
+        return combine(
+            userPreferencesRepository.allowedDirectoriesFlow,
+            userPreferencesRepository.blockedDirectoriesFlow
+        ) { allowedDirs, blockedDirs ->
+            allowedDirs to blockedDirs
+        }.flatMapLatest { (allowedDirs, blockedDirs) ->
+            flow {
+                val (allowedParentDirs, applyDirectoryFilter) =
+                    computeAllowedDirs(allowedDirs, blockedDirs)
+                emit(
+                    Pager(
+                        config = defaultLibraryPagingConfig,
+                        pagingSourceFactory = {
+                            musicDao.getFavoriteSongsPaginated(
+                                allowedParentDirs = allowedParentDirs,
+                                applyDirectoryFilter = applyDirectoryFilter,
+                                sortOrder = sortOption.storageKey,
+                                filterMode = storageFilter.toFilterMode()
+                            )
+                        }
+                    ).flow
+                )
+            }.flatMapLatest { it }
+        }.map { pagingData ->
+            pagingData.map { entity -> entity.toSong().copy(isFavorite = true) }
+        }.flowOn(Dispatchers.IO)
     }
 
-    override suspend fun getFavoriteSongsOnce(storageFilter: StorageFilter): List<Song> {
-        return songRepository.getFavoriteSongsOnce(storageFilter)
+    override suspend fun getFavoriteSongsOnce(storageFilter: StorageFilter): List<Song> = withContext(Dispatchers.IO) {
+        val filter = cachedDirFilter.value
+        musicDao.getFavoriteSongsList(
+            allowedParentDirs = filter.allowedParentDirs,
+            applyDirectoryFilter = filter.applyFilter,
+            filterMode = storageFilter.toFilterMode()
+        ).map { entity -> entity.toSong().copy(isFavorite = true) }
     }
 
     override suspend fun getFavoriteSongsPage(
@@ -345,11 +400,29 @@ class MusicRepositoryImpl @Inject constructor(
     }
 
     override fun getFavoriteSongCountFlow(storageFilter: StorageFilter): Flow<Int> {
-        return songRepository.getFavoriteSongCountFlow(storageFilter)
+        return combine(
+            userPreferencesRepository.allowedDirectoriesFlow,
+            userPreferencesRepository.blockedDirectoriesFlow
+        ) { allowedDirs, blockedDirs ->
+            allowedDirs to blockedDirs
+        }.flatMapLatest { (allowedDirs, blockedDirs) ->
+            flow {
+                val (allowedParentDirs, applyDirectoryFilter) =
+                    computeAllowedDirs(allowedDirs, blockedDirs)
+                emit(Pair(allowedParentDirs, applyDirectoryFilter))
+            }.flatMapLatest { (allowedDirs, applyFilter) ->
+                musicDao.getFavoriteSongCount(
+                    allowedParentDirs = allowedDirs,
+                    applyDirectoryFilter = applyFilter,
+                    filterMode = storageFilter.toFilterMode()
+                )
+            }
+        }.flowOn(Dispatchers.IO)
     }
 
     override fun getSongCountFlow(): Flow<Int> {
-        return musicDao.getSongCount().distinctUntilChanged()
+        // 与 getAudioFiles / getSongCount 同口径：带目录过滤，避免屏蔽目录里的歌被计入
+        return getSongCount()
     }
 
     override fun getCloudSongCountFlow(): Flow<Int> {
@@ -608,20 +681,23 @@ class MusicRepositoryImpl @Inject constructor(
         if (query.isBlank()) return flowOf(emptyList())
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
-            userPreferencesRepository.blockedDirectoriesFlow
-        ) { allowedDirs, blockedDirs ->
-            allowedDirs to blockedDirs
-        }.flatMapLatest { (allowedDirs, blockedDirs) ->
+            userPreferencesRepository.blockedDirectoriesFlow,
+            userPreferencesRepository.hideLocalMediaFlow,
+            effectiveFilterState
+        ) { allowedDirs, blockedDirs, hideLocal, storageFilter ->
+            SearchContext(allowedDirs, blockedDirs, resolveEffectiveFilter(storageFilter, hideLocal))
+        }.flatMapLatest { ctx ->
             flow {
                 val (allowedParentDirs, applyDirectoryFilter) =
-                    computeAllowedDirs(allowedDirs, blockedDirs)
+                    computeAllowedDirs(ctx.allowedDirs, ctx.blockedDirs)
                 emit(
                     musicDao.searchSongsLimited(
                         query = query,
                         allowedParentDirs = allowedParentDirs,
                         applyDirectoryFilter = applyDirectoryFilter,
                         limit = SEARCH_RESULTS_LIMIT,
-                        titleOnly = titleOnly
+                        titleOnly = titleOnly,
+                        filterMode = ctx.filter.toFilterMode()
                     )
                 )
             }.flatMapLatest { it }
@@ -633,17 +709,75 @@ class MusicRepositoryImpl @Inject constructor(
 
     override fun searchAlbums(query: String, minTracks: Int): Flow<List<Album>> {
         if (query.isBlank()) return flowOf(emptyList())
-        return musicDao.searchAlbums(query, emptyList(), false, minTracks).map { entities ->
+        return combine(
+            userPreferencesRepository.allowedDirectoriesFlow,
+            userPreferencesRepository.blockedDirectoriesFlow,
+            userPreferencesRepository.hideLocalMediaFlow,
+            effectiveFilterState
+        ) { allowedDirs, blockedDirs, hideLocal, storageFilter ->
+            SearchContext(allowedDirs, blockedDirs, resolveEffectiveFilter(storageFilter, hideLocal))
+        }.flatMapLatest { ctx ->
+            flow {
+                val (allowedParentDirs, applyDirectoryFilter) =
+                    computeAllowedDirs(ctx.allowedDirs, ctx.blockedDirs)
+                emit(
+                    musicDao.searchAlbums(
+                        query = query,
+                        allowedParentDirs = allowedParentDirs,
+                        applyDirectoryFilter = applyDirectoryFilter,
+                        minTracks = minTracks,
+                        filterMode = ctx.filter.toFilterMode()
+                    )
+                )
+            }.flatMapLatest { it }
+        }.map { entities ->
             entities.map { it.toAlbum() }
         }.flowOn(Dispatchers.IO)
     }
 
     override fun searchArtists(query: String): Flow<List<Artist>> {
         if (query.isBlank()) return flowOf(emptyList())
-        return musicDao.searchArtists(query, emptyList(), false).map { entities ->
+        return combine(
+            userPreferencesRepository.allowedDirectoriesFlow,
+            userPreferencesRepository.blockedDirectoriesFlow,
+            userPreferencesRepository.hideLocalMediaFlow,
+            effectiveFilterState
+        ) { allowedDirs, blockedDirs, hideLocal, storageFilter ->
+            SearchContext(allowedDirs, blockedDirs, resolveEffectiveFilter(storageFilter, hideLocal))
+        }.flatMapLatest { ctx ->
+            flow {
+                val (allowedParentDirs, applyDirectoryFilter) =
+                    computeAllowedDirs(ctx.allowedDirs, ctx.blockedDirs)
+                emit(
+                    musicDao.searchArtists(
+                        query = query,
+                        allowedParentDirs = allowedParentDirs,
+                        applyDirectoryFilter = applyDirectoryFilter,
+                        filterMode = ctx.filter.toFilterMode()
+                    )
+                )
+            }.flatMapLatest { it }
+        }.map { entities ->
             entities.map { it.toArtist() }
         }.flowOn(Dispatchers.IO)
     }
+
+    private data class SearchContext(
+        val allowedDirs: Set<String>,
+        val blockedDirs: Set<String>,
+        val filter: StorageFilter
+    )
+
+    /** 当前存储过滤（由 LibraryStateHolder 在用户切换时写入；默认 ALL）。 */
+    @Volatile
+    private var effectiveFilterState = kotlinx.coroutines.flow.MutableStateFlow(StorageFilter.ALL)
+
+    override fun setActiveStorageFilter(filter: StorageFilter) {
+        effectiveFilterState.value = filter
+    }
+
+    private fun resolveEffectiveFilter(filter: StorageFilter, hideLocal: Boolean): StorageFilter =
+        if (hideLocal) StorageFilter.ONLINE else filter
 
     override suspend fun searchPlaylists(query: String): List<Playlist> {
         if (query.isBlank()) return emptyList()
@@ -959,38 +1093,49 @@ class MusicRepositoryImpl @Inject constructor(
     }
 
     private fun buildCloudContentUri(song: com.theveloper.pixelplay.data.lx.LxSongInfo): String {
-        // Bilibili 播放 URL 会过期，使用自定义 scheme 让播放器在播放时重新解析。
-        if (song.source == "bilibili" && song.extra.startsWith("bilibili://")) {
-            return song.extra
-        }
-        val json = org.json.JSONObject().apply {
-            put("id", song.id)
-            put("songmid", song.songmid)
-            put("hash", song.hash)
-            put("name", song.name)
-            put("singer", song.singer)
-            put("artistIds", song.artistIds)
-            put("album", song.albumName)
-            put("pic", song.pic)
-            put("duration", song.duration)
-            if (song.source.isNotBlank()) {
-                put("source", song.source)
-            }
-        }.toString()
-        return "cloud://lx/" + java.net.URLEncoder.encode(json, "UTF-8")
+        val source = LibraryIdSpace.normalizeSource(song.source)
+        val platformId = LibraryIdSpace.platformIdFor(source, song)
+        return LibraryIdSpace.contentUriFor(source, platformId, song)
     }
 
-    override suspend fun saveCloudSong(songInfo: com.theveloper.pixelplay.data.lx.LxSongInfo): Long = withContext(Dispatchers.IO) {
-        // Step 1: 使用稳定的 hash 值作为歌曲 ID，确保与 LxMusicViewModel.getStableSongId() 一致
-        val songArtistName = songInfo.singer.ifBlank { "Unknown Artist" }
-        val neteaseId = songInfo.id.toLongOrNull()
-        val isNeteaseSong = neteaseId != null && neteaseId > 0 &&
-                (songInfo.source == "" || songInfo.source == "wy")
+    /**
+     * 统一在线歌曲身份查找：按 (cloud_source, cloud_id) → content URI → 历史稳定哈希 ID /
+     * 旧网易云负偏移 ID 依次查找，避免同一首歌在媒体库中出现多行。
+     */
+    private suspend fun findExistingCloudSong(
+        source: String,
+        platformId: String,
+        contentUri: String,
+        legacyIds: List<Long>
+    ): SongEntity? {
+        if (platformId.isNotBlank()) {
+            musicDao.getSongByCloudIdentity(source, platformId)?.let { return it }
+        }
+        if (contentUri.isNotBlank()) {
+            musicDao.getSongByContentUri(contentUri)?.let { return it }
+        }
+        // 旧数据：cloud_source/cloud_id 为空但 content_uri 相同（或旧 hash id）
+        for (id in legacyIds) {
+            if (id == 0L) continue
+            musicDao.getSongEntityByIdOnce(id)?.let { return it }
+        }
+        return null
+    }
 
-        // ⚡ 网易云歌曲：歌手直接采用网易云返回的数据（singer 按"、"连接、artistIds 按","连接且
-        //    一一对应），不经过 parseArtistNames 的本地暴力分割（[,/&;+、] 会把歌手名里的
-        //    特殊字符误切，导致歌手名与真实 artistIds 错位 → 多歌手时第二歌手跳转到第一歌手主页）。
-        //    非网易云歌曲保持原有本地拆分。
+    private suspend fun upsertCloudSongEntity(
+        songInfo: com.theveloper.pixelplay.data.lx.LxSongInfo,
+        source: String,
+        platformId: String,
+        contentUri: String,
+        legacyIds: List<Long>,
+        overrideSourceType: Int? = null,
+        overrideParentDir: String? = null,
+        isRadio: Boolean = false,
+    ): Long {
+        val normalizedSource = LibraryIdSpace.normalizeSource(source)
+        val songArtistName = songInfo.singer.ifBlank { "Unknown Artist" }
+        val isNeteaseSong = normalizedSource == "wy"
+
         val artistNames = if (isNeteaseSong) {
             com.theveloper.pixelplay.data.stream.CloudMusicUtils.parseNeteaseArtistNames(songArtistName)
         } else {
@@ -1006,12 +1151,20 @@ class MusicRepositoryImpl @Inject constructor(
             )
         }
         val artistId = artistRefs.first().id
-        val albumId = stablePositiveHash("lx_album_" + songInfo.albumName.ifBlank { songInfo.name })
-        val songId = stablePositiveHash("lx_song_" + songInfo.id + "|" + songInfo.name + "|" + songInfo.singer)
+        val albumId = LibraryIdSpace.albumIdFor(
+            normalizedSource,
+            songInfo.albumName.ifBlank { songInfo.name }.ifBlank { "Unknown Album" }
+        )
+        val canonicalSongId = LibraryIdSpace.songIdFor(normalizedSource, platformId)
+        val existing = findExistingCloudSong(normalizedSource, platformId, contentUri, legacyIds)
+        val songId = existing?.id ?: canonicalSongId
 
         val now = System.currentTimeMillis()
+        val albumTitle = songInfo.albumName.ifBlank { songInfo.name }.ifBlank { "Unknown Album" }
+        val sourceType = overrideSourceType ?: LibraryIdSpace.sourceTypeFor(normalizedSource)
+        val parentDir = overrideParentDir ?: LibraryIdSpace.parentDirFor(normalizedSource)
+        val durationMs = LibraryIdSpace.normalizeDurationMs(normalizedSource, songInfo.duration)
 
-        // Artists: 全部音乐人建实体（insertArtists 会按 ID merge，保留已存在的封面等）
         musicDao.insertArtists(
             artistRefs.map { ref ->
                 com.theveloper.pixelplay.data.database.ArtistEntity(
@@ -1022,56 +1175,49 @@ class MusicRepositoryImpl @Inject constructor(
                 )
             }
         )
-
-        // Album
-        val albumEntity = com.theveloper.pixelplay.data.database.AlbumEntity(
-            id = albumId,
-            title = songInfo.albumName.ifBlank { songInfo.name },
-            artistName = songInfo.singer.ifBlank { "Unknown Artist" },
-            artistId = artistId,
-            albumArtUriString = songInfo.pic.ifBlank { null },
-            songCount = 1,
-            dateAdded = now,
-            year = 0
+        musicDao.insertAlbums(
+            listOf(
+                com.theveloper.pixelplay.data.database.AlbumEntity(
+                    id = albumId,
+                    title = albumTitle,
+                    artistName = songArtistName,
+                    artistId = artistId,
+                    albumArtUriString = songInfo.pic.ifBlank { null },
+                    songCount = 1,
+                    dateAdded = now,
+                    year = 0
+                )
+            )
         )
-        musicDao.insertAlbums(listOf(albumEntity))
 
-        // Song: 如果 ID 是纯数字且 source 为 "wy"（网易云），
-        // 使用 netease://{id} 格式走 neteaseStreamProxy 官方 API 获取播放 URL。
-        // 否则使用 cloud://lx/{json} 走 lxJsEngine 解析。
-        val contentUri = if (isNeteaseSong) {
-            "netease://$neteaseId"
-        } else {
-            buildCloudContentUri(songInfo)
-        }
         val songEntity = com.theveloper.pixelplay.data.database.SongEntity(
             id = songId,
-            title = songInfo.name,
+            title = songInfo.name.ifBlank { existing?.title.orEmpty() },
             artistName = songArtistName,
             artistId = artistId,
             albumArtist = songInfo.singer.ifBlank { null },
-            albumName = songInfo.albumName.ifBlank { songInfo.name },
+            albumName = albumTitle,
             albumId = albumId,
             contentUriString = contentUri,
-            albumArtUriString = songInfo.pic.ifBlank { null },
-            // 内置源（tx/kg/mg/kw）LxSongInfo.duration 是秒；网易云等为毫秒；数据库统一毫秒
-            duration = if (songInfo.source in setOf("tx", "kg", "mg", "kw")) {
-                songInfo.duration * 1000L
-            } else {
-                songInfo.duration
-            },
-            genre = null,
-            filePath = contentUri,
-            parentDirectoryPath = "cloud",
-            dateAdded = now,
-            sourceType = if (isNeteaseSong) com.theveloper.pixelplay.data.database.SourceType.NETEASE
-            else com.theveloper.pixelplay.data.database.SourceType.CLOUD_LX,
-            // 多歌手支持：拆分成独立音乐人（第一个为主歌手），歌手页/详情按此展示
-            artistsJson = com.theveloper.pixelplay.data.database.serializeArtistRefs(artistRefs)
+            albumArtUriString = songInfo.pic.ifBlank { existing?.albumArtUriString },
+            duration = durationMs,
+            genre = existing?.genre ?: LibraryIdSpace.genreFor(normalizedSource),
+            filePath = existing?.localFilePath ?: contentUri,
+            parentDirectoryPath = existing?.parentDirectoryPath?.takeIf {
+                it.isNotBlank() && it != "cloud" && it != "radio"
+            } ?: parentDir,
+            dateAdded = existing?.dateAdded?.takeIf { it > 0L } ?: now,
+            dateModified = existing?.dateModified ?: 0L,
+            sourceType = sourceType,
+            artistsJson = com.theveloper.pixelplay.data.database.serializeArtistRefs(artistRefs),
+            isFavorite = existing?.isFavorite ?: false,
+            cloudSource = normalizedSource,
+            cloudId = platformId.takeIf { it.isNotBlank() },
+            isUserSaved = true,
+            localFilePath = existing?.localFilePath
         )
         musicDao.insertSongs(listOf(songEntity))
-        // 建立 song_artist_cross_ref 关联（音乐人列表与音乐人详情均依赖该联表）：
-        // 全部歌手都建关联，保证多歌手歌曲在每个歌手名下都能找到
+        musicDao.deleteCrossRefsBySongIds(listOf(songId))
         musicDao.insertSongArtistCrossRefs(
             artistRefs.map { ref ->
                 com.theveloper.pixelplay.data.database.SongArtistCrossRef(
@@ -1081,13 +1227,39 @@ class MusicRepositoryImpl @Inject constructor(
                 )
             }
         )
+        return songId
+    }
 
-        songId
+    override suspend fun saveCloudSong(songInfo: com.theveloper.pixelplay.data.lx.LxSongInfo): Long = withContext(Dispatchers.IO) {
+        val source = LibraryIdSpace.normalizeSource(songInfo.source)
+        val platformId = LibraryIdSpace.platformIdFor(source, songInfo)
+        val contentUri = LibraryIdSpace.contentUriFor(source, platformId, songInfo)
+        val legacyIds = buildList {
+            add(stablePositiveHash("lx_song_" + songInfo.id + "|" + songInfo.name + "|" + songInfo.singer))
+            add(LibraryIdSpace.songIdFor(source, platformId))
+            val numeric = songInfo.id.toLongOrNull()
+            if (source == "wy" && numeric != null && numeric > 0) {
+                add(-(3_000_000_000_000L + numeric))
+            }
+        }
+        upsertCloudSongEntity(
+            songInfo = songInfo,
+            source = source,
+            platformId = platformId,
+            contentUri = contentUri,
+            legacyIds = legacyIds
+        )
     }
 
     override suspend fun isCloudSongSaved(songInfo: com.theveloper.pixelplay.data.lx.LxSongInfo): Boolean = withContext(Dispatchers.IO) {
-        val songId = stablePositiveHash("lx_song_" + songInfo.id + "|" + songInfo.name + "|" + songInfo.singer)
-        musicDao.getSongByIdOnce(songId) != null
+        val source = LibraryIdSpace.normalizeSource(songInfo.source)
+        val platformId = LibraryIdSpace.platformIdFor(source, songInfo)
+        val contentUri = LibraryIdSpace.contentUriFor(source, platformId, songInfo)
+        val legacyIds = listOf(
+            stablePositiveHash("lx_song_" + songInfo.id + "|" + songInfo.name + "|" + songInfo.singer),
+            LibraryIdSpace.songIdFor(source, platformId)
+        )
+        findExistingCloudSong(source, platformId, contentUri, legacyIds) != null
     }
 
     private fun buildCloudContentUriBasic(title: String, artist: String, album: String?): String {
@@ -1143,112 +1315,72 @@ class MusicRepositoryImpl @Inject constructor(
         val cleanArtist = artist.ifBlank { "Unknown Artist" }
         val cleanAlbum = album?.ifBlank { cleanTitle } ?: cleanTitle
 
-        val artistId = stablePositiveHash("lx_artist_" + cleanArtist)
-        val albumId = stablePositiveHash("lx_album_" + cleanAlbum)
-        val songId = stablePositiveHash("lx_song_cloud|" + cleanTitle + "|" + cleanArtist)
-
-        val now = System.currentTimeMillis()
-
-        // Artist
-        musicDao.insertArtists(
-            listOf(
-                com.theveloper.pixelplay.data.database.ArtistEntity(
-                    id = artistId,
-                    name = cleanArtist,
-                    trackCount = 1
-                )
-            )
+        // 识别可用的平台身份：网易云 ID / 电台 URL / 其它 → cloud://lx 占位
+        val extractedNetease = neteaseIdRaw ?: directPlayUrl?.let { extractNeteaseIdFromUrl(it) }
+        val source = when {
+            isRadio -> "radio"
+            extractedNetease != null && extractedNetease > 0L -> "wy"
+            else -> "lx"
+        }
+        val platformId = when {
+            isRadio -> directPlayUrl?.takeIf { it.isNotBlank() } ?: "radio_$cleanTitle|$cleanArtist"
+            extractedNetease != null && extractedNetease > 0L -> extractedNetease.toString()
+            else -> "basic_${cleanTitle}_${cleanArtist}"
+        }
+        val placeholder = com.theveloper.pixelplay.data.lx.LxSongInfo(
+            id = platformId,
+            songmid = platformId,
+            hash = platformId,
+            name = cleanTitle,
+            singer = cleanArtist,
+            albumName = cleanAlbum,
+            duration = duration,
+            pic = albumArt.orEmpty(),
+            source = source
         )
-
-        // Album
-        musicDao.insertAlbums(
-            listOf(
-                com.theveloper.pixelplay.data.database.AlbumEntity(
-                    id = albumId,
-                    title = cleanAlbum,
-                    artistName = cleanArtist,
-                    artistId = artistId,
-                    albumArtUriString = albumArt,
-                    songCount = 1,
-                    dateAdded = now,
-                    year = 0
-                )
-            )
-        )
-
-        // Song
-        // 优先级（确保存储的 URI 总是可动态解析，而非会过期的 HTTP URL）：
-        // 0. 广播电台 → 直接保留 http(s) 实时流地址（contentUriString 即播放 URL，path 与之相同）
-        // 1. 有 neteaseIdRaw → 用 netease://{neteaseIdRaw}（通过 neteaseStreamProxy 动态解析）
-        // 2. directPlayUrl 含网易云模式（music.163.com / ?id=）→ 提取 id → netease://{id}
-        // 3. 其它情况 → cloud://lx/basic_...（通过 lxJsEngine 按歌名/歌手重新获取）
-        val contentUri = when {
-            isRadio -> directPlayUrl ?: buildCloudContentUriBasic(cleanTitle, cleanArtist, cleanAlbum)
-            neteaseIdRaw != null -> {
-                "netease://$neteaseIdRaw"
-            }
-            !directPlayUrl.isNullOrBlank() -> {
-                val extracted = extractNeteaseIdFromUrl(directPlayUrl)
-                if (extracted != null) "netease://$extracted"
-                else buildCloudContentUriBasic(cleanTitle, cleanArtist, cleanAlbum)
-            }
-            else -> {
-                buildCloudContentUriBasic(cleanTitle, cleanArtist, cleanAlbum)
+        val contentUri = if (isRadio && !directPlayUrl.isNullOrBlank()) {
+            directPlayUrl
+        } else {
+            LibraryIdSpace.contentUriFor(source, platformId, placeholder)
+        }
+        val legacyIds = buildList {
+            add(stablePositiveHash("lx_song_cloud|" + cleanTitle + "|" + cleanArtist))
+            if (extractedNetease != null && extractedNetease > 0L) {
+                add(LibraryIdSpace.songIdFor("wy", extractedNetease.toString()))
             }
         }
-        val songEntity = com.theveloper.pixelplay.data.database.SongEntity(
-            id = songId,
-            title = cleanTitle,
-            artistName = cleanArtist,
-            artistId = artistId,
-            albumArtist = cleanArtist,
-            albumName = cleanAlbum,
-            albumId = albumId,
-            contentUriString = contentUri,
-            albumArtUriString = albumArt,
-            duration = duration,
-            genre = null,
-            filePath = contentUri,
-            parentDirectoryPath = if (isRadio) "radio" else "cloud",
-            dateAdded = now,
-            sourceType = com.theveloper.pixelplay.data.database.SourceType.CLOUD_LX,
-            // 写入 artistsJson，保证在线歌曲也能解析出音乐人
-            artistsJson = com.theveloper.pixelplay.data.database.serializeArtistRefs(
-                listOf(
-                    com.theveloper.pixelplay.data.model.ArtistRef(
-                        id = artistId,
-                        name = cleanArtist,
-                        isPrimary = true
-                    )
-                )
-            )
+        upsertCloudSongEntity(
+            songInfo = placeholder,
+            source = source,
+            platformId = platformId,
+            contentUri = contentUri,
+            legacyIds = legacyIds,
+            overrideSourceType = when {
+                isRadio -> com.theveloper.pixelplay.data.database.SourceType.CLOUD_LX
+                extractedNetease != null && extractedNetease > 0L -> com.theveloper.pixelplay.data.database.SourceType.NETEASE
+                else -> com.theveloper.pixelplay.data.database.SourceType.CLOUD_LX
+            },
+            overrideParentDir = if (isRadio) "radio" else null,
+            isRadio = isRadio
         )
-        musicDao.insertSongs(listOf(songEntity))
-        // 建立 song_artist_cross_ref 关联（音乐人列表与音乐人详情均依赖该联表）
-        musicDao.insertSongArtistCrossRefs(
-            listOf(
-                com.theveloper.pixelplay.data.database.SongArtistCrossRef(
-                    songId = songId,
-                    artistId = artistId,
-                    isPrimary = true
-                )
-            )
-        )
-
-        songId
     }
 
     override suspend fun getCloudSongIdByTitleArtist(title: String, artist: String): String? = withContext(Dispatchers.IO) {
         val cleanTitle = title.ifBlank { "" }
         val cleanArtist = artist.ifBlank { "" }
         if (cleanTitle.isBlank()) return@withContext null
-        // First try exact match via dedicated DAO query
+        // 统一云歌表（任意 source_type != 0）精确匹配
         val directMatch = if (cleanArtist.isNotBlank()) {
-            musicDao.getCloudSongByTitleArtist(cleanTitle, cleanArtist)
+            musicDao.getAnyCloudSongByTitleArtist(cleanTitle, cleanArtist)?.id
         } else {
             null
         }
         if (directMatch != null) return@withContext directMatch.toString()
+
+        // 兼容旧逻辑：source_type = 7 的按歌名+歌手查找
+        if (cleanArtist.isNotBlank()) {
+            musicDao.getCloudSongByTitleArtist(cleanTitle, cleanArtist)?.let { return@withContext it.toString() }
+        }
 
         // Fallback: try the stable hash from same algorithm used when saving
         val hashId = stablePositiveHash("lx_song_cloud|" + cleanTitle + "|" + cleanArtist)
@@ -1437,7 +1569,8 @@ class MusicRepositoryImpl @Inject constructor(
     )
 
     override suspend fun deleteById(id: Long) {
-        musicDao.deleteById(id)
+        // 统一删除：清理 songs / favorites / lyrics / 关联并清理孤儿专辑/歌手
+        musicDao.deleteSongExplicitly(id)
     }
 
     override suspend fun clearTelegramData() {

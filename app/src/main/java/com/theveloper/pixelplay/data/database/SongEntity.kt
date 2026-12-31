@@ -41,6 +41,9 @@ object SourceType {
 
     /** Checks whether a content URI belongs to a cloud/JS-engine song that needs dynamic URL resolution. */
     fun isCloudLxUri(uri: String): Boolean = uri.startsWith("cloud://lx/")
+
+    /** Whether the integer source type represents an online/cloud song. */
+    fun isOnlineSource(sourceType: Int): Boolean = sourceType != LOCAL
 }
 
 @Entity(
@@ -58,6 +61,7 @@ object SourceType {
         Index(value = ["date_modified"], unique = false),
         Index(value = ["duration"], unique = false),
         Index(value = ["source_type"], unique = false),
+        Index(value = ["cloud_source", "cloud_id"], unique = false),
         Index(value = ["parent_directory_path", "source_type", "album_id"], unique = false),
         Index(value = ["parent_directory_path", "source_type", "id"], unique = false)
     ],
@@ -105,7 +109,15 @@ data class SongEntity(
     @ColumnInfo(name = "telegram_chat_id") val telegramChatId: Long? = null,
     @ColumnInfo(name = "telegram_file_id") val telegramFileId: Int? = null,
     @ColumnInfo(name = "artists_json") val artistsJson: String? = null,
-    @ColumnInfo(name = "source_type", defaultValue = "0") val sourceType: Int = SourceType.LOCAL
+    @ColumnInfo(name = "source_type", defaultValue = "0") val sourceType: Int = SourceType.LOCAL,
+    /** 统一云歌曲来源键（wy/tx/kg/kw/mg/bilibili/...），本地歌曲为 null */
+    @ColumnInfo(name = "cloud_source") val cloudSource: String? = null,
+    /** 统一云歌曲平台内 ID（网易云 id / QQ songmid / 酷狗 hash ...） */
+    @ColumnInfo(name = "cloud_id") val cloudId: String? = null,
+    /** 用户主动保存/收藏的云歌曲：云歌单同步清理时受保护 */
+    @ColumnInfo(name = "is_user_saved", defaultValue = "0") val isUserSaved: Boolean = false,
+    /** 已下载到本地的文件路径（SAF content:// 或绝对路径）；播放时优先使用 */
+    @ColumnInfo(name = "local_file_path") val localFilePath: String? = null
 ) {
     /**
      * 名称的拼音排序键（ICU CollationKey 字节串）。
@@ -190,7 +202,11 @@ private fun SongEntity.toSongInternal(artists: List<ArtistRef>): Song {
         } else null,
         mimeType = this.mimeType,
         bitrate = this.bitrate,
-        sampleRate = this.sampleRate
+        sampleRate = this.sampleRate,
+        sourceType = this.sourceType,
+        cloudSource = this.cloudSource,
+        cloudId = this.cloudId,
+        localFilePath = this.localFilePath
     )
 }
 
@@ -283,7 +299,10 @@ fun Song.toEntity(filePathFromMediaStore: String, parentDirFromMediaStore: Strin
         mimeType = this.mimeType,
         bitrate = this.bitrate,
         sampleRate = this.sampleRate,
-        sourceType = SourceType.fromContentUri(this.contentUriString)
+        sourceType = SourceType.fromContentUri(this.contentUriString),
+        cloudSource = LibraryIdSpace.parseCloudIdentity(this.contentUriString)?.first,
+        cloudId = LibraryIdSpace.parseCloudIdentity(this.contentUriString)?.second,
+        localFilePath = this.localFilePath
     )
 }
 
@@ -323,6 +342,8 @@ fun Song.toEntityWithoutPaths(): SongEntity {
         mimeType = this.mimeType,
         bitrate = this.bitrate,
         sampleRate = this.sampleRate,
-        sourceType = SourceType.fromContentUri(this.contentUriString)
+        sourceType = SourceType.fromContentUri(this.contentUriString),
+        cloudSource = LibraryIdSpace.parseCloudIdentity(this.contentUriString)?.first,
+        cloudId = LibraryIdSpace.parseCloudIdentity(this.contentUriString)?.second
     )
 }

@@ -242,14 +242,8 @@ private fun extractTtfFromZip(zipFile: File, target: File): Boolean {
     }
 }
 
-/** 字体下载的 GitHub 加速镜像（顺序即尝试顺序，官方原地址自动补在末尾兜底） */
-private val FONT_DOWNLOAD_MIRRORS = listOf(
-    "https://ghproxy.net/",
-    "https://mirror.ghproxy.com/",
-    "https://gh-proxy.com/",
-    "https://ghproxy.homeboyc.cn/",
-    "https://github.akams.cn/"
-)
+/** 字体下载的 GitHub 加速镜像（统一维护在 DownloadMirrors；顺序即尝试顺序，官方原地址自动补在末尾兜底） */
+private val FONT_DOWNLOAD_MIRRORS = com.theveloper.pixelplay.data.net.DownloadMirrors.githubPrefixes
 
 fun isCustomFontKey(key: String): Boolean = key.startsWith(CUSTOM_FONT_PREFIX)
 

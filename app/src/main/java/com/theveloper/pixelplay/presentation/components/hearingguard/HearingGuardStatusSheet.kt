@@ -8,10 +8,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Settings
@@ -28,6 +29,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -80,6 +82,7 @@ fun HearingGuardStatusSheet(
     AppBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -95,10 +98,11 @@ fun HearingGuardStatusSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // 状态图标块：圆角方块（与其它面板的图标块同一套设计），状态色 16% 着色
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
+                        .size(48.dp)
+                        .clip(ShapeCache.smooth16)
                         .background(ticket.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -109,11 +113,11 @@ fun HearingGuardStatusSheet(
                         modifier = Modifier.size(26.dp)
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = localizedStringResource(R.string.ui_pixel_guardian),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = colors.onSurface
                     )
@@ -153,14 +157,14 @@ fun HearingGuardStatusSheet(
 
                 // ── 今日听音状态卡 ──
                 Card(
-                    shape = ShapeCache.smooth16,
+                    shape = ShapeCache.smooth24,
                     colors = CardDefaults.cardColors(
                         containerColor = colors.surfaceContainer
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
@@ -207,32 +211,44 @@ fun HearingGuardStatusSheet(
                     }
                 }
 
-                // ── 听音状态三项 ──
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                // ── 听音状态三项：合并为一张三栏卡，栏间细分隔线 ──
+                Card(
+                    shape = ShapeCache.smooth24,
+                    colors = CardDefaults.cardColors(
+                        containerColor = colors.surfaceContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    StatMetric(
-                        label = AppLocaleManager.getString(R.string.ui_this_session),
-                        value = "${(state.currentSessionMs / 60_000L).toInt().coerceAtLeast(0)}",
-                        suffix = "min",
-                        tint = if (state.sessionProgress >= 0.9f) colors.error else colors.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatMetric(
-                        label = AppLocaleManager.getString(R.string.ui_session_limit),
-                        value = "${plan.sessionLimitMinutes}",
-                        suffix = "min",
-                        tint = colors.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatMetric(
-                        label = AppLocaleManager.getString(R.string.ui_daily_limit_e95f837),
-                        value = "${plan.dailyLimitMinutes}",
-                        suffix = "min",
-                        tint = colors.primary,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatMetric(
+                            label = AppLocaleManager.getString(R.string.ui_this_session),
+                            value = "${(state.currentSessionMs / 60_000L).toInt().coerceAtLeast(0)}",
+                            suffix = "min",
+                            tint = if (state.sessionProgress >= 0.9f) colors.error else colors.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatDivider()
+                        StatMetric(
+                            label = AppLocaleManager.getString(R.string.ui_session_limit),
+                            value = "${plan.sessionLimitMinutes}",
+                            suffix = "min",
+                            tint = colors.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatDivider()
+                        StatMetric(
+                            label = AppLocaleManager.getString(R.string.ui_daily_limit_e95f837),
+                            value = "${plan.dailyLimitMinutes}",
+                            suffix = "min",
+                            tint = colors.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -277,18 +293,33 @@ private fun SetupHint(onSettings: () -> Unit) {
                 color = colors.onPrimaryContainer,
                 modifier = Modifier.weight(1f)
             )
-            Text(
-                text = localizedStringResource(R.string.ui_open_settings),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { onSettings() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+            Spacer(Modifier.width(10.dp))
+            // 「去设置」：小号填充色调按钮（此前是裸文字，点击区域太小）
+            FilledTonalButton(
+                onClick = onSettings,
+                modifier = Modifier.height(36.dp),
+                shape = ShapeCache.smoothPill,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+            ) {
+                Text(
+                    text = localizedStringResource(R.string.ui_open_settings),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
+}
+
+/** 三栏统计卡里的竖向分隔线 */
+@Composable
+private fun StatDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(40.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant)
+    )
 }
 
 @Composable
@@ -300,38 +331,29 @@ private fun StatMetric(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    Card(
-        shape = ShapeCache.smooth16,
-        colors = CardDefaults.cardColors(
-            containerColor = colors.surfaceContainer
-        ),
-        modifier = modifier
+    // 三项合并在同一张卡里，这里只负责画自己这一栏
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = tint,
-                maxLines = 1
-            )
-            Text(
-                text = suffix,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = tint,
+            maxLines = 1
+        )
+        Text(
+            text = suffix,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
     }
 }

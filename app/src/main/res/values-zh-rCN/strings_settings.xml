@@ -6,6 +6,12 @@
     <string
         name="settings_accounts_row_subtitle"
     >管理 Telegram、Google Drive、网易云音乐等服务</string>
+    <!-- 设置首页的大分组标题（模仿 Rhythm：分组标题 + 连体卡片堆） -->
+    <string name="settings_group_frequent">常用</string>
+    <string name="settings_group_online">在线服务</string>
+    <string name="settings_group_device">音频与设备</string>
+    <string name="settings_group_general">通用与数据</string>
+    <string name="settings_group_advanced">进阶与关于</string>
 
     <!-- SettingsCategory enum (grid) -->
     <string name="settings_category_library_title">音乐管理</string>
@@ -1215,4 +1221,7 @@
     <string name="dot_device_test_connection">测试连接</string>
     <string name="dot_device_testing">正在测试……</string>
     <string name="usb_bit_perfect_badge">位精确</string>
+    <string name="settings_volume_section">音量</string>
+    <string name="settings_pause_on_volume_zero">音量为零时暂停</string>
+    <string name="settings_pause_on_volume_zero_desc">当音量设置为 0 时自动暂停播放</string>
 </resources>

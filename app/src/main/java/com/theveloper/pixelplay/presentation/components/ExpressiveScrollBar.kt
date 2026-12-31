@@ -7,12 +7,22 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
@@ -209,6 +219,31 @@ private fun observeGridLayoutMetrics(
     return visibleLines
 }
 
+data class QuickJumpTarget(val label: String, val itemIndex: Int)
+
+private fun buildQuickJumpTargets(
+    totalItemsCount: Int,
+    labelProvider: (Int) -> String?
+): List<QuickJumpTarget> {
+    if (totalItemsCount <= 0) return emptyList()
+    val targets = ArrayList<QuickJumpTarget>()
+    val seen = HashSet<String>()
+    val limit = minOf(totalItemsCount, 20_000)
+    for (i in 0 until limit) {
+        val label = runCatching { labelProvider(i) }.getOrNull()?.trim().orEmpty()
+        if (label.isNotEmpty() && seen.add(label)) {
+            targets.add(QuickJumpTarget(label, i))
+        }
+    }
+    return targets
+}
+
+private fun quickJumpPanelHeight(count: Int, maxHeight: Dp): Dp {
+    val desired = Dp((26f * count.coerceAtLeast(1)).coerceIn(140f, 560f))
+    val cap = (maxHeight - Dp(24f)).coerceAtLeast(Dp(120f))
+    return desired.coerceAtMost(cap)
+}
+
 @Composable
 fun ExpressiveScrollBar(
     modifier: Modifier = Modifier,
@@ -222,6 +257,8 @@ fun ExpressiveScrollBar(
     paddingEnd: Dp = 4.dp,
     trackGap: Dp = 8.dp,
     dragLabelProvider: ((Int) -> String?)? = null,
+    /** 长按滑块时显示的首字快速跳转索引（默认从 dragLabelProvider 推导拼音首字母） */
+    quickJumpLabelProvider: ((Int) -> String?)? = null,
     dragLabelSize: Dp = 40.dp,
     dragLabelGap: Dp = 10.dp
 ) {
@@ -230,6 +267,12 @@ fun ExpressiveScrollBar(
     val canScrollForward by remember(listState, gridState) { derivedStateOf { listState?.canScrollForward ?: gridState?.canScrollForward ?: false } }
     val canScrollBackward by remember(listState, gridState) { derivedStateOf { listState?.canScrollBackward ?: gridState?.canScrollBackward ?: false } }
     val canScroll = canScrollForward || canScrollBackward
+
+    val resolvedQuickJumpLabelProvider: ((Int) -> String?)? = remember(quickJumpLabelProvider, dragLabelProvider) {
+        quickJumpLabelProvider ?: dragLabelProvider?.let { provider ->
+            { index: Int -> fastScrollInitial(provider(index)) }
+        }
+    }
 
     val listMetricsTracker = remember(listState) { AxisObservationTracker() }
     val gridMetricsTracker = remember(gridState) { AxisObservationTracker() }
@@ -247,6 +290,10 @@ fun ExpressiveScrollBar(
         var dragProgress by remember(listState, gridState) { mutableFloatStateOf(-1f) }
         var pendingScrollIndex by remember(listState, gridState) { mutableIntStateOf(-1) }
         var retainedDragLabel by remember(listState, gridState) { mutableStateOf<String?>(null) }
+        var quickJumpActive by remember(listState, gridState) { mutableStateOf(false) }
+        var quickJumpTargets by remember(listState, gridState) { mutableStateOf<List<QuickJumpTarget>>(emptyList()) }
+        var quickJumpSelected by remember(listState, gridState) { mutableIntStateOf(-1) }
+        val quickJumpHaptics = LocalHapticFeedback.current
         val displayedProgress = remember(listState, gridState) { Animatable(0f) }
 
         val primaryColor = MaterialTheme.colorScheme.primary
@@ -433,6 +480,21 @@ fun ExpressiveScrollBar(
             )
         }
 
+        fun selectQuickJumpAt(y: Float) {
+            val targets = quickJumpTargets
+            if (targets.isEmpty()) return
+            val panelHeightPx = with(density) { quickJumpPanelHeight(targets.size, constraintsMaxHeight).toPx() }
+                .coerceAtLeast(1f)
+            val top = (with(density) { constraintsMaxHeight.toPx() } - panelHeightPx) / 2f
+            val ratio = ((y - top) / panelHeightPx).coerceIn(0f, 0.9999f)
+            val index = (ratio * targets.size).toInt().coerceIn(0, targets.size - 1)
+            if (index != quickJumpSelected) {
+                quickJumpSelected = index
+                pendingScrollIndex = targets[index].itemIndex
+                runCatching { quickJumpHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+            }
+        }
+
         LaunchedEffect(listState, gridState) {
             snapshotFlow { pendingScrollIndex }
                 .distinctUntilChanged()
@@ -520,6 +582,7 @@ fun ExpressiveScrollBar(
 
                     detectDragGestures(
                         onDragStart = { offset ->
+                            if (quickJumpActive) return@detectDragGestures
                             isDragging = true
 
                             val stats = getScrollStats()
@@ -554,8 +617,47 @@ fun ExpressiveScrollBar(
                             pendingScrollIndex = -1
                         },
                         onDrag = { change, _ ->
-                            change.consume()
-                            updateProgressFromTouch(change.position.y, grabOffset)
+                            if (!quickJumpActive) {
+                                change.consume()
+                                updateProgressFromTouch(change.position.y, grabOffset)
+                            }
+                        }
+                    )
+                }
+                .pointerInput(resolvedQuickJumpLabelProvider, listState, gridState) {
+                    if (resolvedQuickJumpLabelProvider == null) return@pointerInput
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { offset ->
+                            val stats = getScrollStats()
+                            val handleY = displayedProgress.value * stats.scrollableHeight
+                            val handleHeightPx = with(density) { minHeight.toPx() }
+                            if (offset.y >= handleY && offset.y <= handleY + handleHeightPx * 1.35f) {
+                                val total = listState?.layoutInfo?.totalItemsCount
+                                    ?: gridState?.layoutInfo?.totalItemsCount
+                                    ?: 0
+                                val targets = buildQuickJumpTargets(total, resolvedQuickJumpLabelProvider)
+                                if (targets.isNotEmpty()) {
+                                    quickJumpTargets = targets
+                                    quickJumpSelected = -1
+                                    quickJumpActive = true
+                                    isDragging = false
+                                    selectQuickJumpAt(offset.y)
+                                }
+                            }
+                        },
+                        onDrag = { change, _ ->
+                            if (quickJumpActive) {
+                                change.consume()
+                                selectQuickJumpAt(change.position.y)
+                            }
+                        },
+                        onDragEnd = {
+                            quickJumpActive = false
+                            quickJumpSelected = -1
+                        },
+                        onDragCancel = {
+                            quickJumpActive = false
+                            quickJumpSelected = -1
                         }
                     )
                 }
@@ -656,6 +758,46 @@ fun ExpressiveScrollBar(
                        modifier = Modifier.fillMaxSize()
                    )
                }
+            }
+
+            if (quickJumpActive && quickJumpTargets.isNotEmpty()) {
+                val panelHeight = quickJumpPanelHeight(quickJumpTargets.size, constraintsMaxHeight)
+                Surface(
+                    modifier = Modifier
+                        .align(androidx.compose.ui.Alignment.CenterEnd)
+                        .offset(x = -(expandedIndicatorWidth + 8.dp))
+                        .requiredWidth(58.dp)
+                        .height(panelHeight),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 4.dp
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(vertical = 6.dp),
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        quickJumpTargets.forEachIndexed { index, target ->
+                            val selected = index == quickJumpSelected
+                            Text(
+                                text = target.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
+                                modifier = if (selected) {
+                                    Modifier
+                                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                } else {
+                                    Modifier.padding(vertical = 2.dp)
+                                },
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
 
             val displayedDragLabel = activeDragLabel ?: retainedDragLabel

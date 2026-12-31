@@ -84,18 +84,40 @@ class BackupReader @Inject constructor(
     /**
      * Reads all module payloads from the backup (already mapped to v4 keys).
      */
-    suspend fun readAllModulePayloads(uri: Uri): Result<Map<String, String>> = withContext(Dispatchers.IO) {
+    suspend fun readAllModulePayloads(uri: Uri): Result<Map<String, String>> =
+        readModulePayloadsInternal(uri, wanted = null)
+
+    /**
+     * 一次读取多个模块（已映射为 v4 key），整个包只解压一遍。
+     *
+     * [readModulePayload] 每次都会把整包从头解压一遍再挑出一个模块，恢复 / 预览要读十几个模块时
+     * 就是十几遍全量解压。这里不在 [moduleKeys] 里的条目直接跳过，不读进内存。
+     */
+    suspend fun readModulePayloads(
+        uri: Uri,
+        moduleKeys: Collection<String>
+    ): Result<Map<String, String>> = readModulePayloadsInternal(uri, wanted = moduleKeys.toSet())
+
+    private suspend fun readModulePayloadsInternal(
+        uri: Uri,
+        wanted: Set<String>?
+    ): Result<Map<String, String>> = withContext(Dispatchers.IO) {
         runCatching {
             val format = detectFormatInternal(uri)
 
             when (format) {
                 BackupFormatDetector.Format.PXPL_V3_ZIP -> {
                     val manifest = readManifestFromZip(uri)
-                    val raw = readAllEntriesFromZip(uri, MAX_MODULE_PAYLOAD_BYTES)
                     if (manifest.schemaVersion < BackupManifest.CURRENT_SCHEMA_VERSION) {
-                        legacyPayloadMapper.mapToV4(gson, raw)
+                        // 旧 v3：条目名还是旧 key，必须先全部读出、映射成 v4 之后再筛
+                        val mapped = legacyPayloadMapper.mapToV4(
+                            gson,
+                            readAllEntriesFromZip(uri, MAX_MODULE_PAYLOAD_BYTES)
+                        )
+                        filterWanted(mapped, wanted)
                     } else {
-                        raw
+                        // v4：条目名就是模块 key，解压时直接跳过不要的条目
+                        readAllEntriesFromZip(uri, MAX_MODULE_PAYLOAD_BYTES, wanted)
                     }
                 }
                 BackupFormatDetector.Format.PXPL_V2_GZIP,
@@ -103,12 +125,12 @@ class BackupReader @Inject constructor(
                 BackupFormatDetector.Format.LEGACY_RAW -> {
                     val json = decompressLegacy(uri, format)
                     val (_, modules) = legacyAdapter.adapt(json, gson)
-                    legacyPayloadMapper.mapToV4(gson, modules)
+                    filterWanted(legacyPayloadMapper.mapToV4(gson, modules), wanted)
                 }
                 BackupFormatDetector.Format.EXTERNAL_PXPDAT -> {
                     val json = readRawJson(uri)
                     val (_, modules) = externalBackupAdapter.adapt(json, gson)
-                    legacyPayloadMapper.mapToV4(gson, modules)
+                    filterWanted(legacyPayloadMapper.mapToV4(gson, modules), wanted)
                 }
                 BackupFormatDetector.Format.UNKNOWN -> {
                     throw IllegalArgumentException("Unrecognized backup file format")
@@ -116,6 +138,9 @@ class BackupReader @Inject constructor(
             }
         }
     }
+
+    private fun filterWanted(modules: Map<String, String>, wanted: Set<String>?): Map<String, String> =
+        if (wanted == null) modules else modules.filterKeys { it in wanted }
 
     /**
      * 读取 assets/<relativePath> 二进制（v4）。旧格式没有 assets，返回空。
@@ -193,7 +218,11 @@ class BackupReader @Inject constructor(
         return null
     }
 
-    private fun readAllEntriesFromZip(uri: Uri, maxChars: Int): Map<String, String> {
+    /**
+     * 顺序读出 ZIP 里的模块条目。[wanted] 非空时只读这些 key（v4 包的条目名就是模块 key），
+     * 其余条目跳过不进内存；为 null 时全部读出。
+     */
+    private fun readAllEntriesFromZip(uri: Uri, maxChars: Int, wanted: Set<String>? = null): Map<String, String> {
         val entries = mutableMapOf<String, String>()
         context.contentResolver.openInputStream(uri)?.use { raw ->
             skipFully(raw, BackupFormatDetector.PXPL_MAGIC_SIZE)
@@ -201,11 +230,11 @@ class BackupReader @Inject constructor(
                 var entry = zip.nextEntry
                 while (entry != null) {
                     val name = entry.name
-                    if (name != BackupManifest.MANIFEST_FILENAME &&
+                    val key = name.removeSuffix(".json")
+                    val isModulePayload = name != BackupManifest.MANIFEST_FILENAME &&
                         name.endsWith(".json") &&
                         !name.startsWith(ASSETS_PREFIX)
-                    ) {
-                        val key = name.removeSuffix(".json")
+                    if (isModulePayload && (wanted == null || key in wanted)) {
                         // 同上：reader 一旦关闭会把 ZipInputStream 一起关掉。
                         entries[key] = readTextLimited(
                             reader = zip.bufferedReader(Charsets.UTF_8),

@@ -218,6 +218,13 @@ class HiFiEngineAudioProcessor : AudioProcessor {
     fun getCrossfeedProcessor(): CrossfeedProcessor = crossfeedProcessor
     fun getLimiterProcessor(): LimiterProcessor = limiterProcessor
 
+    /** Applies the advanced audio crossfeed settings from [AudioEngineSettings]. */
+    fun applyCrossfeed(enabled: Boolean, level: Float, mode: CrossfeedMode) {
+        crossfeedProcessor.setMode(mode)
+        crossfeedProcessor.setLevel(level)
+        crossfeedProcessor.setEnabled(enabled)
+    }
+
     // ── ByteBuffer 管理 ──
 
     private fun ensurePendingCapacity(required: Int) {

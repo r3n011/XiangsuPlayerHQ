@@ -87,6 +87,7 @@ private const val MIMO_REGISTER_HOST = "platform.xiaomimimo.com"
 fun AiIntegrationSettingsContent(
     settingsViewModel: SettingsViewModel,
     mcpViewModel: McpBridgeViewModel = hiltViewModel(),
+    onOpenSeparations: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val aiProvider by settingsViewModel.aiProvider.collectAsStateWithLifecycle()
@@ -520,6 +521,9 @@ fun AiIntegrationSettingsContent(
             }
         }
 
+        // 端侧 AI（离线）：模型清单 / 下载 / 管理。模型只在这个分区里由用户确认后下载
+        OnDeviceAiSettingsContent(onOpenSeparations = onOpenSeparations)
+
         SettingsSubsection(title = localizedStringResource(R.string.ui_mimo_open_platform_new_user_benefits), addBottomSpace = false) {
             val benefitText = localizedStringResource(R.string.ui_try_xiaomi_models_including_mimo_v2_5_register_with_the)
             val inviteCode = localizedStringResource(R.string.ui_mimo_invite_code)
@@ -660,7 +664,7 @@ private fun McpStatusCard(
                         .size(8.dp)
                         .clip(CircleShape)
                         .background(
-                            if (state.running) Color(0xFF32C759)
+                            if (state.running) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.outline,
                         ),
                 )

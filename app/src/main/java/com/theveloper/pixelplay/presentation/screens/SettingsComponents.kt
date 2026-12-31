@@ -59,6 +59,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import com.theveloper.pixelplay.presentation.components.rememberValueSliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -750,11 +751,11 @@ private fun ColorGradientSlider(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(6.dp))
+        val sliderState = rememberValueSliderState(value = value, valueRange = range)
         Slider(
-            value = value,
+            state = sliderState,
             onValueChange = onValueChange,
-            valueRange = range,
-            track = {
+            track = { _ ->
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.data.service.player.DualPlayerEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -23,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -151,10 +153,14 @@ object TransitionMixMath {
 class TransitionMixEngine @Inject constructor(
     private val engine: DualPlayerEngine,
     private val preferencesRepository: TransitionPreferencesRepository,
+    private val userPreferencesRepository: UserPreferencesRepository,
     private val analyzer: TransitionAnalyzer,
     private val musicRepository: MusicRepository,
     @param:ApplicationContext private val context: Context,
 ) : TransitionConnector {
+    /** 跟随设置里的「触感反馈」开关；关闭后连两首歌之间的过渡节拍振动一起静音。 */
+    @Volatile
+    private var appHapticsEnabled: Boolean = true
 
     private companion object {
         private const val TICK_MS = 300L
@@ -241,6 +247,13 @@ class TransitionMixEngine @Inject constructor(
         if (tickJob?.isActive == true) return
         if (scope.coroutineContext[Job]?.isActive != true) {
             scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+        }
+        scope.launch {
+            runCatching {
+                userPreferencesRepository.hapticsEnabledFlow.collect { enabled ->
+                    appHapticsEnabled = enabled
+                }
+            }
         }
         tickJob = scope.launch {
             while (isActive) {
@@ -354,8 +367,10 @@ class TransitionMixEngine @Inject constructor(
         // 旧简单交叉淡入正在跑：让给它，避免双套混音同时改音量。
         if (engine.isTransitionRunning()) return
         // 按时长模式但当前曲没有本地分析：保留旧交叉淡入作为降级路径。
+        // 注意不要调用 clearPreload()：旧路径已经准备好副播放器，混音引擎的 tick 把副播放器清掉
+        // 会让旧交叉淡入在 FIXED 模式下永远无法起播（单曲循环/普通切歌都受影响）。
         if (!shouldHandleTrack(mediaId)) {
-            clearPreload("legacy fallback")
+            if (_state.value.mixing) reset("legacy mode")
             publishIdleState()
             return
         }
@@ -384,12 +399,8 @@ class TransitionMixEngine @Inject constructor(
             }
         }
 
-        // 单曲循环不预载（repeat one 需要从 0 重播，预载没有意义）。
-        if (player.repeatMode == Player.REPEAT_MODE_ONE) {
-            clearPreload("repeat one")
-            publishIdleState()
-            return
-        }
+        // 单曲循环也允许过渡：副播放器预载的是同一首歌（从 0 开始），在曲尾与曲首之间做交叉淡入。
+        // 原实现直接跳过 repeat-one，导致单曲循环时根本没有淡入淡出。
 
         if (!player.playWhenReady || player.playbackState != Player.STATE_READY) {
             publishIdleState()
@@ -1009,8 +1020,9 @@ class TransitionMixEngine @Inject constructor(
         }
     }
 
-    /** 遵循系统「触感反馈」开关。 */
+    /** 遵循系统「触感反馈」开关 + 应用内「触感反馈」设置（关闭后过渡振动也一起关闭）。 */
     private fun hapticFeedbackEnabled(): Boolean {
+        if (!appHapticsEnabled) return false
         return runCatching {
             Settings.System.getInt(
                 context.contentResolver,

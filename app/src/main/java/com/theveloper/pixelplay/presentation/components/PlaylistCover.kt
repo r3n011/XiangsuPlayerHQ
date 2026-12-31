@@ -38,9 +38,10 @@ fun PlaylistCover(
     playlist: Playlist,
     playlistSongs: List<Song>,
     modifier: Modifier = Modifier,
-    size: Dp = 48.dp
+    size: Dp = 48.dp,
+    defaultCornerRadius: Dp = 8.dp
 ) {
-    val shape = remember(playlist.coverShapeType, playlist.coverShapeDetail1, playlist.coverShapeDetail2, playlist.coverShapeDetail3, size) {
+    val shape = remember(playlist.coverShapeType, playlist.coverShapeDetail1, playlist.coverShapeDetail2, playlist.coverShapeDetail3, size, defaultCornerRadius) {
         when (playlist.coverShapeType) {
             PlaylistShapeType.Circle.name -> CircleShape
             PlaylistShapeType.SmoothRect.name -> {
@@ -65,7 +66,7 @@ fun PlaylistCover(
                 curve = (playlist.coverShapeDetail1 ?: 0.15f).toDouble(),
                 rotation = playlist.coverShapeDetail2 ?: 0f
             )
-            else -> RoundedCornerShape(8.dp)
+            else -> RoundedCornerShape(defaultCornerRadius)
         }
     }
 

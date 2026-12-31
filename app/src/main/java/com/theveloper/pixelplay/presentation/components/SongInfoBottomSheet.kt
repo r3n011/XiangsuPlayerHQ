@@ -116,6 +116,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import com.theveloper.pixelplay.presentation.screens.TabAnimation
 import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
 import com.theveloper.pixelplay.ui.theme.LocalAppFontFamily
+import com.theveloper.pixelplay.ui.theme.ShapeCache
 import com.theveloper.pixelplay.utils.AudioMetaUtils
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
@@ -431,6 +432,7 @@ fun SongInfoBottomSheet(
             }
         },
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Box(
             modifier = Modifier
@@ -484,16 +486,17 @@ fun SongInfoBottomSheet(
                             ) {
                                 AutoSizingTextToFill(
                                     modifier = Modifier.padding(end = 4.dp),
-                                    fontWeight = FontWeight.Light,
+                                    // 标题加粗（原为 Light），与其它面板的标题字重一致
+                                    fontWeight = FontWeight.SemiBold,
                                     text = song.title
                                 )
                             }
                             val isEditable = remember(song) { songInfoViewModel.isSongEditable(song) }
                             if (isEditable) {
                                 FilledTonalIconButton(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .padding(vertical = 6.dp),
+                                    // 圆角方块按钮（此前被拉成与封面等高的胶囊）
+                                    modifier = Modifier.size(48.dp),
+                                    shape = ShapeCache.smooth16,
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceBright,
                                         contentColor = MaterialTheme.colorScheme.onSurface
@@ -501,7 +504,6 @@ fun SongInfoBottomSheet(
                                     onClick = { showEditSheet = true },
                                 ) {
                                     Icon(
-                                        modifier = Modifier.padding(horizontal = 8.dp),
                                         imageVector = Icons.Rounded.Edit,
                                         contentDescription = stringResource(R.string.cd_edit_song_metadata)
                                     )
@@ -630,6 +632,9 @@ fun SongInfoBottomSheet(
                                                 }
                                             }
                                         )
+
+                                        // 端侧 AI：提取伴奏 / 人声（仅本地歌曲显示，样式跟随本页药丸按钮）
+                                        com.theveloper.pixelplay.presentation.ai.SeparationEntryButton(song = song)
 
                                         if (isOnlineSong) {
                                             DownloadActionRow(
@@ -949,6 +954,8 @@ fun SongInfoBottomSheet(
                         index = 0,
                         title = stringResource(R.string.song_info_tab_options),
                         selectedIndex = pagerState.currentPage,
+                        // 未选中时透明，融入胶囊底（默认的 surface 比胶囊底色更深，会露出一块）
+                        unselectedColor = Color.Transparent,
                         onClick = {
                             scope.launch {
                                 pagerState.animateScrollToPage(0)
@@ -975,6 +982,7 @@ fun SongInfoBottomSheet(
                         index = 1,
                         title = stringResource(R.string.song_info_tab_details),
                         selectedIndex = pagerState.currentPage,
+                        unselectedColor = Color.Transparent,
                         onClick = {
                             scope.launch {
                                 pagerState.animateScrollToPage(1)
@@ -1784,7 +1792,7 @@ private fun SongInfoTileItem(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = ShapeCache.smooth14,
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
@@ -1794,7 +1802,7 @@ private fun SongInfoTileItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = tile.label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(

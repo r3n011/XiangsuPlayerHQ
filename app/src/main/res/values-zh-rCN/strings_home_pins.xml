@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_card_pinned">置顶到主页</string>
+    <string name="home_pinned_subtitle">快速打开你置顶的歌曲</string>
+    <string name="home_pinned_clear">清空</string>
+    <string name="home_pin_to_home">置顶到主页</string>
+    <string name="home_unpin_from_home">取消置顶</string>
+    <string name="home_unpin">取消置顶</string>
+</resources>

@@ -48,6 +48,10 @@ class LibraryModuleHandler @Inject constructor(
         val albums = musicDao.getAllAlbumsList(emptyList(), false, 0)
         val artists = musicDao.getAllArtistsListRaw()
 
+        // 封面内嵌的总预算。Base64 会让体积膨胀 1/3，而单模块 JSON 的导入上限是 64MB：
+        // 超了之后 library 整个模块都读不回来。同一张封面（同一 URI）只内嵌一次。
+        val artwork = ArtworkBudget(MAX_ARTWORK_TOTAL_CHARS) { readArtworkBase64(it) }
+
         val payload = LibraryPayload(
             songs = songs.map { entity ->
                 SongEntry(
@@ -67,7 +71,9 @@ class LibraryModuleHandler @Inject constructor(
                     sampleRate = entity.sampleRate ?: 0,
                     sizeBytes = runCatching { File(entity.filePath).length() }.getOrDefault(0L),
                     dateAddedMs = entity.dateAdded,
-                    artworkBase64 = readArtworkBase64(entity.albumArtUriString)
+                    // 歌曲级封面在导入时不会被用到（恢复只回写专辑 / 歌手图片），所以不再逐首内嵌。
+                    // 以前每首歌都塞一份 Base64，几千首歌的曲库能撑出几百 MB，导出又慢又容易失败。
+                    artworkBase64 = null
                 )
             },
             albums = albums.map { album ->
@@ -79,7 +85,7 @@ class LibraryModuleHandler @Inject constructor(
                     year = album.year,
                     songCount = album.songCount,
                     dateAddedMs = album.dateAdded,
-                    artworkBase64 = readArtworkBase64(album.albumArtUriString)
+                    artworkBase64 = artwork.embed(album.albumArtUriString)
                 )
             },
             artists = artists.map { artist ->
@@ -87,7 +93,7 @@ class LibraryModuleHandler @Inject constructor(
                     artistId = artist.id.toString(),
                     name = artist.name,
                     imageUrl = artist.imageUrl.orEmpty(),
-                    customImageBase64 = readArtworkBase64(artist.customImageUri),
+                    customImageBase64 = artwork.embed(artist.customImageUri),
                     songCount = artist.trackCount,
                     albumCount = 0,
                     biography = null
@@ -227,5 +233,34 @@ class LibraryModuleHandler @Inject constructor(
     companion object {
         private const val TAG = "LibraryModuleHandler"
         private const val MAX_ARTWORK_BYTES = 2L * 1024 * 1024
+
+        /** library 模块里封面 Base64 的总预算（按字符数计），留足余量不触碰单模块 64MB 的导入上限 */
+        internal const val MAX_ARTWORK_TOTAL_CHARS = 24L * 1024 * 1024
+    }
+}
+
+/**
+ * 导出时封面内嵌的预算：同一 URI 只读一次并复用；累计超出上限后不再内嵌（返回 null）。
+ * 上限按 Base64 字符数计，也就是它在 JSON 里实际占的长度。
+ */
+internal class ArtworkBudget(
+    private val maxTotalChars: Long,
+    private val read: (String) -> String?,
+) {
+    private val cache = HashMap<String, String?>()
+    private var spent = 0L
+
+    fun embed(uriOrPath: String?): String? {
+        if (uriOrPath.isNullOrBlank()) return null
+        if (cache.containsKey(uriOrPath)) return cache[uriOrPath]
+        val base64 = read(uriOrPath)
+        if (base64 == null) {
+            cache[uriOrPath] = null
+            return null
+        }
+        if (spent + base64.length > maxTotalChars) return null
+        spent += base64.length
+        cache[uriOrPath] = base64
+        return base64
     }
 }

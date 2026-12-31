@@ -37,7 +37,7 @@ lifecycleRuntimeKtx = "2.10.0"
 activityCompose = "1.13.0"
 composeBom = "2026.05.01"
 material = "1.14.0"
-material3 = "1.5.0-alpha21"
+material3 = "1.5.0"
 media = "1.8.0"
 media3Session = "1.10.1"
 media3Transformer = "1.10.1"
@@ -102,6 +102,7 @@ zxing = "3.5.3"
 camerax = "1.4.2"
 blurry = "4.0.1"
 mediarouterVersion = "1.8.1"
+onnxruntimeAndroid = "1.32.0"
 playServicesCastFramework = "22.3.1"
 navigationRuntimeKtx = "2.9.8"
 uiautomator = "2.3.0"
@@ -163,6 +164,7 @@ androidx-media3-transformer = { module = "androidx.media3:media3-transformer", v
 androidx-media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3Session" }
 androidx-media3-exoplayer-ffmpeg = { module = "org.jellyfin.media3:media3-ffmpeg-decoder", version = "1.9.0+1" }
 androidx-media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3Session" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntimeAndroid" }
 androidx-media-router = { module = "androidx.mediarouter:mediarouter", version.ref = "mediaRouter" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
 androidx-palette-ktx = { module = "androidx.palette:palette-ktx", version.ref = "paletteKtx" }

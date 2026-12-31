@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -290,7 +291,7 @@ fun DailyRecommendScreen(
                         contentPadding = PaddingValues(
                             bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         item(key = "daily_recommend_header") {
                             DailyRecommendHeader(
@@ -376,17 +377,19 @@ fun DailyRecommendScreen(
                             }
                         }
 
-                        items(displaySongs, key = { it.id }) { song ->
+                        itemsIndexed(displaySongs, key = { _, song -> song.id }) { index, song ->
                             EnhancedSongListItem(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 song = song,
                                 isCurrentSong = stablePlayerState.currentSong?.id == song.id,
                                 isPlaying = currentSongId == song.id && isPlaying,
+                                groupIndex = index,
+                                groupCount = displaySongs.size,
                                 // ⚡ 正在逐首解析播放链接的歌曲：标题右侧显示"获取播放链接…"（与搜索页一致）
                                 showLoading = dailyResolvingSongId == song.id,
                                 loadingLabel = AppLocaleManager.getString(R.string.ui_getting_playback_url_4203dd3),
                                 onClick = {
-                                    playerViewModel.playDailyRecommend(startIndex = displaySongs.indexOf(song).coerceAtLeast(0))
+                                    playerViewModel.playDailyRecommend(startIndex = index)
                                 },
                                 onMoreOptionsClick = {
                                     playerViewModel.selectSongForInfo(song)

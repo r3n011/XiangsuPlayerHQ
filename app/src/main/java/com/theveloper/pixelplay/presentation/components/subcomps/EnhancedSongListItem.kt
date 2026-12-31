@@ -87,6 +87,27 @@ private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float {
  * @param onMoreOptionsClick Callback for more options button
  * @param onClick Callback for tap gesture
  */
+/**
+ * 歌曲列表连体卡片圆角（与设置页 / 平台选择弹层同一套设计）：
+ * 首项上 24dp 大圆角、末项下 24dp 大圆角、中间与相邻处 6dp 小圆角；单项用 24dp 全圆角。
+ */
+fun songListItemShape(index: Int, count: Int): androidx.compose.ui.graphics.Shape = when {
+    count <= 1 || index < 0 -> RoundedCornerShape(24.dp)
+    index == 0 -> RoundedCornerShape(
+        topStart = 24.dp,
+        topEnd = 24.dp,
+        bottomStart = 6.dp,
+        bottomEnd = 6.dp
+    )
+    index >= count - 1 -> RoundedCornerShape(
+        topStart = 6.dp,
+        topEnd = 6.dp,
+        bottomStart = 24.dp,
+        bottomEnd = 24.dp
+    )
+    else -> RoundedCornerShape(6.dp)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnhancedSongListItem(
@@ -98,6 +119,9 @@ fun EnhancedSongListItem(
     showAlbumArt: Boolean = true,
     albumArtSize: Dp = 50.dp,
     customShape: androidx.compose.ui.graphics.Shape? = null,
+    /** 在歌曲列表分组里的下标 / 总数：决定连体卡片圆角（首项大上圆角、末项大下圆角、中间小圆角） */
+    groupIndex: Int = 0,
+    groupCount: Int = 1,
     containerColorOverride: Color? = null,
     isSelected: Boolean = false,
     selectionIndex: Int? = null,
@@ -116,6 +140,10 @@ fun EnhancedSongListItem(
     useDiskCache: Boolean = true,
     /** ⚡ 一起听期间非网易云歌曲整行置灰（仅视觉，点击拦截在调用方） */
     dimmed: Boolean = false,
+    /** 可选前置插槽（队列/歌单拖拽把手等，不改变媒体库列表默认外观） */
+    leadingContent: (@Composable () -> Unit)? = null,
+    /** 可选尾随插槽（队列/歌单移除按钮等） */
+    trailingContent: (@Composable () -> Unit)? = null,
     onLongPress: () -> Unit = {},
     onMoreOptionsClick: (Song) -> Unit,
     onFavoriteClick: () -> Unit = {},
@@ -157,19 +185,19 @@ fun EnhancedSongListItem(
         if (state.isSelected) 1f else 0f
     }
 
+    // 当前播放 / 选中项保留「变形」动效：圆角放大到 50dp、封面同步变圆
     val animatedCornerRadius = lerpDp(22.dp, 50.dp, highlightProgress)
     val animatedAlbumCornerRadius = lerpDp(10.dp, 50.dp, highlightProgress)
     val selectionScale = lerpFloat(1f, 0.98f, selectionScaleProgress)
     val selectionBorderWidth = lerpDp(0.dp, 2.5.dp, selectionVisualProgress)
 
-    val surfaceShape = remember(animatedCornerRadius, customShape, isHighlighted) {
-        if (customShape != null && !isHighlighted) {
-            customShape
-        } else {
+    val surfaceShape = remember(animatedCornerRadius, customShape, groupIndex, groupCount, isHighlighted) {
+        if (isHighlighted) {
             RoundedCornerShape(animatedCornerRadius)
+        } else {
+            customShape ?: songListItemShape(groupIndex, groupCount)
         }
     }
-
     val albumShape = remember(animatedAlbumCornerRadius) {
         RoundedCornerShape(animatedAlbumCornerRadius)
     }
@@ -306,6 +334,9 @@ fun EnhancedSongListItem(
                     .padding(horizontal = 13.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (leadingContent != null) {
+                    leadingContent()
+                }
                 if (showAlbumArt) {
                     Box(
                         modifier = Modifier
@@ -483,6 +514,10 @@ fun EnhancedSongListItem(
                             )
                         }
                     }
+                }
+
+                if (trailingContent != null) {
+                    trailingContent()
                 }
             }
         }

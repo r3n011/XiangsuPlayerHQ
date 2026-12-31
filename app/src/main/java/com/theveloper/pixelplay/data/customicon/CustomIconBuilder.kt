@@ -41,18 +41,38 @@ class CustomIconComposer @Inject constructor(
         private const val CORNER_FRACTION = 0.22f
     }
 
-    fun compose(settings: CustomIconPreferences.Settings, background: File?): Bitmap {
+    fun compose(
+        settings: CustomIconPreferences.Settings,
+        background: File?,
+        foreground: File? = null,
+    ): Bitmap {
         val size = ICON_SIZE
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawColor(Color.BLACK)
 
         drawBackground(canvas, size, background)
-        if (settings.logoEnabled) {
+        if (foreground != null) {
+            drawForegroundImage(canvas, size, foreground, settings.logoScale)
+        } else if (settings.logoEnabled) {
             drawLogo(canvas, size, settings)
         }
-        applyRoundedCorners(out, size)
+        applyRoundedCorners(out, size, settings.iconShape)
         return out
+    }
+
+    private fun drawForegroundImage(canvas: Canvas, size: Int, file: File, scale: Float) {
+        val bitmap = decodeSquare(file) ?: return
+        val target = (size * scale.coerceIn(0.25f, 0.92f)).toInt().coerceAtLeast(1)
+        val left = (size - target) / 2f
+        val top = (size - target) / 2f
+        canvas.drawBitmap(
+            bitmap,
+            Rect(0, 0, bitmap.width, bitmap.height),
+            RectF(left, top, left + target, top + target),
+            Paint(Paint.FILTER_BITMAP_FLAG)
+        )
+        bitmap.recycle()
     }
 
     private fun drawBackground(canvas: Canvas, size: Int, background: File?) {
@@ -102,7 +122,7 @@ class CustomIconComposer @Inject constructor(
 
     private fun drawLogo(canvas: Canvas, size: Int, settings: CustomIconPreferences.Settings) {
         val cropped = renderLogoMask(size) ?: return
-        val target = (size * LOGO_FRACTION).toInt().coerceAtLeast(1)
+        val target = (size * settings.logoScale.coerceIn(0.25f, 0.92f)).toInt().coerceAtLeast(1)
         val scale = minOf(
             target.toFloat() / cropped.width,
             target.toFloat() / cropped.height,
@@ -186,12 +206,16 @@ class CustomIconComposer @Inject constructor(
         return cropped
     }
 
-    private fun applyRoundedCorners(bitmap: Bitmap, size: Int) {
+    private fun applyRoundedCorners(bitmap: Bitmap, size: Int, shape: String) {
         val radius = size * CORNER_FRACTION
         val mask = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val maskCanvas = Canvas(mask)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        maskCanvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), radius, radius, paint)
+        if (shape == "circle") {
+            maskCanvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        } else {
+            maskCanvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), radius, radius, paint)
+        }
         val canvas = Canvas(bitmap)
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
         canvas.drawBitmap(mask, 0f, 0f, paint)

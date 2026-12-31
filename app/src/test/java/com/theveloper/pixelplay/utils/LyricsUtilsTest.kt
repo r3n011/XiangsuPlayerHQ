@@ -418,4 +418,71 @@ class LyricsUtilsTest {
             lrc
         )
     }
+
+    @Test
+    fun parseLyrics_neteaseYrcWordTagsAndTranslationLineAreParsed() {
+        // 网易云 YRC：行头 [startMs,durMs]，词级标记 (wordStartMs,wordDurationMs,0)，
+        // wordStartMs 是绝对毫秒（首词 == 行起点）；{} JSON 行是制作信息；
+        // ytlrc 译文本身是标准 LRC 行，按相同时间戳配对。
+        val yrc = """
+            {"t":0,"c":[{"tx":"作词: "},{"tx":"Chris Martin"}]}
+            [10500,3000](10500,500,0)Hello (11000,400,0)world
+            [16000,2000](16000,600,0)Goodbye
+            [00:10.500]你好世界
+            [00:16.000]再见
+        """.trimIndent()
+
+        val lyrics = LyricsUtils.parseLyrics(yrc)
+        val synced = requireNotNull(lyrics.synced)
+
+        assertEquals("作词: Chris Martin", synced[0].line)
+        assertEquals(0, synced[0].time)
+        assertEquals("Hello world", synced[1].line)
+        assertEquals(10_500, synced[1].time)
+        assertEquals(listOf("Hello", "world"), requireNotNull(synced[1].words).map { it.word })
+        assertEquals(listOf(10_500, 11_000), requireNotNull(synced[1].words).map { it.time })
+        assertEquals(listOf(500, 400), requireNotNull(synced[1].words).map { it.durationMs })
+        assertEquals("你好世界", synced[1].translation)
+        assertEquals("再见", synced[2].translation)
+    }
+
+    @Test
+    fun parseLyrics_kugouKrcWordOffsetsStayRelativeToLineStart() {
+        // 酷狗 KRC 的词偏移是相对行起点的；不能按 YRC 的绝对时间处理
+        val krc = """
+            [10000,2000]<0,500,0>你<500,400,0>好
+            [15000,2000]<0,600,0>再见
+        """.trimIndent()
+
+        val lyrics = LyricsUtils.parseLyrics(krc)
+        val synced = requireNotNull(lyrics.synced)
+
+        assertEquals(10_000, synced[0].time)
+        assertEquals(listOf(10_000, 10_500), requireNotNull(synced[0].words).map { it.time })
+        assertEquals(listOf(500, 400), requireNotNull(synced[0].words).map { it.durationMs })
+        assertEquals(15_000, synced[1].time)
+        assertEquals(15_000, requireNotNull(synced[1].words).single().time)
+    }
+
+    @Test
+    fun hasSuspiciousWordTimings_flagsLegacyDoubledYrcOffsets() {
+        // 旧解析器把 YRC 绝对词时间又加了一次行起点：词时间落到下一行之后
+        val good = LyricsUtils.parseLyrics("[10500,3000](10500,500,0)Hello (11000,400,0)world")
+        val suspiciousLegacy = com.theveloper.pixelplay.data.model.Lyrics(
+            synced = listOf(
+                com.theveloper.pixelplay.data.model.SyncedLine(
+                    time = 10_500,
+                    line = "Hello world",
+                    words = listOf(
+                        com.theveloper.pixelplay.data.model.SyncedWord(time = 21_000, word = "Hello", durationMs = 500),
+                        com.theveloper.pixelplay.data.model.SyncedWord(time = 21_500, word = "world", durationMs = 400)
+                    )
+                ),
+                com.theveloper.pixelplay.data.model.SyncedLine(time = 16_000, line = "Next")
+            )
+        )
+
+        assertTrue(LyricsUtils.hasSuspiciousWordTimings(suspiciousLegacy))
+        assertTrue(!LyricsUtils.hasSuspiciousWordTimings(good))
+    }
 }

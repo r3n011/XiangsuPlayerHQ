@@ -167,6 +167,23 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
                 android.util.Log.e("PixelPlay", "Failed to init Timber: ${t.message}")
             }
 
+            // 人声分离混音播放注册表：让「已分离歌曲」的播放队列解析到 stimmix://（实时混音流）
+            try {
+                com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry
+                    .installFromApplication(this)
+            } catch (t: Throwable) {
+                android.util.Log.w("PixelPlay", "StemMixRegistry install failed: ${t.message}")
+            }
+            // 端侧 AI 总开关的进程内镜像（非界面/非协程路径也能同步判断是否停用 AI 功能）
+            startupScope.launch {
+                runCatching {
+                    dagger.hilt.android.EntryPointAccessors.fromApplication(
+                        this@PixelPlayApplication,
+                        com.theveloper.pixelplay.presentation.ai.OnDeviceAiEntryPoint::class.java
+                    ).onDeviceAiPreferences().aiFeaturesEnabled.first()
+                }
+            }
+
             // 网易云本地 SDK 初始化（App 进程内直接调官方接口，无需外部代理服务器）
             // ⚡ 冷启动优化：install 内部会 getSharedPreferences 同步读一次磁盘（首启还要建文件），
             //    与首屏完全无关，放到后台线程执行即可 —— 任何真正的接口调用都发生在用户交互之后，

@@ -864,7 +864,7 @@ class QqMusicRepository @Inject constructor(
 
     // ─── Unified Library Sync ──────────────────────────────────────────
 
-    private suspend fun syncUnifiedLibrarySongsFromQqMusic() {
+    suspend fun syncUnifiedLibrarySongsFromQqMusic() {
         val qqMusicSongs = dao.getAllQqMusicSongsList()
         val existingUnifiedIds = musicDao.getAllQqMusicSongIds()
 
@@ -947,7 +947,10 @@ class QqMusicRepository @Inject constructor(
                     sampleRate = null,
                     telegramChatId = null,
                     telegramFileId = null,
-                    sourceType = SourceType.QQMUSIC
+                    sourceType = SourceType.QQMUSIC,
+                    cloudSource = "tx",
+                    cloudId = qqSong.songMid,
+                    isUserSaved = false
                 )
             )
         }
@@ -972,20 +975,16 @@ class QqMusicRepository @Inject constructor(
     private fun parseArtistNames(rawArtist: String): List<String> =
         CloudMusicUtils.parseArtistNames(rawArtist)
 
-    private fun toUnifiedSongId(mid: String): Long {
-        val hash = mid.hashCode().toLong().absoluteValue
-        return -(QQ_MUSIC_SONG_ID_OFFSET + hash)
-    }
+    private fun toUnifiedSongId(mid: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.songIdFor("tx", mid)
 
     private fun toUnifiedAlbumId(albumMid: String, albumName: String): Long {
-        val normalized = if (albumMid.isNotBlank()) albumMid.hashCode().toLong().absoluteValue 
-                         else albumName.lowercase().hashCode().toLong().absoluteValue
-        return -(QQ_MUSIC_ALBUM_ID_OFFSET + normalized)
+        val key = if (albumMid.isNotBlank()) albumMid else albumName.ifBlank { "Unknown Album" }
+        return com.theveloper.pixelplay.data.database.LibraryIdSpace.albumIdFor("tx", key)
     }
 
-    private fun toUnifiedArtistId(artistName: String): Long {
-        return -(QQ_MUSIC_ARTIST_ID_OFFSET + artistName.lowercase().hashCode().toLong().absoluteValue)
-    }
+    private fun toUnifiedArtistId(artistName: String): Long =
+        com.theveloper.pixelplay.data.database.LibraryIdSpace.artistIdFor("tx", artistName)
 
     // ─── App Playlist Management ────────────────────────────────────────
 

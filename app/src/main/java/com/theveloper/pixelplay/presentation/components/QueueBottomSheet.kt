@@ -145,6 +145,7 @@ import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.presentation.components.AutoScrollingText
 import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.components.subcomps.PlayingEqIcon
+import com.theveloper.pixelplay.presentation.components.subcomps.EnhancedSongListItem
 import com.theveloper.pixelplay.presentation.components.subcomps.SongPlatformBadge
 import com.theveloper.pixelplay.presentation.components.player.AnimatedPlaybackControls
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerUiState
@@ -928,7 +929,7 @@ fun QueueBottomSheet(
                                     }
                                 ),
                             userScrollEnabled = !(isReordering || reorderHandleInUse),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             contentPadding = PaddingValues(
                                 start = 0.dp,
                                 end = queueListEndPadding,
@@ -1000,6 +1001,8 @@ fun QueueBottomSheet(
                                         swipeStateIdentity = itemStableKey,
                                         onDismissSong = { onRemoveSong(song.id) },
                                         isFromPlaylist = true,
+                                        groupIndex = slot,
+                                        groupCount = queueSearchIndices?.size ?: displaySongCount,
                                         onMoreOptionsClick = { onSongInfoClick(song) },
                                         dragHandle = {
                                             IconButton(
@@ -1040,6 +1043,17 @@ fun QueueBottomSheet(
 
                         ExpressiveScrollBar(
                             listState = listState,
+                            quickJumpLabelProvider = { listIndex ->
+                                if (listIndex <= 0) {
+                                    null
+                                } else {
+                                    val displayIndex = queueShownDisplayIndexAt(listIndex - 1)
+                                    val queueIndex = activeQueueIndexAt(displayIndex)
+                                    val quickSong = activeSongSource.getOrNull(queueIndex)
+                                    fastScrollInitial(quickSong?.title)
+                                        ?: fastScrollInitial(quickSong?.displayArtist)
+                                }
+                            },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(
@@ -2011,32 +2025,11 @@ fun QueuePlaylistSongItem(
     enableSwipeToDismiss: Boolean = false,
     swipeStateIdentity: Long = 0L,
     onDismissSong: () -> Unit = {},
-    isFromPlaylist: Boolean
+    isFromPlaylist: Boolean,
+    groupIndex: Int = 0,
+    groupCount: Int = 1
 ) {
     val colors = MaterialTheme.colorScheme
-
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isCurrentSong) 60.dp else 22.dp,
-        label = "cornerRadiusAnimation"
-    )
-
-    val itemShape = RoundedCornerShape(cornerRadius)
-
-    val albumCornerRadius by animateDpAsState(
-        targetValue = if (isCurrentSong) 60.dp else 8.dp,
-        label = "cornerRadiusAnimation"
-    )
-
-    val albumShape = RoundedCornerShape(albumCornerRadius)
-
-    val elevation by animateDpAsState(
-        targetValue = if (isDragging) 4.dp else 1.dp,
-        label = "elevationAnimation"
-    )
-
-    val backgroundColor = colors.surfaceContainerLowest
-    val mvContainerColor = if (isCurrentSong) colors.tertiaryContainer else colors.surfaceContainerHigh
-    val mvContentColor = if (isCurrentSong) colors.onTertiaryContainer else colors.onSurface
     val hapticView = LocalView.current
     val appHapticsConfig = LocalAppHapticsConfig.current
     val dismissScope = rememberCoroutineScope()
@@ -2045,6 +2038,7 @@ fun QueuePlaylistSongItem(
 
     val dismissOffsetAnimatable = remember(swipeStateIdentity) { Animatable(0f) }
     var itemWidthPx by remember { mutableStateOf(0f) }
+    var surfaceHeightPx by remember { mutableStateOf(0f) }
 
     val dismissHandler = remember(swipeStateIdentity, dismissEnabled, itemWidthPx) {
         if (dismissEnabled && itemWidthPx > 0f) {
@@ -2083,8 +2077,6 @@ fun QueuePlaylistSongItem(
         label = "dismissIconScale"
     )
 
-    var surfaceHeightPx by remember { mutableStateOf(0f) }
-
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -2121,152 +2113,155 @@ fun QueuePlaylistSongItem(
             }
         }
 
+        val dismissGestureModifier = if (dismissEnabled && dismissHandler != null) {
+            Modifier.pointerInput(swipeStateIdentity, dismissHandler) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dismissHandler.onDragStart() },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        dismissHandler.onHorizontalDrag(dragAmount)
+                    },
+                    onDragEnd = { dismissHandler.onDragEnd() },
+                    onDragCancel = { dismissHandler.onDragCancel() }
+                )
+            }
+        } else Modifier
+
+        // 播放队列 / 歌单歌曲行：参考上游的连体分段卡片样式（当前播放为胶囊，首尾圆角更大）
+        val isFirst = groupIndex <= 0
+        val isLast = groupCount <= 1 || groupIndex >= groupCount - 1
+        val topCorner by animateDpAsState(
+            targetValue = when {
+                isDragging -> 24.dp
+                isCurrentSong -> 60.dp
+                isFirst -> 24.dp
+                else -> 10.dp
+            },
+            label = "queueRowTopCorner"
+        )
+        val bottomCorner by animateDpAsState(
+            targetValue = when {
+                isDragging -> 24.dp
+                isCurrentSong -> 60.dp
+                isLast -> 24.dp
+                else -> 10.dp
+            },
+            label = "queueRowBottomCorner"
+        )
+        val artCorner by animateDpAsState(
+            targetValue = if (isCurrentSong) 60.dp else 8.dp,
+            label = "queueRowArtCorner"
+        )
+        val rowShape = RoundedCornerShape(
+            topStart = topCorner.coerceAtLeast(0.dp),
+            topEnd = topCorner.coerceAtLeast(0.dp),
+            bottomStart = bottomCorner.coerceAtLeast(0.dp),
+            bottomEnd = bottomCorner.coerceAtLeast(0.dp)
+        )
+
         Surface(
             modifier = Modifier
-                .graphicsLayer { translationX = currentOffsetPx }
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
                 .onGloballyPositioned { coordinates ->
                     val h = coordinates.size.height.toFloat()
                     if (h != surfaceHeightPx) surfaceHeightPx = h
                 }
-                .padding(horizontal = 12.dp)
-                .clip(itemShape)
-                .clickable(
-                    enabled = currentOffsetPx == 0f
-                ) {
-                    onClick()
-                },
-            shape = itemShape,
-            color = backgroundColor,
-            tonalElevation = elevation,
-            shadowElevation = elevation
+                .graphicsLayer {
+                    translationX = currentOffsetPx
+                    shadowElevation = if (isDragging) 4.dp.toPx() else 0f
+                }
+                .then(dismissGestureModifier)
+                .clickable(enabled = currentOffsetPx == 0f, onClick = onClick),
+            shape = rowShape,
+            color = colors.surfaceContainerLowest,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AnimatedVisibility(visible = isDragHandleVisible) {
-                    dragHandle()
+                if (isDragHandleVisible) {
+                    Box(Modifier.padding(start = 2.dp)) { dragHandle() }
                 }
-
-                val dismissGestureModifier = if (dismissEnabled && dismissHandler != null) {
-                    Modifier.pointerInput(swipeStateIdentity, dismissHandler) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { dismissHandler.onDragStart() },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                dismissHandler.onHorizontalDrag(dragAmount)
-                            },
-                            onDragEnd = { dismissHandler.onDragEnd() },
-                            onDragCancel = { dismissHandler.onDragCancel() }
-                        )
-                    }
-                } else Modifier
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(dismissGestureModifier),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val albumArtPadding by animateDpAsState(
-                        targetValue = if (isDragHandleVisible) 6.dp else 12.dp,
-                        label = "albumArtPadding"
+                Spacer(Modifier.width(if (isDragHandleVisible) 6.dp else 12.dp))
+                SmartImage(
+                    model = song.albumArtUriString,
+                    contentDescription = song.title,
+                    shape = RoundedCornerShape(artCorner.coerceAtLeast(0.dp)),
+                    targetSize = Size(126, 126),
+                    modifier = Modifier.size(42.dp)
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = song.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (isCurrentSong) colors.primary else colors.onSurface,
+                        fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Normal,
+                        style = MaterialTheme.typography.bodyLarge
                     )
-                    Spacer(Modifier.width(albumArtPadding))
-
-                    SmartImage(
-                        model = song.albumArtUriString,
-                        shape = albumShape,
-                        contentDescription = stringResource(R.string.cd_album_art_for_title, song.title),
+                    val artistColor = if (isCurrentSong) colors.primary.copy(alpha = 0.8f) else colors.onSurfaceVariant
+                    Text(
+                        text = song.displayArtist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = artistColor
+                    )
+                }
+                if (isCurrentSong && isPlaying != null) {
+                    PlayingEqIcon(
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(albumShape),
-                        contentScale = ContentScale.Crop,
-                        targetSize = SmartImageCompactListTargetSize
+                            .padding(start = 8.dp)
+                            .size(width = 18.dp, height = 16.dp),
+                        color = colors.secondary,
+                        isPlaying = isPlaying
                     )
-
-                    Spacer(Modifier.width(16.dp))
-
-                    Column(Modifier.weight(1f)) {
-                        // ⚡ 歌名右侧带上「来源平台」徽标（与媒体库歌曲列表一致；本地歌曲不显示）
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = if (isCurrentSong) colors.primary else colors.onSurface,
-                                fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Normal,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            SongPlatformBadge(
-                                song = song,
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
-                        }
-                        Text(
-                            song.displayArtist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isCurrentSong) colors.primary.copy(alpha = 0.8f) else colors.onSurfaceVariant
+                    Spacer(Modifier.width(4.dp))
+                } else {
+                    Spacer(Modifier.width(8.dp))
+                }
+                if (isFromPlaylist) {
+                    FilledIconButton(
+                        onClick = { onMoreOptionsClick(song) },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = if (isCurrentSong) colors.tertiaryContainer else colors.surfaceContainerHigh,
+                            contentColor = if (isCurrentSong) colors.onTertiaryContainer else colors.onSurface
+                        ),
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(
+                                R.string.presentation_batch_e_more_options_for_song,
+                                song.title
+                            ),
+                            modifier = Modifier.size(24.dp)
                         )
                     }
-
-                    if (isCurrentSong) {
-                        if (isPlaying != null) {
-                            PlayingEqIcon(
-                                modifier = Modifier
-                                    .padding(start = 8.dp)
-                                    .size(width = 18.dp, height = 16.dp),
-                                color = colors.secondary,
-                                isPlaying = isPlaying
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            if (!isRemoveButtonVisible) {
-                                Spacer(Modifier.width(8.dp))
-                            }
-                        }
-                    } else {
-                        Spacer(Modifier.width(8.dp))
-                    }
-
-                    if (isFromPlaylist) {
-                        FilledIconButton(
-                            onClick = { onMoreOptionsClick(song) },
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = mvContainerColor,
-                                contentColor = mvContentColor
-                            ),
-                            modifier = Modifier
-                                .size(36.dp)
-                                .padding(end = 14.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(
-                                    R.string.presentation_batch_e_more_options_for_song,
-                                    song.title
-                                ),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(visible = isRemoveButtonVisible && !enableSwipeToDismiss) {
-                        FilledIconButton(
-                            onClick = onRemoveClick,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = colors.surfaceContainer,
-                                contentColor = colors.onSurface
-                            ),
-                            modifier = Modifier
-                                .width(40.dp)
-                                .height(40.dp)
-                                .padding(start = 4.dp, end = 8.dp)
-                        ) {
-                            Icon(
-                                modifier = Modifier.size(18.dp),
-                                painter = painterResource(R.drawable.rounded_close_24),
-                                contentDescription = stringResource(R.string.presentation_batch_e_cd_remove_from_playlist),
-                            )
-                        }
+                }
+                if (isRemoveButtonVisible && !enableSwipeToDismiss) {
+                    FilledIconButton(
+                        onClick = onRemoveClick,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = colors.surfaceContainer,
+                            contentColor = colors.onSurface
+                        ),
+                        modifier = Modifier
+                            .width(40.dp)
+                            .height(40.dp)
+                            .padding(start = 4.dp, end = 8.dp)
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(18.dp),
+                            painter = painterResource(R.drawable.rounded_close_24),
+                            contentDescription = stringResource(R.string.presentation_batch_e_cd_remove_from_playlist)
+                        )
                     }
                 }
             }

@@ -131,6 +131,8 @@ import com.theveloper.pixelplay.presentation.components.SongPickerSelectionPane
 import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
 import com.theveloper.pixelplay.ui.theme.LocalAppFontFamily
 import androidx.compose.material3.Slider
+import com.theveloper.pixelplay.presentation.components.ThickSliderTrack
+import com.theveloper.pixelplay.presentation.components.rememberValueSliderState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import com.theveloper.pixelplay.utils.shapes.RoundedStarShape
@@ -1694,30 +1696,34 @@ fun ThickSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int = 0
 ) {
-    Slider(
+    val sliderState = rememberValueSliderState(
         value = value,
-        onValueChange = onValueChange,
         valueRange = valueRange,
-        steps = steps,
+        steps = steps
+    )
+    Slider(
+        state = sliderState,
+        onValueChange = onValueChange,
         colors = SliderDefaults.colors(
              thumbColor = MaterialTheme.colorScheme.primary,
              activeTrackColor = MaterialTheme.colorScheme.primary,
              inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         ),
-        thumb = {
+        thumb = { _ ->
              Box(
                  modifier = Modifier
                     .size(width = 6.dp, height = 18.dp)
                     .background(MaterialTheme.colorScheme.primary, CircleShape)
              )
         },
-        track = { sliderState ->
-            SliderDefaults.Track(
-                sliderState = sliderState,
+        track = { state ->
+            ThickSliderTrack(
+                sliderState = state,
                 modifier = Modifier.height(8.dp),
-                thumbTrackGapSize = 0.dp,
-                trackInsideCornerSize = 4.dp,
-                drawStopIndicator = null
+                trackHeight = 8.dp,
+                cornerRadius = 4.dp,
+                activeColor = MaterialTheme.colorScheme.primary,
+                inactiveColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
         }
     )

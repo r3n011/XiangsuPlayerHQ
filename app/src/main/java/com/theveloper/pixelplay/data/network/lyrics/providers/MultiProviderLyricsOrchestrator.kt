@@ -1,6 +1,7 @@
 package com.theveloper.pixelplay.data.network.lyrics.providers
 
 import android.util.Log
+import com.theveloper.pixelplay.data.ai.ondevice.DiagLog
 import com.theveloper.pixelplay.data.preferences.ApiProviderPreferences
 import com.theveloper.pixelplay.data.preferences.ApiProviderSnapshot
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,9 @@ class MultiProviderLyricsOrchestrator @Inject constructor(
         private const val TAG = "LyricsOrchestrator"
         const val DEFAULT_PROVIDER_TIMEOUT_MS = 4_500L
         const val DEFAULT_SYNCED_GRACE_WINDOW_MS = 1_200L
+
+        /** 已拿到行级同步结果后，再给「能给出逐字」的来源留的宽限（拿到就换成逐字版） */
+        const val WORD_SYNC_GRACE_WINDOW_MS = 1_300L
     }
 
     private val ewmaLatencyMs = ConcurrentHashMap<LyricsProviderId, Long>()
@@ -171,9 +175,25 @@ class MultiProviderLyricsOrchestrator @Inject constructor(
                 .filter { it.id.supportsSynced }
                 .map { it.id }
                 .toMutableSet()
+            // 还能给出「逐字」结果的来源（还没回来的）。先到的同步行级结果先压住，
+            // 给它们一个短宽限窗口，拿到逐字就立刻用逐字（否则永远是行级、没有划过效果）。
+            val pendingWordCapable = orderedProviders
+                .filter { it.id.supportsWordSync }
+                .map { it.id }
+                .toMutableSet()
             var bestPlain: LyricsProviderCandidate? = null
             var bestPlainScore = Int.MIN_VALUE
+            var bestSyncedNoWords: LyricsProviderCandidate? = null
+            var bestSyncedNoWordsScore = Int.MIN_VALUE
             var graceDeadlineMs: Long? = null
+
+            fun finish(candidate: LyricsProviderCandidate?): LyricsProviderCandidate? {
+                DiagLog.log(
+                    "Lyric",
+                    "winner=${candidate?.providerId?.name} synced=${candidate?.hasSyncedContent} words=${candidate?.hasWordSync}"
+                )
+                return candidate
+            }
 
             while (remaining > 0) {
                 val receiveTimeout = graceDeadlineMs?.let { (it - System.currentTimeMillis()).coerceAtLeast(1L) }
@@ -184,17 +204,45 @@ class MultiProviderLyricsOrchestrator @Inject constructor(
                 }
 
                 if (message == null) {
-                    // 宽限窗口结束：接受先到的纯文本结果。
-                    return@supervisorScope bestPlain
+                    // 宽限窗口结束：接受已到的最好结果（优先带同步的，其次纯文本）
+                    return@supervisorScope finish(bestSyncedNoWords ?: bestPlain)
                 }
 
                 val (providerId, result) = message
                 remaining--
                 pendingSyncedCapable.remove(providerId)
+                pendingWordCapable.remove(providerId)
 
                 if (result != null) {
-                    if (result.hasSyncedContent || !preferSynced || pendingSyncedCapable.isEmpty()) {
-                        return@supervisorScope result
+                    // 逐字结果：不再等，直接用
+                    if (result.hasSyncedContent && result.hasWordSync) {
+                        return@supervisorScope finish(result)
+                    }
+                    if (!preferSynced) {
+                        return@supervisorScope finish(result)
+                    }
+                    if (result.hasSyncedContent) {
+                        // 行级同步结果：若还有可能给出逐字的来源没回来，先等一个短宽限
+                        val score = LyricsMatchScorer.scoreCandidate(
+                            query = query,
+                            candidate = result,
+                            mode = LyricsMatchMode.AUTOMATIC,
+                        ) ?: Int.MIN_VALUE
+                        if (bestSyncedNoWords == null || score > bestSyncedNoWordsScore) {
+                            bestSyncedNoWords = result
+                            bestSyncedNoWordsScore = score
+                        }
+                        if (pendingWordCapable.isEmpty()) {
+                            return@supervisorScope finish(bestSyncedNoWords)
+                        }
+                        if (graceDeadlineMs == null) {
+                            graceDeadlineMs = System.currentTimeMillis() + WORD_SYNC_GRACE_WINDOW_MS
+                        }
+                        continue
+                    }
+                    // 纯文本结果：沿用原来的「给同步来源宽限」逻辑
+                    if (pendingSyncedCapable.isEmpty()) {
+                        return@supervisorScope finish(bestSyncedNoWords ?: result)
                     }
                     val score = LyricsMatchScorer.scoreCandidate(
                         query = query,
@@ -208,12 +256,14 @@ class MultiProviderLyricsOrchestrator @Inject constructor(
                     if (graceDeadlineMs == null) {
                         graceDeadlineMs = System.currentTimeMillis() + DEFAULT_SYNCED_GRACE_WINDOW_MS
                     }
+                } else if (bestSyncedNoWords != null && pendingWordCapable.isEmpty()) {
+                    return@supervisorScope finish(bestSyncedNoWords)
                 } else if (bestPlain != null && pendingSyncedCapable.isEmpty()) {
-                    return@supervisorScope bestPlain
+                    return@supervisorScope finish(bestSyncedNoWords ?: bestPlain)
                 }
             }
 
-            bestPlain
+            finish(bestSyncedNoWords ?: bestPlain)
         } finally {
             jobs.forEach { it.cancel() }
             channel.close()

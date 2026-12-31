@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -198,7 +199,7 @@ fun RecentlyPlayedScreen(
                 contentPadding = PaddingValues(
                     bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 item(key = "recently_played_header") {
                     ExpressiveRecentlyPlayedHeader(
@@ -253,12 +254,18 @@ fun RecentlyPlayedScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
-                        items(group.songs, key = { songUi -> songUi.song.id }, contentType = { "recently_played_song" }) { item ->
+                        itemsIndexed(
+                            group.songs,
+                            key = { _, songUi -> songUi.song.id },
+                            contentType = { _, _ -> "recently_played_song" }
+                        ) { index, item ->
                             EnhancedSongListItem(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 song = item.song,
                                 isCurrentSong = currentSongId == item.song.id,
                                 isPlaying = currentSongId == item.song.id && isPlaying,
+                                groupIndex = index,
+                                groupCount = group.songs.size,
                                 onClick = {
                                     playerViewModel.playSongs(
                                         songsToPlay = queueSongs,

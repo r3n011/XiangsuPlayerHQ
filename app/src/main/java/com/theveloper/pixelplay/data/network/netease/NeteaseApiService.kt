@@ -448,24 +448,23 @@ class NeteaseApiService @Inject constructor() {
     /**
      * Fetch full track metadata for a list of song IDs.
      * This is used to complete playlist sync when playlist/detail embeds only a subset of tracks.
+     *
+     * 对齐 neteaseapi 的 `module/song_detail.js`：只传 `c=[{"id":…},…]`，走 weapi（`/weapi/v3/song/detail`）。
      */
     fun getSongDetails(songIds: List<Long>): String {
         if (songIds.isEmpty()) {
             return """{"code":200,"songs":[]}"""
         }
 
-        val ids = JSONArray()
         val c = JSONArray()
         songIds.forEach { id ->
-            ids.put(id)
             c.put(JSONObject().put("id", id))
         }
 
         val params = mutableMapOf<String, Any>(
-            "ids" to ids.toString(),
             "c" to c.toString()
         )
-        return request("https://music.163.com/api/v3/song/detail", params, CryptoMode.API, "POST", usePersistedCookies = true)
+        return request("https://music.163.com/weapi/v3/song/detail", params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
     }
 
     // ─── Song Data ─────────────────────────────────────────────────────
@@ -477,13 +476,15 @@ class NeteaseApiService @Inject constructor() {
      */
     fun getSongDownloadUrl(songId: Long, level: String = "exhigh"): String {
         fun call(): String {
-            // 高解析度音质必须使用 flac 编码类型，否则服务端会忽略 level 返回低音质
-            val encodeType = if (level == "lossless" || level == "hires" || level == "jyeffect") "flac" else "mp3"
+            // 对齐 neteaseapi 的 `module/song_url_v1.js`：统一 encodeType=flac（只有 vivid 用 mp3），
+            // 以前非无损档位传 mp3 会被服务端降级返回低音质
+            val encodeType = if (level == "vivid") "mp3" else "flac"
             val params = mutableMapOf<String, Any>(
                 "ids" to "[$songId]",
                 "level" to level,
                 "encodeType" to encodeType
             )
+            if (level == "sky") params["immerseType"] = "c51"
             return callEApi("/song/enhance/player/url/v1", params, usePersistedCookies = true)
         }
 
@@ -506,6 +507,7 @@ class NeteaseApiService @Inject constructor() {
 
     // ─── Search ────────────────────────────────────────────────────────
 
+    /** 对齐 neteaseapi 的 `module/cloudsearch.js`：`/api/cloudsearch/pc`（weapi） */
     fun searchSongs(keyword: String, limit: Int = 30, offset: Int = 0): String {
         val params = mutableMapOf<String, Any>(
             "s" to keyword,
@@ -514,22 +516,26 @@ class NeteaseApiService @Inject constructor() {
             "offset" to offset.toString(),
             "total" to "true"
         )
-        return request("https://music.163.com/weapi/cloudsearch/get/web", params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
+        return request("https://music.163.com/weapi/cloudsearch/pc", params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
     }
 
     // ─── Lyrics ────────────────────────────────────────────────────────
 
+    /**
+     * 对齐 neteaseapi 的 `module/lyric_new.js`：`/api/song/lyric/v1`，参数 `cp=false`、
+     * `tv/lv/rv/kv/yv/ytv/yrv=0`（v1 才会返回逐字歌词 `yrc` / `ytlrc`）。
+     */
     fun getLyrics(songId: Long): String {
         val params = mutableMapOf<String, Any>(
             "id" to songId.toString(),
             "cp" to "false",
-            "lv" to -1,
-            "tv" to -1,
-            "kv" to -1,
-            "rv" to -1,
-            "yv" to 1,
-            "ytv" to 1,
-            "yrv" to 1
+            "lv" to "0",
+            "tv" to "0",
+            "kv" to "0",
+            "rv" to "0",
+            "yv" to "0",
+            "ytv" to "0",
+            "yrv" to "0"
         )
         return callEApi("/song/lyric/v1", params, usePersistedCookies = true)
     }

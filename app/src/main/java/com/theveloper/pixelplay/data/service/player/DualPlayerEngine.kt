@@ -57,6 +57,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -287,6 +288,34 @@ class DualPlayerEngine @Inject constructor(
         private set
     private var hiFiEngineProcessor: com.theveloper.pixelplay.data.service.audioengine.HiFiEngineAudioProcessor? = null
     private var audioOffloadEnabled = !shouldDisableAudioOffloadByDefault()
+    private var crossfeedEnabled = false
+    private var crossfeedLevel = 0.3f
+    private var crossfeedMode = com.theveloper.pixelplay.data.service.audioengine.CrossfeedMode.BS2B
+
+    init {
+        scope.launch {
+            audioEngineSettings.crossfeedEnabled.collect { enabled ->
+                crossfeedEnabled = enabled
+                applyCrossfeedToProcessor()
+            }
+        }
+        scope.launch {
+            audioEngineSettings.crossfeedLevel.collect { level ->
+                crossfeedLevel = level
+                applyCrossfeedToProcessor()
+            }
+        }
+        scope.launch {
+            audioEngineSettings.crossfeedMode.collect { mode ->
+                crossfeedMode = mode
+                applyCrossfeedToProcessor()
+            }
+        }
+    }
+
+    private fun applyCrossfeedToProcessor() {
+        hiFiEngineProcessor?.applyCrossfeed(crossfeedEnabled, crossfeedLevel, crossfeedMode)
+    }
     // 广播电台等实时流媒体模式：禁用 audio offload，规避部分设备 HAL 对直播流的周期性杂音
     private var streamingModeEnabled = false
     private var transitionJob: Job? = null
@@ -2234,6 +2263,7 @@ class DualPlayerEngine @Inject constructor(
                                 SurroundDownmixProcessor(),
                                 com.theveloper.pixelplay.data.service.audioengine.HiFiEngineAudioProcessor().also {
                                     hiFiEngineProcessor = it
+                                    it.applyCrossfeed(crossfeedEnabled, crossfeedLevel, crossfeedMode)
                                     audioProcessorProvider.registerProcessor(it)
                                 },
                                 // ⚡ 智能过渡 DSP：无锁参数直通/分频/效果，未过渡时完全直通
@@ -2296,6 +2326,16 @@ class DualPlayerEngine @Inject constructor(
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
                 val uri = dataSpec.uri
                 val scheme = uri.scheme
+                // ⚡ 已有人声分离结果的歌曲：哪怕队列项是分离前创建的旧 MediaItem（原 URI），
+                //    打开数据源时也重映射到实时混音流 stimmix://{jobId}
+                if (scheme != com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry.SCHEME) {
+                    val mixUri = com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRegistry
+                        .mixUriForOriginalUri(uri.toString())
+                    if (mixUri != null) {
+                        Timber.tag("DualPlayerEngine").d("StemMix remap %s -> %s", uri, mixUri)
+                        return dataSpec.buildUpon().setUri(Uri.parse(mixUri)).build()
+                    }
+                }
                 if (scheme in CLOUD_PROXY_SCHEMES) {
                     val originalUri = uri.toString()
                     val cached = getFreshResolvedUri(originalUri)
@@ -2377,7 +2417,10 @@ class DualPlayerEngine @Inject constructor(
                 })
             }
         val dataSourceFactory = DefaultDataSource.Factory(context, okHttpDataSourceFactory)
-        val resolvingFactory = ResolvingDataSource.Factory(dataSourceFactory, resolver)
+        // 分离后的混音播放：stimmix://{jobId} 由 StemMixDataSource 实时混出 WAV 流，其余 URI 走原数据源链
+        val routedDataSourceFactory =
+            com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixRoutingDataSourceFactory(dataSourceFactory)
+        val resolvingFactory = ResolvingDataSource.Factory(routedDataSourceFactory, resolver)
         val usbDirectMode = audioEngineSettings.usbExclusiveModeEnabled.value
         // DoP 需要 DAC 至少支持 DSD64 对应的 176.4 kHz；能力不足时保持原有 DSD→PCM 解码。
         val dopCapable = usbDirectMode &&
@@ -2406,7 +2449,9 @@ class DualPlayerEngine @Inject constructor(
             baseExtractorsFactory
         }
 
-        val loadControl = buildAdaptiveLoadControl()
+        val loadControl = com.theveloper.pixelplay.data.ai.ondevice.separation.StemMixLoadControl(
+            buildAdaptiveLoadControl()
+        )
 
         return ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(mediaDataSourceFactory, extractorsFactory))
@@ -3641,8 +3686,13 @@ class DualPlayerEngine @Inject constructor(
      */
     fun getPendingTransitionTarget(): TransitionTarget? {
         if (!::playerA.isInitialized) return null
-        val nextIndex = playerA.nextMediaItemIndex
-        if (nextIndex == C.INDEX_UNSET) return null
+        // 单曲循环：下一首就是当前曲本身（从 0 预载到副播放器做曲尾→曲首交叉淡入）。
+        val nextIndex = if (playerA.repeatMode == Player.REPEAT_MODE_ONE) {
+            playerA.currentMediaItemIndex
+        } else {
+            playerA.nextMediaItemIndex
+        }
+        if (nextIndex == C.INDEX_UNSET || nextIndex < 0) return null
         val nextItem = playerA.getMediaItemAt(nextIndex)
         val snapshot = ensureQueueSnapshot()
         val index = findMediaItemIndex(snapshot, nextItem.mediaId, C.INDEX_UNSET)

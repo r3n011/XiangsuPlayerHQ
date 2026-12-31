@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -48,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.netease.HomeFeedTrack
 import com.theveloper.pixelplay.data.preferences.CarouselStyle
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.ShapeCache
 
 /**
  * 主页「在线推荐」卡片集合 —— 4 张卡**各自形态不同**，但统一用 M3E（Expressive）设计语言：
@@ -178,59 +179,76 @@ fun ForYouCarouselSection(
 ) {
     if (tracks.isEmpty()) return
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        HomeSectionHeader(title, onSeeAll = onSeeAll)
-        Spacer(Modifier.height(12.dp))
-        // ⚡ 用项目自带的 RoundedHorizontalMultiBrowseCarousel：
-        //    - 标准 M3 carousel 会把两侧 peek 卡片画到列外，并被父布局裁成直角；
-        //    - 这个版本按 maskRect 做真正的圆角裁剪，且 ONE_PEEK 不会向左溢出。
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val carouselWidth = maxWidth
-            val carouselState = rememberCarouselState { tracks.size }
-            RoundedHorizontalMultiBrowseCarousel(
-                state = carouselState,
-                carouselStyle = CarouselStyle.THREE_ITEMS_PREVIEW,
-                carouselWidth = carouselWidth,
-                itemSpacing = 8.dp,
-                itemCornerRadius = 20.dp,
-                modifier = Modifier.fillMaxWidth(),
-            ) { page ->
-                val track = tracks.getOrNull(page) ?: return@RoundedHorizontalMultiBrowseCarousel
-                val shape = AbsoluteSmoothCornerShape(20.dp, 60)
-                Card(
-                    onClick = { onTrackClick(page) },
-                    shape = shape,
-                    colors = CardDefaults.cardColors(
-                        // ⚡ 配色派生的彩色卡（同 MostListenedRankCard 的处理）
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                    ),
-                    modifier = Modifier.fillMaxWidth().aspectRatio(0.82f)
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        SmartImage(
-                            model = track.artworkUrl,
-                            contentDescription = track.title,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                            shape = AbsoluteSmoothCornerShape(20.dp, 60),
-                            targetSize = SmartImageListTargetSize
-                        )
-                    }
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = track.artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+    // ⚡ 与主页其它原生卡片统一：外层 28dp 平滑圆角 Card + surfaceContainer + 无阴影
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = ShapeCache.smooth28,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            HomeSectionHeader(title, onSeeAll = onSeeAll, modifier = Modifier.padding(horizontal = 4.dp))
+            Spacer(Modifier.height(12.dp))
+            // ⚡ 用项目自带的 RoundedHorizontalMultiBrowseCarousel：
+            //    - 标准 M3 carousel 会把两侧 peek 卡片画到列外，并被父布局裁成直角；
+            //    - 这个版本按 maskRect 做真正的圆角裁剪，且 ONE_PEEK 不会向左溢出。
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val carouselWidth = maxWidth
+                val carouselState = rememberCarouselState { tracks.size }
+                RoundedHorizontalMultiBrowseCarousel(
+                    state = carouselState,
+                    carouselStyle = CarouselStyle.THREE_ITEMS_PREVIEW,
+                    carouselWidth = carouselWidth,
+                    itemSpacing = 8.dp,
+                    itemCornerRadius = 16.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { page ->
+                    val track = tracks.getOrNull(page) ?: return@RoundedHorizontalMultiBrowseCarousel
+                    Card(
+                        onClick = { onTrackClick(page) },
+                        shape = ShapeCache.smooth16,
+                        colors = CardDefaults.cardColors(
+                            // ⚡ 与其它卡片内部条目统一：中性 surfaceContainerHigh，不再整块染色
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ),
+                        // ⚡ 高度交给内容（封面 + 文字）。此前锁死 0.82 的宽高比，而封面已经占满 1:1，
+                        //    留给文字的只剩约 25dp，歌名和歌手被裁掉半截。
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SmartImage(
+                                model = track.artworkUrl,
+                                contentDescription = track.title,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                // 封面只圆上两角，下沿与文字区齐平相接
+                                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                                targetSize = SmartImageListTargetSize
+                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = track.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -253,16 +271,27 @@ fun TrendingRankSection(
 ) {
     if (tracks.isEmpty()) return
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        HomeSectionHeader(title, onSeeAll = onSeeAll)
-        Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            tracks.take(maxItems).forEachIndexed { index, track ->
-                RankRow(
-                    rank = index + 1,
-                    track = track,
-                    onClick = { onTrackClick(index) }
-                )
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = ShapeCache.smooth28,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            HomeSectionHeader(title, onSeeAll = onSeeAll, modifier = Modifier.padding(horizontal = 4.dp))
+            Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tracks.take(maxItems).forEachIndexed { index, track ->
+                    RankRow(
+                        rank = index + 1,
+                        track = track,
+                        onClick = { onTrackClick(index) }
+                    )
+                }
             }
         }
     }
@@ -274,38 +303,42 @@ internal fun RankRow(
     track: HomeFeedTrack,
     onClick: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             // ⚡ 与仓库原生卡片一致：surfaceContainerHigh + 大圆角实体卡，而不是透明行
-            .clip(AbsoluteSmoothCornerShape(18.dp, 60))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clip(ShapeCache.smooth16)
+            .background(scheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // ⚡ 名次徽标：圆形 `#N`（对齐仓库 MostListenedRankCard 的语言），
-        //    #1 中性、其余主题色
+        // ⚡ 名次徽标：圆形 `#N`。前三名按名次用层级容器色（主 / 次 / 第三容器色）并放大加粗数字，
+        //    让榜单头部一眼可辨；第四名起回到中性色。
+        val isTopThree = rank <= 3
+        val (badgeColor, badgeContentColor) = when (rank) {
+            1 -> scheme.primaryContainer to scheme.onPrimaryContainer
+            2 -> scheme.secondaryContainer to scheme.onSecondaryContainer
+            3 -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+            else -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+        }
         Surface(
             shape = CircleShape,
-            color = if (rank == 1) {
-                MaterialTheme.colorScheme.surfaceContainerHighest
-            } else {
-                MaterialTheme.colorScheme.primaryContainer
-            },
-            contentColor = if (rank == 1) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            }
+            color = badgeColor,
+            contentColor = badgeContentColor
         ) {
             Box(
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(if (isTopThree) 38.dp else 34.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "#$rank",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    style = (if (isTopThree) {
+                        MaterialTheme.typography.titleMedium
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    }).copy(fontWeight = FontWeight.Bold)
                 )
             }
         }
@@ -314,7 +347,7 @@ internal fun RankRow(
             model = track.artworkUrl,
             contentDescription = track.title,
             modifier = Modifier.size(48.dp),
-            shape = AbsoluteSmoothCornerShape(12.dp, 60),
+            shape = ShapeCache.smooth12,
             targetSize = SmartImageCompactListTargetSize
         )
         Spacer(Modifier.width(12.dp))
@@ -355,26 +388,37 @@ fun TodayHotGridSection(
     if (tracks.isEmpty()) return
 
     val visible = tracks.take(columns * rows)
-    Column(modifier = modifier.fillMaxWidth()) {
-        HomeSectionHeader(title, onSeeAll = onSeeAll)
-        Spacer(Modifier.height(12.dp))
-        visible.chunked(columns).forEachIndexed { rowIndex, rowTracks ->
-            if (rowIndex > 0) Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                rowTracks.forEachIndexed { columnIndex, track ->
-                    val index = rowIndex * columns + columnIndex
-                    GridTile(
-                        track = track,
-                        onClick = { onTrackClick(index) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                // 最后一行不足时补空位，保证格子宽度一致
-                repeat(columns - rowTracks.size) {
-                    Spacer(Modifier.weight(1f))
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = ShapeCache.smooth28,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            HomeSectionHeader(title, onSeeAll = onSeeAll, modifier = Modifier.padding(horizontal = 4.dp))
+            Spacer(Modifier.height(12.dp))
+            visible.chunked(columns).forEachIndexed { rowIndex, rowTracks ->
+                if (rowIndex > 0) Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    rowTracks.forEachIndexed { columnIndex, track ->
+                        val index = rowIndex * columns + columnIndex
+                        GridTile(
+                            track = track,
+                            onClick = { onTrackClick(index) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    // 最后一行不足时补空位，保证格子宽度一致
+                    repeat(columns - rowTracks.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -389,7 +433,7 @@ private fun GridTile(
 ) {
     Column(
         modifier = modifier
-            .clip(AbsoluteSmoothCornerShape(18.dp, 60))
+            .clip(ShapeCache.smooth16)
             .clickable(onClick = onClick)
     ) {
         Box {
@@ -397,14 +441,14 @@ private fun GridTile(
                 model = track.artworkUrl,
                 contentDescription = track.title,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                shape = AbsoluteSmoothCornerShape(18.dp, 60),
+                shape = ShapeCache.smooth16,
                 targetSize = SmartImageListTargetSize
             )
             // 底部渐变压一层歌名，保持"看图逛"的视觉主导
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 56.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
@@ -414,7 +458,7 @@ private fun GridTile(
             )
             Text(
                 text = track.title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 maxLines = 1,

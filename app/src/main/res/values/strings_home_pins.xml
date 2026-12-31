@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_card_pinned">Pinned to Home</string>
+    <string name="home_pinned_subtitle">Quick access to songs you pinned</string>
+    <string name="home_pinned_clear">Clear</string>
+    <string name="home_pin_to_home">Pin to Home</string>
+    <string name="home_unpin_from_home">Unpin from Home</string>
+    <string name="home_unpin">Unpin</string>
+</resources>

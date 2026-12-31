@@ -21,13 +21,25 @@ object AnnualReportEngine {
         var album: String,
         var artworkUrl: String,
         var plays: Int = 0,
-        var seconds: Double = 0.0
+        var seconds: Double = 0.0,
+        val days: MutableSet<Long> = HashSet()
     )
 
     private data class ArtistAgg(
         val name: String,
         var plays: Int = 0,
-        var seconds: Double = 0.0
+        var seconds: Double = 0.0,
+        var artworkUrl: String = "",
+        val days: MutableSet<Long> = HashSet()
+    )
+
+    private data class AlbumAgg(
+        val album: String,
+        val artist: String,
+        var artworkUrl: String,
+        var plays: Int = 0,
+        var seconds: Double = 0.0,
+        val days: MutableSet<Long> = HashSet()
     )
 
     private val dayFormatter = DateTimeFormatter.ofPattern("MM.dd", Locale.US)
@@ -54,7 +66,7 @@ object AnnualReportEngine {
 
         val songs = HashMap<String, SongAgg>()
         val artists = HashMap<String, ArtistAgg>()
-        val albums = HashMap<String, Int>()
+        val albums = HashMap<String, AlbumAgg>()
         val monthly = IntArray(12)
         val hours = IntArray(24)
         val weekly = IntArray(53)
@@ -97,17 +109,31 @@ object AnnualReportEngine {
             }
             song.plays++
             song.seconds += record.playedSeconds
+            song.days.add(dayKey)
             if (song.title.isEmpty()) song.title = record.title
             if (song.artist.isEmpty()) song.artist = record.artist
             if (song.album.isEmpty()) song.album = record.album
             if (song.artworkUrl.isEmpty()) song.artworkUrl = record.artworkUrl
 
             val artistKey = record.artist.ifEmpty { "未知歌手" }
-            val artist = artists.getOrPut(artistKey) { ArtistAgg(artistKey) }
+            val artist = artists.getOrPut(artistKey) {
+                ArtistAgg(artistKey, artworkUrl = record.artworkUrl)
+            }
             artist.plays++
             artist.seconds += record.playedSeconds
+            artist.days.add(dayKey)
+            if (artist.artworkUrl.isEmpty()) artist.artworkUrl = record.artworkUrl
 
-            if (record.album.isNotEmpty()) albums[record.album] = (albums[record.album] ?: 0) + 1
+            if (record.album.isNotEmpty()) {
+                val albumKey = record.album
+                val album = albums.getOrPut(albumKey) {
+                    AlbumAgg(albumKey, record.artist, record.artworkUrl)
+                }
+                album.plays++
+                album.seconds += record.playedSeconds
+                album.days.add(dayKey)
+                if (album.artworkUrl.isEmpty()) album.artworkUrl = record.artworkUrl
+            }
         }
 
         val totalPlays = sorted.size
@@ -126,8 +152,10 @@ object AnnualReportEngine {
                 .thenByDescending { it.plays }
                 .thenBy { it.name }
         )
-        val topAlbums = albums.entries.sortedWith(
-            compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }
+        val topAlbums = albums.values.sortedWith(
+            compareByDescending<AlbumAgg> { it.seconds }
+                .thenByDescending { it.plays }
+                .thenBy { it.album }
         )
 
         val first = sorted.first()
@@ -150,20 +178,41 @@ object AnnualReportEngine {
         val topSongMaxDayPlays = topSongDay?.value ?: (topSongEntry?.value?.plays ?: 0)
         val topSongMaxDayDate = topSongDay?.let { dayLabel(it.key) } ?: ""
 
-        val topSongPayload = topSongEntry?.let { entry ->
-            AnnualReportTopSong(
+        fun topSongOf(entry: Map.Entry<String, SongAgg>): AnnualReportTopSong {
+            val songTopDay = songDayCounts[entry.key]?.maxByOrNull { it.value }
+            val isTop = entry.key == topSongKey
+            return AnnualReportTopSong(
                 songId = entry.key,
                 title = entry.value.title,
                 subtitle = entry.value.album,
                 artist = entry.value.artist,
                 artworkUrl = entry.value.artworkUrl,
                 plays = entry.value.plays,
-                maxDayPlays = topSongMaxDayPlays,
-                maxDayDate = topSongMaxDayDate
+                maxDayPlays = if (isTop) topSongMaxDayPlays else (songTopDay?.value ?: entry.value.plays),
+                maxDayDate = if (isTop) topSongMaxDayDate else (songTopDay?.let { dayLabel(it.key) } ?: ""),
+                playDays = entry.value.days.size.coerceAtLeast(1)
             )
         }
-        val topArtistPayload = topArtists.take(5).map {
-            AnnualReportTopArtist(it.name, it.plays, round1(it.seconds / 3600.0))
+        val topSongPayload = topSongEntry?.let { topSongOf(it) }
+        val topSongPayloads = topSongs.take(10).map { topSongOf(it) }
+        val topArtistPayload = topArtists.take(10).map {
+            AnnualReportTopArtist(
+                name = it.name,
+                plays = it.plays,
+                hours = round1(it.seconds / 3600.0),
+                artworkUrl = it.artworkUrl,
+                playDays = it.days.size.coerceAtLeast(1)
+            )
+        }
+        val topAlbumPayloads = topAlbums.take(10).map {
+            AnnualReportTopAlbum(
+                album = it.album,
+                artist = it.artist,
+                artworkUrl = it.artworkUrl,
+                plays = it.plays,
+                hours = round1(it.seconds / 3600.0),
+                playDays = it.days.size.coerceAtLeast(1)
+            )
         }
 
         val peakHour = hours.indices.maxByOrNull { hours[it] } ?: 0
@@ -199,8 +248,10 @@ object AnnualReportEngine {
             lastPlay = AnnualReportEvent(dayLabel(last.playedAtMillis, zoneId), last.title, last.artist),
             longestStreakDays = longestStreak,
             topSong = topSongPayload,
+            topSongs = topSongPayloads,
             topArtists = topArtistPayload,
-            topAlbum = topAlbums.firstOrNull()?.key ?: "",
+            topAlbum = topAlbums.firstOrNull()?.album ?: "",
+            topAlbums = topAlbumPayloads,
             peakHour = peakHour,
             nightShare = nightShare,
             latestTime = timeLabel(latestRecord.playedAtMillis, zoneId),

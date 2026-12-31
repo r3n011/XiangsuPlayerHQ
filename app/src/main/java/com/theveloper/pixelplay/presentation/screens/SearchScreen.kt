@@ -20,6 +20,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -60,6 +61,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.MusicNote
@@ -78,12 +80,22 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.OndemandVideo
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -98,6 +110,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1359,7 +1372,15 @@ fun SearchResultSectionHeader(title: String) {
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 搜索页空白态的「最近搜索」。
+ * 设计令牌与同页其它元素对齐，不再自成一派：
+ *  - 标题：`titleLargeEmphasized` + start 6dp，与紧随其后的「排行榜」标题同一套；
+ *  - 「清除全部」：40dp 胶囊（surfaceContainerHigh 底 + secondary 字），与首页卡片标题行的胶囊同高；
+ *  - 历史胶囊：32dp 高（= 同页筛选标签 [SearchChipHeight]）、`labelLarge`、surfaceContainerHigh 底，
+ *    删除图标 16dp，点按区 24dp。
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RecentSearchesSection(
     items: List<SearchHistoryItem>,
@@ -1375,28 +1396,44 @@ private fun RecentSearchesSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(top = 2.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 6.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.recent_searches),
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Rounded.History,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(18.dp)
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.recent_searches),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
             }
-            TextButton(onClick = onClearAll) {
+            Spacer(Modifier.width(12.dp))
+            FilledTonalButton(
+                onClick = onClearAll,
+                modifier = Modifier.height(40.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.secondary
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+            ) {
                 Text(
                     text = stringResource(R.string.clear_all),
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
                 )
             }
         }
@@ -1412,17 +1449,20 @@ private fun RecentSearchesSection(
             items.forEach { item ->
                 Surface(
                     onClick = { onQueryClick(item.query) },
-                    shape = RoundedCornerShape(50),
+                    shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.widthIn(max = 230.dp)
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .height(SearchChipHeight)
+                        .widthIn(max = 230.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = 14.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = item.query,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -1438,7 +1478,7 @@ private fun RecentSearchesSection(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.cd_delete_search_history_item),
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -1673,6 +1713,7 @@ fun SearchResultsList(
             val itemsForSection = groupedResults[filterType] ?: emptyList()
 
             if (itemsForSection.isNotEmpty()) {
+                val songCountInSection = itemsForSection.count { it is SearchResultItem.SongItem }
                 item(
                     key = "header_${filterType.name}",
                     span = { GridItemSpan(maxLineSpan) }
@@ -1714,10 +1755,13 @@ fun SearchResultsList(
                     Box {
                         when (item) {
                             is SearchResultItem.SongItem -> {
+                                val songIndexInSection = itemsForSection.take(index).count { it is SearchResultItem.SongItem }
                                 EnhancedSongListItem(
                                     song = item.song,
                                     isPlaying = isPlaying,
                                     isCurrentSong = currentPlayingSongId == item.song.id,
+                                    groupIndex = songIndexInSection,
+                                    groupCount = songCountInSection,
                                     onMoreOptionsClick = onSongMoreOptionsClick,
                                     onClick = { onSongResultClick(item.song) }
                                 )
@@ -2346,7 +2390,13 @@ private fun CurrentPlatformButton(
     }
 }
 
-/** 平台选择弹层：官方 / 内置音源 / Soulseek / 落雪 JS 源 分组列表。 */
+/**
+ * 平台选择弹层：搜索范围（本地 / 网易云 / B站）→ 平台搜索（酷我 / QQ / 酷狗 / 咪咕 / 全部）→
+ * Soulseek → 落雪 JS 音源。
+ *
+ * 设计与播放器 ⋯ 菜单同一套：28dp 顶角、每组一个主色小标题 + 连体卡片堆、
+ * 圆角方块图标（强调色 14% 底）、选中行换更高一层的容器色并带勾选标记。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlatformPickerSheet(
@@ -2361,88 +2411,100 @@ private fun PlatformPickerSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = MaterialTheme.colorScheme
+
+    val scopeItems = listOf(
+        PlatformPickerItem(
+            label = AppLocaleManager.getString(R.string.ui_residue_download_selection_badge_local),
+            icon = Icons.Rounded.LibraryMusic,
+            selected = localSelected,
+            onClick = onPickLocal
+        ),
+        PlatformPickerItem(
+            label = AppLocaleManager.getString(R.string.search_filter_online),
+            icon = Icons.Rounded.Cloud,
+            selected = !localSelected && currentFilter == SearchFilterType.ONLINE,
+            onClick = { onPick(SearchFilterType.ONLINE, null) }
+        ),
+        PlatformPickerItem(
+            label = AppLocaleManager.getString(R.string.search_filter_bilibili),
+            icon = Icons.Rounded.OndemandVideo,
+            selected = currentFilter == SearchFilterType.BILIBILI_MUSIC,
+            onClick = { onPick(SearchFilterType.BILIBILI_MUSIC, null) }
+        )
+    )
+    // ⚡ 对齐落雪：平台「官方搜索」组（tx/kg/kw/mg 只用于搜索结果元数据；
+    //    播放直链只由落雪 JS 音源脚本提供）
+    fun lxItem(source: String, labelRes: Int, icon: ImageVector) = PlatformPickerItem(
+        label = AppLocaleManager.getString(labelRes),
+        icon = icon,
+        selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == source,
+        onClick = { onPick(SearchFilterType.LX_MUSIC, source) }
+    )
+    val platformItems = listOf(
+        lxItem("kw", R.string.ui_residue_search_filter_kuwo, Icons.Rounded.MusicNote),
+        lxItem("tx", R.string.ui_qq_music, Icons.Rounded.GraphicEq),
+        lxItem("kg", R.string.ui_residue_source_badge_kugou, Icons.Rounded.QueueMusic),
+        lxItem("mg", R.string.ui_migu, Icons.Rounded.Radio),
+        // 「全部」：落雪 all —— 所有可用源并行搜索（平台搜索 + JS 音源搜索）
+        lxItem("all", R.string.ui_search_all_sources, Icons.Rounded.AllInclusive)
+    )
+    val soulseekItems = listOf(
+        PlatformPickerItem(
+            label = AppLocaleManager.getString(R.string.soulseek_source_name),
+            icon = Icons.Rounded.Hub,
+            selected = currentFilter == SearchFilterType.SOULSEEK,
+            onClick = { onPick(SearchFilterType.SOULSEEK, null) }
+        )
+    )
+    val jsItems = jsSources.map { (key, name) ->
+        PlatformPickerItem(
+            label = name,
+            icon = Icons.Rounded.Extension,
+            selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == key,
+            onClick = { onPick(SearchFilterType.LX_MUSIC, key) }
+        )
+    }
+
     AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = colors.surfaceContainerLow
+        containerColor = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 20.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = AppLocaleManager.getString(R.string.search_platform_picker_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 8.dp)
             )
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                // ⚡ 本地搜索也是「平台」：固定在列表第一项
-                PlatformPickerRow(
-                    label = AppLocaleManager.getString(R.string.ui_residue_download_selection_badge_local),
-                    selected = localSelected,
-                    onClick = onPickLocal
-                )
-                PlatformPickerRow(
-                    label = AppLocaleManager.getString(R.string.search_filter_online),
-                    selected = !localSelected && currentFilter == SearchFilterType.ONLINE,
-                    onClick = { onPick(SearchFilterType.ONLINE, null) }
-                )
-                PlatformPickerRow(
-                    label = AppLocaleManager.getString(R.string.search_filter_bilibili),
-                    selected = currentFilter == SearchFilterType.BILIBILI_MUSIC,
-                    onClick = { onPick(SearchFilterType.BILIBILI_MUSIC, null) }
-                )
-                // ⚡ 对齐落雪：平台「官方搜索」组（tx/kg/kw/mg 只用于搜索结果元数据；
-                //    播放直链只由落雪 JS 音源脚本提供）
-                PlatformPickerGroupHeader(
-                    AppLocaleManager.getString(R.string.ui_platform_search_sources)
-                )
-                PlatformPickerRow(
-                    label = AppLocaleManager.getString(R.string.ui_residue_search_filter_kuwo),
-                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "kw",
-                    onClick = { onPick(SearchFilterType.LX_MUSIC, "kw") }
-                )
-                PlatformPickerRow(
-                    label = AppLocaleManager.getString(R.string.ui_qq_music),
-                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "tx",
-                    onClick = { onPick(SearchFilterType.LX_MUSIC, "tx") }
-                )
-                PlatformPickerRow(
-                    label = AppLocaleManager.getString(R.string.ui_residue_source_badge_kugou),
-                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "kg",
-                    onClick = { onPick(SearchFilterType.LX_MUSIC, "kg") }
-                )
-                PlatformPickerRow(
-                    label = AppLocaleManager.getString(R.string.ui_migu),
-                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "mg",
-                    onClick = { onPick(SearchFilterType.LX_MUSIC, "mg") }
-                )
-                // 「全部」：落雪 all —— 所有可用源并行搜索（平台搜索 + JS 音源搜索）
-                PlatformPickerRow(
-                    label = AppLocaleManager.getString(R.string.ui_search_all_sources),
-                    selected = currentFilter == SearchFilterType.LX_MUSIC && selectedSource == "all",
-                    onClick = { onPick(SearchFilterType.LX_MUSIC, "all") }
-                )
-                PlatformPickerGroupHeader(
-                    AppLocaleManager.getString(R.string.soulseek_source_name)
-                )
-                PlatformPickerRow(
-                    label = AppLocaleManager.getString(R.string.soulseek_source_name),
-                    selected = currentFilter == SearchFilterType.SOULSEEK,
-                    onClick = { onPick(SearchFilterType.SOULSEEK, null) }
-                )
-                if (jsSources.isNotEmpty()) {
-                    PlatformPickerGroupHeader(
-                        AppLocaleManager.getString(R.string.ui_lx_music)
+            CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
+                ) {
+                    PlatformPickerGroup(
+                        title = stringResource(R.string.search_platform_group_scope),
+                        accent = colors.primary,
+                        items = scopeItems
                     )
-                    jsSources.forEach { (key, name) ->
-                        PlatformPickerRow(
-                            label = name,
-                            selected = currentFilter == SearchFilterType.LX_MUSIC &&
-                                selectedSource == key,
-                            onClick = { onPick(SearchFilterType.LX_MUSIC, key) }
+                    PlatformPickerGroup(
+                        title = AppLocaleManager.getString(R.string.ui_platform_search_sources),
+                        accent = colors.secondary,
+                        items = platformItems
+                    )
+                    PlatformPickerGroup(
+                        title = AppLocaleManager.getString(R.string.soulseek_source_name),
+                        accent = colors.tertiary,
+                        items = soulseekItems
+                    )
+                    if (jsItems.isNotEmpty()) {
+                        PlatformPickerGroup(
+                            title = AppLocaleManager.getString(R.string.ui_lx_music),
+                            accent = colors.primary,
+                            items = jsItems
                         )
                     }
                 }
@@ -2451,45 +2513,97 @@ private fun PlatformPickerSheet(
     }
 }
 
+/** 弹层里的一个平台 */
+private class PlatformPickerItem(
+    val label: String,
+    val icon: ImageVector,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+)
+
+/** 连体卡片堆里单个条目的圆角：首项上 26 / 下 12，末项上 12 / 下 26，中间 12，单项 26 */
+private fun platformRowShape(index: Int, count: Int): RoundedCornerShape = when {
+    count <= 1 -> RoundedCornerShape(26.dp)
+    index == 0 -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
+    index == count - 1 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 26.dp, bottomEnd = 26.dp)
+    else -> RoundedCornerShape(12.dp)
+}
+
+/** 一个分组：主色小标题 + 连体卡片堆 */
 @Composable
-private fun PlatformPickerGroupHeader(text: String) {
+private fun PlatformPickerGroup(
+    title: String,
+    accent: Color,
+    items: List<PlatformPickerItem>
+) {
     Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 6.dp)
+        modifier = Modifier.padding(start = 14.dp, top = 14.dp, bottom = 8.dp)
     )
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        items.forEachIndexed { index, item ->
+            PlatformPickerRow(
+                item = item,
+                accent = accent,
+                shape = platformRowShape(index, items.size),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
 
 @Composable
 private fun PlatformPickerRow(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
+    item: PlatformPickerItem,
+    accent: Color,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 13.dp),
+        modifier = modifier
+            .clip(shape)
+            // 选中行抬高一层的容器色，比只变字色更容易一眼找到当前平台
+            .background(if (item.selected) colors.surfaceContainerHigh else colors.surfaceContainer)
+            .clickable(onClick = item.onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(accent.copy(alpha = if (item.selected) 0.24f else 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(Modifier.width(14.dp))
         Text(
-            text = label,
+            text = item.label,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (selected) colors.primary else colors.onSurface,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = colors.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (selected) {
+        if (item.selected) {
+            Spacer(Modifier.width(8.dp))
             Icon(
-                imageVector = Icons.Rounded.Check,
+                imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(20.dp)
+                tint = accent,
+                modifier = Modifier.size(22.dp)
             )
         }
     }

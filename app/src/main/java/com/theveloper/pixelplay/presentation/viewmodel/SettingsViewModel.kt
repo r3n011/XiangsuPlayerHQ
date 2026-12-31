@@ -101,6 +101,7 @@ data class SettingsUiState(
     val launchTab: String = LaunchTab.HOME,
     val keepPlayingInBackground: Boolean = true,
     val disableCastAutoplay: Boolean = false,
+    val pauseOnVolumeZero: Boolean = false,
     val resumeOnHeadsetReconnect: Boolean = false,
     // 音频焦点
     val focusPauseOnTransientLoss: Boolean = true,
@@ -279,6 +280,7 @@ private sealed interface SettingsUiUpdate {
     data class Group2(
         val keepPlayingInBackground: Boolean,
         val disableCastAutoplay: Boolean,
+        val pauseOnVolumeZero: Boolean,
         val resumeOnHeadsetReconnect: Boolean,
         val showQueueHistory: Boolean,
         val isCrossfadeEnabled: Boolean,
@@ -755,7 +757,8 @@ class SettingsViewModel @Inject constructor(
                 userPreferencesRepository.focusResumeAfterCallFlow,
                 userPreferencesRepository.immersiveLyricsKeepFontSizeFlow,
                 userPreferencesRepository.appleCanvasEnabledFlow,
-                userPreferencesRepository.playerGlassControlsFlow
+                userPreferencesRepository.playerGlassControlsFlow,
+                userPreferencesRepository.pauseOnVolumeZeroFlow
             ) { values ->
                 SettingsUiUpdate.Group2(
                     keepPlayingInBackground = values[0] as Boolean,
@@ -796,13 +799,15 @@ class SettingsViewModel @Inject constructor(
                     focusResumeAfterCall = values[35] as Boolean,
                     immersiveLyricsKeepFontSize = values[36] as Boolean,
                     appleCanvasEnabled = values[37] as Boolean,
-                    playerGlassControls = values[38] as Boolean
+                    playerGlassControls = values[38] as Boolean,
+                    pauseOnVolumeZero = values[39] as Boolean
                 )
             }.collect { update ->
                 _uiState.update { state ->
                     state.copy(
                         keepPlayingInBackground = update.keepPlayingInBackground,
                         disableCastAutoplay = update.disableCastAutoplay,
+                        pauseOnVolumeZero = update.pauseOnVolumeZero,
                         resumeOnHeadsetReconnect = update.resumeOnHeadsetReconnect,
                         showQueueHistory = update.showQueueHistory,
                         isCrossfadeEnabled = update.isCrossfadeEnabled,
@@ -1522,6 +1527,12 @@ class SettingsViewModel @Inject constructor(
     fun setResumeOnHeadsetReconnect(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setResumeOnHeadsetReconnect(enabled)
+        }
+    }
+
+    fun setPauseOnVolumeZero(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setPauseOnVolumeZero(enabled)
         }
     }
 

@@ -34,7 +34,12 @@ class ValidationPipeline @Inject constructor(
         val errors = mutableListOf<ValidationError>()
 
         // Checksum verification (if manifest available)
-        if (manifest != null && !manifestValidator.verifyChecksum(section.key, payload, manifest)) {
+        // assets 例外：它的 checksum 是二进制条目的聚合哈希（docs/backup-format-v4.md），
+        // 不是 assets.json 正文的哈希。以前拿它去比正文，任何带 assets 的备份导入都必然报「校验不匹配」。
+        // 二进制的聚合校验在 [validateAssetBinaries] 里做。
+        if (manifest != null && section != BackupSection.ASSETS &&
+            !manifestValidator.verifyChecksum(section.key, payload, manifest)
+        ) {
             errors.add(ValidationError(
                 "CHECKSUM_MISMATCH",
                 "Checksum mismatch for module '${section.label}'. The backup may be corrupted.",
@@ -55,6 +60,30 @@ class ValidationPipeline @Inject constructor(
             BackupValidationResult.Invalid(errors)
         } else {
             BackupValidationResult.Valid
+        }
+    }
+
+    /**
+     * assets 二进制条目的聚合校验（清单里的 assets.checksum 只对应二进制，不对应 JSON 正文）。
+     * 清单没有 assets 记录或记录的不是 sha256 时视为通过。
+     */
+    fun validateAssetBinaries(
+        files: Map<String, ByteArray>,
+        manifest: BackupManifest
+    ): BackupValidationResult {
+        if (!manifest.modules.containsKey(BackupSection.ASSETS.key)) return BackupValidationResult.Valid
+        return if (manifestValidator.verifyAssetChecksum(files, manifest)) {
+            BackupValidationResult.Valid
+        } else {
+            BackupValidationResult.Invalid(
+                listOf(
+                    ValidationError(
+                        "CHECKSUM_MISMATCH",
+                        "Checksum mismatch for module '${BackupSection.ASSETS.key}'. The backup may be corrupted.",
+                        module = BackupSection.ASSETS.key
+                    )
+                )
+            )
         }
     }
 

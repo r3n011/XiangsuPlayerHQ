@@ -35,9 +35,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         JellyfinPlaylistEntity::class,
         AiCacheEntity::class,
         AiUsageEntity::class,
-        ListenEventEntity::class
+        ListenEventEntity::class,
+        AudioBookmarkEntity::class
     ],
-    version = 48,
+    version = 50,
     exportSchema = true
 )
 abstract class PixelPlayDatabase : RoomDatabase() {
@@ -58,6 +59,7 @@ abstract class PixelPlayDatabase : RoomDatabase() {
     abstract fun aiCacheDao(): AiCacheDao
     abstract fun aiUsageDao(): AiUsageDao
     abstract fun researchEventDao(): ResearchEventDao
+    abstract fun audioBookmarkDao(): AudioBookmarkDao
 
     companion object {
         // Gap-bridging no-op migrations for missing version ranges.
@@ -921,6 +923,88 @@ abstract class PixelPlayDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_listen_events_played_at ON listen_events(played_at)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_listen_events_batch_id ON listen_events(batch_id)")
+            }
+        }
+
+        // 48→49: 统一在线歌曲身份 —— songs 新增 cloud_source/cloud_id/is_user_saved/local_file_path
+        // 并为存量云歌曲回填身份字段（按 URI 前缀 / cloud://lx JSON 中的 source 推断）。
+        val MIGRATION_48_49 = object : Migration(48, 49) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val columns = getTableColumns(db, "songs")
+                if ("cloud_source" !in columns) {
+                    db.execSQL("ALTER TABLE songs ADD COLUMN cloud_source TEXT DEFAULT NULL")
+                }
+                if ("cloud_id" !in columns) {
+                    db.execSQL("ALTER TABLE songs ADD COLUMN cloud_id TEXT DEFAULT NULL")
+                }
+                if ("is_user_saved" !in columns) {
+                    db.execSQL("ALTER TABLE songs ADD COLUMN is_user_saved INTEGER NOT NULL DEFAULT 0")
+                }
+                if ("local_file_path" !in columns) {
+                    db.execSQL("ALTER TABLE songs ADD COLUMN local_file_path TEXT DEFAULT NULL")
+                }
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_songs_cloud_source_cloud_id ON songs(cloud_source, cloud_id)")
+
+                // 用户保存过的旧云歌曲标记为受保护（parent_directory_path = 'cloud' 或 'radio'）
+                db.execSQL(
+                    "UPDATE songs SET is_user_saved = 1 WHERE source_type != 0 AND (parent_directory_path = 'cloud' OR parent_directory_path = 'radio')"
+                )
+
+                // 网易云 / QQ / 各平台 scheme URI 回填身份
+                db.execSQL(
+                    """
+                    UPDATE songs
+                    SET cloud_source = CASE
+                            WHEN content_uri_string LIKE 'netease://%' THEN 'wy'
+                            WHEN content_uri_string LIKE 'qqmusic://%' THEN 'tx'
+                            WHEN content_uri_string LIKE 'gdrive://%' THEN 'gdrive'
+                            WHEN content_uri_string LIKE 'navidrome://%' THEN 'navidrome'
+                            WHEN content_uri_string LIKE 'jellyfin://%' THEN 'jellyfin'
+                            WHEN content_uri_string LIKE 'bilibili://%' THEN 'bilibili'
+                            WHEN content_uri_string LIKE 'telegram://%' THEN 'telegram'
+                            WHEN content_uri_string LIKE 'cloud://lx/%' THEN 'lx'
+                            ELSE cloud_source
+                        END
+                    WHERE source_type != 0 AND cloud_source IS NULL
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    UPDATE songs
+                    SET cloud_id = CASE
+                            WHEN content_uri_string LIKE 'netease://%' THEN substr(replace(replace(content_uri_string, 'netease://', ''), 'netease:', ''), 1, instr(content_uri_string || '?', '?') - 1)
+                            WHEN content_uri_string LIKE 'qqmusic://%' THEN replace(content_uri_string, 'qqmusic://', '')
+                            WHEN content_uri_string LIKE 'gdrive://%' THEN replace(content_uri_string, 'gdrive://', '')
+                            WHEN content_uri_string LIKE 'navidrome://%' THEN replace(content_uri_string, 'navidrome://', '')
+                            WHEN content_uri_string LIKE 'jellyfin://%' THEN replace(content_uri_string, 'jellyfin://', '')
+                            WHEN content_uri_string LIKE 'bilibili://%' THEN substr(replace(content_uri_string, 'bilibili://', ''), 1, instr(replace(content_uri_string, 'bilibili://', '') || '/', '/') - 1)
+                            WHEN content_uri_string LIKE 'telegram://%' THEN replace(content_uri_string, 'telegram://', '')
+                            ELSE cloud_id
+                        END
+                    WHERE source_type != 0 AND cloud_id IS NULL
+                    """.trimIndent()
+                )
+                // 历史 cloud://lx 占位统一保留原 URI；后台 CloudIdentityBackfill 会解码 JSON 补全 source/id
+            }
+        }
+
+        // 49→50: 音频书签表（时间点收藏与跳转）
+        val MIGRATION_49_50 = object : Migration(49, 50) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS audio_bookmarks (
+                        id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                        song_id TEXT NOT NULL,
+                        song_title TEXT NOT NULL,
+                        artist_name TEXT NOT NULL,
+                        album_art_uri TEXT,
+                        title TEXT NOT NULL,
+                        timestamp_ms INTEGER NOT NULL,
+                        created_time INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_audio_bookmarks_song_id_created_time ON audio_bookmarks(song_id, created_time)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_audio_bookmarks_created_time ON audio_bookmarks(created_time)")
             }
         }
 

@@ -878,10 +878,10 @@ fun GenreSongItemWrapper(
     // Optimization: Cache shapes to avoid reallocation during scroll
     val songItemShape = remember(isFirstInAlbum, isLastInAlbum) {
         when {
-            isFirstInAlbum && isLastInAlbum -> RoundedCornerShape(16.dp)
-            isFirstInAlbum -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-            isLastInAlbum -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
-            else -> RoundedCornerShape(4.dp)
+            isFirstInAlbum && isLastInAlbum -> RoundedCornerShape(24.dp)
+            isFirstInAlbum -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+            isLastInAlbum -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+            else -> RoundedCornerShape(6.dp)
         }
     }
     
@@ -906,7 +906,7 @@ fun GenreSongItemWrapper(
             .padding(bottom = if (isLastInAlbum && !isLastAlbumInSection && useArtistStyle) 8.dp else 0.dp)
     ) {
         Column {
-            if (!isFirstInAlbum) Spacer(Modifier.height(2.dp))
+            if (!isFirstInAlbum) Spacer(Modifier.height(4.dp))
             
             // Optimization: De-reference stable state values to avoid observing the whole object
             val isCurrent = stablePlayerState.currentSong?.id == song.id

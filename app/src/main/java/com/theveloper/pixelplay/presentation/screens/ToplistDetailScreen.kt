@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -264,7 +265,7 @@ fun ToplistDetailScreen(
                     contentPadding = PaddingValues(
                         bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     // ── 标题：与完整每日合集一致（3 封面旋转 + 视差 + 可变字体大标题）──
                     item(key = "toplist_header") {
@@ -387,12 +388,14 @@ fun ToplistDetailScreen(
                         }
                     }
 
-                    items(displaySongs, key = { it.id }) { song ->
+                    itemsIndexed(displaySongs, key = { _, song -> song.id }) { index, song ->
                         EnhancedSongListItem(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             song = song,
                             isCurrentSong = stablePlayerState.currentSong?.id == song.id,
                             isPlaying = stablePlayerState.isPlaying && stablePlayerState.currentSong?.id == song.id,
+                            groupIndex = index,
+                            groupCount = displaySongs.size,
                             onClick = {
                                 playerViewModel.showAndPlaySong(
                                     song = song,

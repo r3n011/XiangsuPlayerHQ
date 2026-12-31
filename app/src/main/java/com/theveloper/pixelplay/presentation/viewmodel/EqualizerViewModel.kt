@@ -70,6 +70,7 @@ class EqualizerViewModel @Inject constructor(
     private val equalizerManager: EqualizerManager,
     private val equalizerPreferencesRepository: EqualizerPreferencesRepository,
     private val dualPlayerEngine: DualPlayerEngine,
+    private val audioEngineSettings: com.theveloper.pixelplay.data.service.audioengine.AudioEngineSettings,
     @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
 ) : ViewModel() {
     
@@ -91,6 +92,12 @@ class EqualizerViewModel @Inject constructor(
     private val _systemVolume = MutableStateFlow(0f)
     val systemVolume: StateFlow<Float> = _systemVolume.asStateFlow()
 
+    // 高级音频：Crossfeed（上游 Advanced Audio 的本地引擎对应功能）
+    val crossfeedEnabled: StateFlow<Boolean> = audioEngineSettings.crossfeedEnabled
+    val crossfeedLevel: StateFlow<Float> = audioEngineSettings.crossfeedLevel
+    val crossfeedMode: StateFlow<com.theveloper.pixelplay.data.service.audioengine.CrossfeedMode> =
+        audioEngineSettings.crossfeedMode
+
     private var persistBandLevelsJob: Job? = null
     private var persistBassBoostJob: Job? = null
     private var persistVirtualizerJob: Job? = null
@@ -110,6 +117,18 @@ class EqualizerViewModel @Inject constructor(
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Failed to load system volume")
         }
+    }
+
+    fun setCrossfeedEnabled(enabled: Boolean) {
+        audioEngineSettings.setCrossfeedEnabled(enabled)
+    }
+
+    fun setCrossfeedLevel(level: Float) {
+        audioEngineSettings.setCrossfeedLevel(level)
+    }
+
+    fun setCrossfeedMode(mode: com.theveloper.pixelplay.data.service.audioengine.CrossfeedMode) {
+        audioEngineSettings.setCrossfeedMode(mode)
     }
 
     fun setSystemVolume(percent: Float) {

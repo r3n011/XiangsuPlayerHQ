@@ -71,21 +71,54 @@ class RestoreExecutor @Inject constructor(
         val restoredModules = mutableListOf<BackupSection>()
         var currentSection: BackupSection? = null
 
-        try {
-            selectedModules.forEach { section ->
-                currentSection = section
-                val handler = handlers[section]
-                    ?: throw IllegalStateException("No handler for module ${section.key}")
+        // assets 的二进制单独做聚合校验（清单里的 assets.checksum 对应的是二进制而不是 JSON 正文）；
+        // 对不上就只跳过 assets，不把来源不明的文件写到 filesDir，也不影响其它模块。
+        val skippedModules = mutableSetOf<BackupSection>()
+        if (BackupSection.ASSETS in plan.selectedModules) {
+            val assetValidation = validationPipeline.validateAssetBinaries(assetBinaries, plan.manifest)
+            if (assetValidation is BackupValidationResult.Invalid && assetValidation.fatalErrors.isNotEmpty()) {
+                reports += ModuleRestoreReport(
+                    key = BackupSection.ASSETS.key,
+                    failed = 1,
+                    error = assetValidation.fatalErrors.first().message
+                )
+                skippedModules += BackupSection.ASSETS
+            }
+        }
 
+        try {
+            // 体积检查放在读包之前：超限的模块还没解压就拒绝，不会被读进内存。
+            // currentSection 先记下，失败时和原来一样回滚这个模块的快照。
+            selectedModules.forEach { section ->
                 val moduleInfo = plan.manifest.modules[section.key]
-                if (moduleInfo != null && moduleInfo.sizeBytes > BackupReader.MAX_MODULE_PAYLOAD_BYTES) {
+                if (section !in skippedModules && moduleInfo != null &&
+                    moduleInfo.sizeBytes > BackupReader.MAX_MODULE_PAYLOAD_BYTES
+                ) {
+                    currentSection = section
                     throw IllegalStateException(
                         "Backup payload for ${section.label} is ${moduleInfo.sizeBytes / (1024 * 1024)}MB, " +
                             "which exceeds the ${BackupReader.MAX_MODULE_PAYLOAD_BYTES / (1024 * 1024)}MB restore safety limit."
                     )
                 }
+            }
 
-                val payload = backupReader.readModulePayload(uri, section.key).getOrThrow()
+            // 要恢复的模块一次性读出：readModulePayload 每次都会把整包从头解压一遍再挑出一个模块，
+            // 逐模块调用时 18 个模块就是 18 遍全量解压，大备份看起来像卡死。
+            val keysToLoad = selectedModules.filter { it !in skippedModules }.map { it.key }
+            val payloadsByModule = if (keysToLoad.isEmpty()) {
+                emptyMap()
+            } else {
+                backupReader.readModulePayloads(uri, keysToLoad).getOrThrow()
+            }
+
+            selectedModules.forEach { section ->
+                if (section in skippedModules) return@forEach
+                currentSection = section
+                val handler = handlers[section]
+                    ?: throw IllegalStateException("No handler for module ${section.key}")
+
+                val payload = payloadsByModule[section.key]
+                    ?: throw IllegalArgumentException("Module '${section.key}' not found in backup")
 
                 val validationResult = validationPipeline.validateModulePayload(section, payload, plan.manifest)
                 if (validationResult is BackupValidationResult.Invalid &&
