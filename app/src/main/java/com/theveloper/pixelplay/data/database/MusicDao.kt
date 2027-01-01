@@ -303,6 +303,31 @@ interface MusicDao {
     @Query("SELECT * FROM songs WHERE parent_directory_path = 'cloud'")
     suspend fun getUserCloudSongs(): List<SongEntity>
 
+    /** 旧版「收藏电台」误写入媒体库的歌曲（cloud_source/parent_directory_path = radio）。 */
+    @Query("SELECT * FROM songs WHERE parent_directory_path = 'radio' OR cloud_source = 'radio'")
+    suspend fun getLegacyRadioLibrarySongs(): List<SongEntity>
+
+    /**
+     * 将这些旧电台歌曲从媒体库彻底移除（连同收藏/歌词/艺人关联）。
+     * 不经过 deleteSongsAndRelatedData 的保护过滤，因为旧电台本身就是误入库、且
+     * is_user_saved=1 会被保护逻辑拦下。
+     */
+    @Transaction
+    suspend fun deleteLegacyRadioLibrarySongs(): List<SongEntity> {
+        val songs = getLegacyRadioLibrarySongs()
+        val ids = songs.map { it.id }
+        if (ids.isEmpty()) return emptyList()
+        ids.chunked(CROSS_REF_BATCH_SIZE).forEach { chunk ->
+            deleteCrossRefsBySongIds(chunk)
+            deleteFavoritesBySongIds(chunk)
+            deleteLyricsBySongIds(chunk)
+            deleteSongsByIds(chunk)
+        }
+        deleteOrphanedAlbums()
+        deleteOrphanedArtists()
+        return songs
+    }
+
     /** 统一云歌保护：用户主动保存的（is_user_saved=1）或旧数据 parent_directory_path='cloud'。 */
     @Query("SELECT id FROM songs WHERE source_type != 0 AND (is_user_saved = 1 OR parent_directory_path = 'cloud')")
     suspend fun getProtectedCloudSongIds(): List<Long>

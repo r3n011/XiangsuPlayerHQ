@@ -388,6 +388,8 @@ class MainActivity : ComponentActivity() {
      */
     private var isContentReady = false
 
+    private val splashAnimationState = PixelPlayerSplashState()
+
     private val requestAllFilesAccessLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { _ ->
         // Handle the result in onResume
     }
@@ -412,6 +414,18 @@ class MainActivity : ComponentActivity() {
         // 必须在 super.onCreate() 之前调用。
         val splashScreen = installSplashScreen()
         splashScreen.setKeepOnScreenCondition { !isContentReady }
+        splashScreen.setOnExitAnimationListener { provider ->
+            provider.view.background = null
+            provider.view.forceHasOverlappingRendering(false)
+            provider.view.animate()
+                .alpha(0f)
+                .setDuration(180L)
+                .withEndAction {
+                    provider.remove()
+                    splashAnimationState.systemSplashGone = true
+                }
+                .start()
+        }
 
         android.util.Log.i("PixelPlay", "=== MainActivity.onCreate START ===")
         android.util.Log.i("PixelPlay", "Device SDK: ${android.os.Build.VERSION.SDK_INT}, Model: ${android.os.Build.MODEL}")
@@ -613,10 +627,7 @@ class MainActivity : ComponentActivity() {
             val initialSetupDone by userPreferencesRepository.initialSetupDoneFlow
                 .collectAsStateWithLifecycle(initialValue = null)
 
-            // ⚡ 启动动画样式（设置 → 外观 → 启动动画）
-            val startupAnimationStyleRaw by userPreferencesRepository.startupAnimationStyleFlow
-                .collectAsStateWithLifecycle(initialValue = StartupAnimationStyle.DEFAULT.name)
-            val startupAnimationStyle = StartupAnimationStyle.fromName(startupAnimationStyleRaw)
+            val startupAnimationStyle = StartupAnimationStyle.EMERGE
 
             // ⚡ 品牌启动页（中间浮出 XiangsuPlayer）：
             //   ⚠️ 停留时间必须从「首帧真正绘制出来之后」开始计时，而不是从进程启动算。
@@ -630,7 +641,6 @@ class MainActivity : ComponentActivity() {
                 !isBenchmarkMode && com.theveloper.pixelplay.utils.AppStartup.consumeColdStartSplash()
             }
             var brandSplashVisible by remember { mutableStateOf(showBrandSplash) }
-            val splashAnimationState = remember { PixelPlayerSplashState() }
             // 首帧已绘制（系统启动画面即将放行）—— 由下面 PixelPlayTheme 内的
             // LaunchedEffect 在 withFrameNanos 之后置为 true。
             var firstFrameDrawn by remember { mutableStateOf(false) }
@@ -645,10 +655,6 @@ class MainActivity : ComponentActivity() {
                     splashAnimationState.systemSplashGone = true
                     brandSplashVisible = false
                     enterAnimationStarted = true
-                } else {
-                    // 等系统启动画面真正开始退场，再把控制权交给 Compose 启动动画。
-                    kotlinx.coroutines.delay(60L)
-                    splashAnimationState.systemSplashGone = true
                 }
             }
 
@@ -1398,6 +1404,10 @@ class MainActivity : ComponentActivity() {
                 Screen.DownloadManager.route,
                 // ⚡ 播放器与歌词外观子页：整屏设置页，隐藏导航栏（平板上同时隐藏左侧导航栏）
                 Screen.PlayerLyricsAppearance.route,
+                Screen.VisualizerSettings.route,
+                Screen.Visualizer.route,
+                Screen.AudioBookmarks.route,
+                Screen.AudioBookmarkFolder.route,
                 // ⚡ 听歌数据研究计划：协议阅读（含「同意」按钮）/ 活动公告，整屏页隐藏导航栏
                 Screen.ResearchLegal.route,
                 Screen.ResearchNotices.route

@@ -1,4 +1,8 @@
 <resources>
+    <string name="audio_bookmarks_cd_open">Audio bookmarks</string>
+    <string name="audio_bookmarks_cd_add">Save bookmark</string>
+    <string name="audio_bookmarks_file_not_found">Audio file not found</string>
+    <string name="unknown_genre">Unknown genre</string>
     <string name="audio_bookmarks_title">Audio bookmarks</string>
     <string name="audio_bookmarks_search_placeholder">Search songs, artists, albums or cues</string>
     <string name="audio_bookmarks_saved_moments">Saved moments</string>

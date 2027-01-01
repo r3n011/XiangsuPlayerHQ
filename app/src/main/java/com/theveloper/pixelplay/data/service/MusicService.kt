@@ -193,6 +193,8 @@ class MusicService : MediaLibraryService() {
     @Inject
     lateinit var equalizerManager: EqualizerManager
     @Inject
+    lateinit var audioDeviceEqManager: com.theveloper.pixelplay.data.equalizer.AudioDeviceEqManager
+    @Inject
     lateinit var colorSchemeProcessor: ColorSchemeProcessor
     @Inject
     lateinit var autoMediaBrowseTree: AutoMediaBrowseTree
@@ -596,6 +598,7 @@ class MusicService : MediaLibraryService() {
             if (sessionId != 0) {
                 equalizerManager.attachToAudioSessionIfNeeded(sessionId)
             }
+            audioDeviceEqManager.start()
 
             // Re-attach equalizer whenever the active audio session changes (e.g. crossfade)
             engine.activeAudioSessionId.collect { newSessionId ->
@@ -1806,6 +1809,12 @@ class MusicService : MediaLibraryService() {
                 // ⚡ 简化：toast 只给一句「能看懂的原因」。之前把 trackTitle 和整条 cause 链
                 //    都塞进 toast，遇到元数据损坏的歌（标题其实是「作词：Don Henley/…」）
                 //    用户只会看到一串垃圾；歌名与完整根因继续留在上面的日志里。
+                // Radio streams reconnect automatically in DualPlayerEngine; a transient
+                // live-stream reset must not surface a misleading "unsupported format" toast.
+                if (currentMediaItem?.mediaId?.startsWith("radio://") == true) {
+                    Timber.tag(TAG).w("Radio playback error (auto-recovering, toast suppressed): code=${error.errorCode}")
+                    return@launch
+                }
                 val toastMessage = getString(
                     R.string.player_playback_error,
                     playbackErrorReason(error, rootCause)

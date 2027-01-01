@@ -901,6 +901,43 @@ fun AppNavigation(
                 }
             }
             composable(
+                Screen.VisualizerSettings.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
+                    com.theveloper.pixelplay.presentation.visualizer.VisualizerSettingsScreen(
+                        onBackClick = { navController.popBackStack() },
+                        onOpenVisualizer = { navController.navigateSafely(Screen.Visualizer.route) }
+                    )
+                }
+            }
+            composable(
+                Screen.Visualizer.route,
+            ) {
+                com.theveloper.pixelplay.presentation.visualizer.VisualizerScreen(
+                    onBackClick = { navController.popBackStack() },
+                    playerViewModel = playerViewModel
+                )
+            }
+            composable(Screen.AudioBookmarks.route) {
+                com.theveloper.pixelplay.presentation.screens.AudioBookmarksScreen(
+                    navController = navController,
+                    playerViewModel = playerViewModel,
+                    onOpenSidebar = { navController.popBackStack() },
+                    animatedVisibilityScope = this
+                )
+            }
+            composable(
+                route = Screen.AudioBookmarkFolder.route,
+                arguments = listOf(navArgument("songId") { type = NavType.StringType }),
+            ) { entry ->
+                com.theveloper.pixelplay.presentation.screens.AudioBookmarkFolderScreen(
+                    songId = entry.arguments?.getString("songId").orEmpty(),
+                    navController = navController,
+                    playerViewModel = playerViewModel,
+                    animatedVisibilityScope = this
+                )
+            }
+            composable(
                 Screen.DownloadManager.route,
             ) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {

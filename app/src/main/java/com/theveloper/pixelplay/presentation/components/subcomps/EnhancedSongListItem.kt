@@ -118,6 +118,7 @@ fun EnhancedSongListItem(
     isLoading: Boolean = false,
     showAlbumArt: Boolean = true,
     albumArtSize: Dp = 50.dp,
+    trackNumber: Int? = null,
     customShape: androidx.compose.ui.graphics.Shape? = null,
     /** 在歌曲列表分组里的下标 / 总数：决定连体卡片圆角（首项大上圆角、末项大下圆角、中间小圆角） */
     groupIndex: Int = 0,
@@ -145,6 +146,7 @@ fun EnhancedSongListItem(
     /** 可选尾随插槽（队列/歌单移除按钮等） */
     trailingContent: (@Composable () -> Unit)? = null,
     onLongPress: () -> Unit = {},
+    onSwipeToQueue: (() -> Unit)? = null,
     onMoreOptionsClick: (Song) -> Unit,
     onFavoriteClick: () -> Unit = {},
     onClick: () -> Unit
@@ -383,7 +385,17 @@ fun EnhancedSongListItem(
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                 } else {
-                    Spacer(modifier = Modifier.width(4.dp))
+                    if (trackNumber != null) {
+                        Text(
+                            text = trackNumber.toString(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = contentColor.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            modifier = Modifier.width(28.dp)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
                 }
 
                 Column(

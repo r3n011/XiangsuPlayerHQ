@@ -47,9 +47,9 @@ object NcmRequest {
             appver = "3.1.17.204416",
         ),
         ANDROID(
-            // 对齐 api-enhanced userAgentMap.api.android（新版安卓客户端 UA，用于 xeapi/eapi）
-            ua = "NeteaseMusic/9.5.61.260802021928(9005061);Dalvik/2.1.0 (Linux; U; Android 12; HBN-AL00 Build/cd737a2.0)",
-            appver = "8.20.20.231215173437",
+            // 对齐上游新版安卓客户端 UA / appver（NeteaseCloudMusicApi request.js）
+            ua = "NeteaseMusic/9.5.61.260802021928(9005061);Dalvik/2.1.0 (Linux; U; Android 15; Pixel 8 Build/AP3A.250505.002)",
+            appver = "9.1.47.240925174405",
         ),
         IOS(
             ua = "NeteaseMusic 9.0.90/5038 (iPhone; iOS 16.2; zh_CN)",

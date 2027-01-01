@@ -4,6 +4,8 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.util.UnstableApi
+import com.theveloper.pixelplay.data.equalizer.AudioEffectsSettings
+import com.theveloper.pixelplay.data.equalizer.EqualizerDsp
 import timber.log.Timber
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -22,10 +24,14 @@ import java.nio.ByteOrder
  * - 仅在 PCM 输出阶段插入 DSP 处理
  */
 @UnstableApi
-class HiFiEngineAudioProcessor : AudioProcessor {
+class HiFiEngineAudioProcessor(
+    private val advancedSettingsProvider: (() -> AudioEffectsSettings)? = null,
+) : AudioProcessor {
 
     companion object {
         private const val TAG = "HiFiEngineProcessor"
+        /** Normal audio chunks are far smaller; drop larger buffers after flush/reset. */
+        private const val MAX_RETAINED_BUFFER_BYTES = 4 * 1024 * 1024
     }
 
     private var inputFormat: AudioFormat = AudioFormat.NOT_SET
@@ -46,6 +52,8 @@ class HiFiEngineAudioProcessor : AudioProcessor {
     private val parametricEQ = ParametricEQ()
     private val crossfeedProcessor = CrossfeedProcessor()
     private val limiterProcessor = LimiterProcessor()
+    private val advancedEqualizer = EqualizerDsp()
+    private var cachedDoubleWork: DoubleArray? = null
 
     // DSP Pipeline（纯 Float32 处理链）
     private val pipeline = AudioPipeline()
@@ -62,7 +70,6 @@ class HiFiEngineAudioProcessor : AudioProcessor {
         // 按照架构设计书的处理器顺序添加
         pipeline.addProcessor(replayGainProcessor)
         pipeline.addProcessor(parametricEQ)
-        pipeline.addProcessor(crossfeedProcessor)
         pipeline.addProcessor(limiterProcessor)
     }
 
@@ -74,6 +81,8 @@ class HiFiEngineAudioProcessor : AudioProcessor {
         bytesPerSample = if (isFloat) Float.SIZE_BYTES else Short.SIZE_BYTES
 
         pipeline.configure(sampleRate, channelCount, if (isFloat) 32 else 16)
+        advancedEqualizer.useNativeBackend = false
+        advancedEqualizer.configure(sampleRate, channelCount)
         configured = true
 
         Timber.d(TAG, "Configured: %dHz, %dch, %s",
@@ -85,8 +94,9 @@ class HiFiEngineAudioProcessor : AudioProcessor {
 
     override fun isActive(): Boolean {
         if (!configured) return false
-        // 只要有一个处理器激活，整个桥接器就激活
-        return pipeline.hasActiveProcessor()
+        // Keep the bridge active when advanced effects are available so enabling them during
+        // playback takes effect immediately without rebuilding the audio sink.
+        return advancedSettingsProvider != null || pipeline.hasActiveProcessor()
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -101,56 +111,68 @@ class HiFiEngineAudioProcessor : AudioProcessor {
             return
         }
 
-        // 所有 DSP 处理器均未启用时直接透传：避免每次分块都做 ByteArray/FloatArray
-        // 分配与 PCM↔Float 转换，产生持续 GC 压力导致周期性音频卡顿（打嗝/电流声）。
-        if (!pipeline.hasActiveProcessor()) {
+        val advancedSettings = advancedSettingsProvider?.invoke()
+        if (advancedSettings != null) {
+            advancedEqualizer.update(advancedSettings)
+        }
+        val legacyActive = pipeline.hasActiveProcessor()
+        val advancedActive = advancedSettings != null && !advancedEqualizer.isBypassed
+        // All DSPs neutral: pass through the decoder buffer untouched.
+        if (!legacyActive && !advancedActive) {
             outputBuffer = inputBuffer.duplicate()
             inputBuffer.position(inputBuffer.limit())
             return
         }
 
-        // 将输入数据复制到待处理缓冲区
+        // 输入数据先进入待处理缓冲区；它始终以写模式维护，position = 尚未处理的字节数。
         ensurePendingCapacity(remaining)
         pendingBuffer.put(inputBuffer)
-        pendingBuffer.flip()
         inputBuffer.position(inputBuffer.limit())
+        pendingBuffer.flip()
 
-        // 处理完整帧
+        // 处理完整帧；不足一帧的尾部留到下次
         val bytesPerFrame = channelCount * bytesPerSample
         val pendingBytes = pendingBuffer.remaining()
         val completeFrames = pendingBytes / bytesPerFrame
-
-        if (completeFrames == 0) return
+        if (completeFrames == 0) {
+            pendingBuffer.compact()
+            outputBuffer = AudioProcessor.EMPTY_BUFFER
+            return
+        }
 
         val processBytes = completeFrames * bytesPerFrame
         val processData = ensureByteWork(processBytes)
-        pendingBuffer.get(processData)
-
-        // 保留未使用的字节
-        val leftover = pendingBuffer.remaining()
-        if (leftover > 0) {
-            val leftoverData = ByteArray(leftover)
-            pendingBuffer.get(leftoverData)
-            pendingBuffer.clear()
-            pendingBuffer.put(leftoverData)
-        } else {
-            pendingBuffer.clear()
-        }
+        pendingBuffer.get(processData, 0, processBytes)
+        pendingBuffer.compact()
 
         // 转换为 Float32 并处理（复用工作缓冲，零临时分配）
-        val sampleCount = processBytes / bytesPerSample
+        val sampleCount = completeFrames * channelCount
         val floatData = ensureFloatWork(sampleCount)
-        toFloatArray(processData, floatData)
+        toFloatArray(processData, floatData, sampleCount)
 
-        // 通过 DSP 处理链（length = 样本数）
-        pipeline.process(floatData, 0, sampleCount)
+        // Legacy HiFi processors (replay gain etc.)
+        if (legacyActive) {
+            pipeline.process(floatData, 0, sampleCount)
+        }
 
-        // 转换回原始格式（复用同一工作数组，processData 已消费完可覆盖）
-        val outputData = ensureByteWork(sampleCount * bytesPerSample)
-        toByteArray(floatData, outputData)
+        // Upstream software advanced audio DSP (parametric EQ, headphone correction,
+        // crossfeed, night mode).
+        if (advancedSettings != null) {
+            val advancedNeeded = !advancedEqualizer.isBypassed
+            if (advancedNeeded || advancedActive) {
+                val doubleWork = ensureDoubleWork(sampleCount)
+                for (i in 0 until sampleCount) doubleWork[i] = floatData[i].toDouble()
+                advancedEqualizer.process(doubleWork, sampleCount / channelCount)
+                for (i in 0 until sampleCount) floatData[i] = doubleWork[i].toFloat()
+            }
+        }
+
+        // 转换回原始格式（复用工作数组，只处理本次实际长度）
+        val outputData = ensureByteWork(processBytes)
+        toByteArray(floatData, outputData, sampleCount)
 
         // 存入输出缓冲区（复用 direct buffer，容量不足才重新分配）
-        setOutputBuffer(outputData)
+        setOutputBuffer(outputData, processBytes)
     }
 
     override fun getOutput(): ByteBuffer {
@@ -160,7 +182,7 @@ class HiFiEngineAudioProcessor : AudioProcessor {
     }
 
     override fun isEnded(): Boolean {
-        return inputEnded && pendingBuffer.remaining() == 0 && outputBuffer === AudioProcessor.EMPTY_BUFFER
+        return inputEnded && pendingBuffer.position() == 0 && outputBuffer === AudioProcessor.EMPTY_BUFFER
     }
 
     override fun queueEndOfStream() {
@@ -171,24 +193,38 @@ class HiFiEngineAudioProcessor : AudioProcessor {
             return
         }
 
-        // 处理 pending buffer 中剩余的数据
-        val remaining = pendingBuffer.remaining()
-        if (remaining > 0) {
-            val processData = ensureByteWork(remaining)
-            pendingBuffer.get(processData)
+        // 处理 pending buffer 中剩余的数据（写模式 position = 有效字节数）
+        val remaining = pendingBuffer.position()
+        val bytesPerFrame = channelCount * bytesPerSample
+        val processBytes = (remaining / bytesPerFrame) * bytesPerFrame
+        if (processBytes > 0) {
+            pendingBuffer.flip()
+            val processData = ensureByteWork(processBytes)
+            pendingBuffer.get(processData, 0, processBytes)
             pendingBuffer.clear()
 
-            val sampleCount = remaining / bytesPerSample
+            val sampleCount = processBytes / bytesPerSample
             val floatData = ensureFloatWork(sampleCount)
-            toFloatArray(processData, floatData)
+            toFloatArray(processData, floatData, sampleCount)
 
-            pipeline.process(floatData, 0, sampleCount)
+            if (pipeline.hasActiveProcessor()) {
+                pipeline.process(floatData, 0, sampleCount)
+            }
+            val advancedSettings = advancedSettingsProvider?.invoke()
+            if (advancedSettings != null) {
+                advancedEqualizer.update(advancedSettings)
+                val doubleWork = ensureDoubleWork(sampleCount)
+                for (i in 0 until sampleCount) doubleWork[i] = floatData[i].toDouble()
+                advancedEqualizer.process(doubleWork, sampleCount / channelCount)
+                for (i in 0 until sampleCount) floatData[i] = doubleWork[i].toFloat()
+            }
 
-            val outputData = ensureByteWork(sampleCount * bytesPerSample)
-            toByteArray(floatData, outputData)
+            val outputData = ensureByteWork(processBytes)
+            toByteArray(floatData, outputData, sampleCount)
 
-            setOutputBuffer(outputData)
+            setOutputBuffer(outputData, processBytes)
         } else {
+            pendingBuffer.clear()
             outputBuffer = AudioProcessor.EMPTY_BUFFER
         }
         inputEnded = true
@@ -197,18 +233,33 @@ class HiFiEngineAudioProcessor : AudioProcessor {
     @Deprecated("Media3 AudioProcessor now prefers flush(StreamMetadata)")
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
+        trimLargeBuffers()
         pendingBuffer.clear()
         inputEnded = false
         pipeline.flush()
+        advancedEqualizer.reset()
     }
 
     override fun reset() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
+        trimLargeBuffers()
         pendingBuffer.clear()
         inputEnded = false
         inputFormat = AudioFormat.NOT_SET
         configured = false
         pipeline.reset()
+        advancedEqualizer.reset()
+    }
+
+    /** Drops abnormally grown buffers so a single peak does not stay resident in direct/heap memory. */
+    private fun trimLargeBuffers() {
+        if (pendingBuffer.capacity() > MAX_RETAINED_BUFFER_BYTES) {
+            pendingBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
+        }
+        if ((cachedByteWork?.size ?: 0) > MAX_RETAINED_BUFFER_BYTES) cachedByteWork = null
+        if ((cachedFloatWork?.size ?: 0) * Float.SIZE_BYTES > MAX_RETAINED_BUFFER_BYTES) cachedFloatWork = null
+        if ((cachedDoubleWork?.size ?: 0) * Double.SIZE_BYTES > MAX_RETAINED_BUFFER_BYTES) cachedDoubleWork = null
+        if ((cachedDirectOutput?.capacity() ?: 0) > MAX_RETAINED_BUFFER_BYTES) cachedDirectOutput = null
     }
 
     // ── DSP 处理器访问器（供 ViewModel / Settings 层调用） ──
@@ -220,20 +271,23 @@ class HiFiEngineAudioProcessor : AudioProcessor {
 
     /** Applies the advanced audio crossfeed settings from [AudioEngineSettings]. */
     fun applyCrossfeed(enabled: Boolean, level: Float, mode: CrossfeedMode) {
-        crossfeedProcessor.setMode(mode)
-        crossfeedProcessor.setLevel(level)
-        crossfeedProcessor.setEnabled(enabled)
+        // Crossfeed is now handled by the shared upstream software advanced-audio DSP.
+        crossfeedProcessor.setEnabled(false)
     }
 
     // ── ByteBuffer 管理 ──
 
     private fun ensurePendingCapacity(required: Int) {
-        if (pendingBuffer.remaining() + required > pendingBuffer.capacity()) {
-            val newBuffer = ByteBuffer.allocateDirect(
-                (pendingBuffer.capacity() + required).coerceAtLeast(pendingBuffer.capacity() * 2)
-            ).order(ByteOrder.nativeOrder())
-            pendingBuffer.flip()
-            newBuffer.put(pendingBuffer)
+        val pendingBytes = pendingBuffer.position()
+        if (pendingBytes + required > pendingBuffer.capacity()) {
+            val newCapacity = maxOf(
+                pendingBuffer.capacity().coerceAtLeast(16 * 1024) * 2,
+                pendingBytes + required
+            ).coerceAtMost(MAX_RETAINED_BUFFER_BYTES * 2)
+            val newBuffer = ByteBuffer.allocateDirect(newCapacity).order(ByteOrder.nativeOrder())
+            val snapshot = pendingBuffer.duplicate()
+            snapshot.flip()
+            newBuffer.put(snapshot)
             pendingBuffer = newBuffer
         }
     }
@@ -250,6 +304,16 @@ class HiFiEngineAudioProcessor : AudioProcessor {
         return existing
     }
 
+    private fun ensureDoubleWork(sampleCount: Int): DoubleArray {
+        val existing = cachedDoubleWork
+        if (existing == null || existing.size < sampleCount) {
+            val work = DoubleArray(sampleCount)
+            cachedDoubleWork = work
+            return work
+        }
+        return existing
+    }
+
     private fun ensureByteWork(byteCount: Int): ByteArray {
         val existing = cachedByteWork
         if (existing == null || existing.size < byteCount) {
@@ -261,44 +325,36 @@ class HiFiEngineAudioProcessor : AudioProcessor {
     }
 
     /** 写入复用输出缓冲：容量不足才重新分配（大多数情况零分配） */
-    private fun setOutputBuffer(outputData: ByteArray) {
+    private fun setOutputBuffer(outputData: ByteArray, length: Int) {
         var direct = cachedDirectOutput
-        if (direct == null || direct.capacity() < outputData.size) {
-            direct = ByteBuffer.allocateDirect(outputData.size).order(ByteOrder.nativeOrder())
+        if (direct == null || direct.capacity() < length) {
+            direct = ByteBuffer.allocateDirect(length).order(ByteOrder.nativeOrder())
             cachedDirectOutput = direct
         }
         direct.clear()
-        direct.put(outputData)
+        direct.put(outputData, 0, length)
         direct.flip()
         outputBuffer = direct
     }
 
-    /** PCM 字节 → Float32，写入 target（复用） */
-    private fun toFloatArray(data: ByteArray, target: FloatArray) {
+    /** PCM 字节 → Float32，只读取前 [sampleCount] 个样本（复用） */
+    private fun toFloatArray(data: ByteArray, target: FloatArray, sampleCount: Int) {
+        val bb = ByteBuffer.wrap(data).order(ByteOrder.nativeOrder())
         if (isFloat) {
-            val bb = ByteBuffer.wrap(data).order(ByteOrder.nativeOrder())
-            for (i in target.indices) {
-                target[i] = bb.float
-            }
+            for (i in 0 until sampleCount) target[i] = bb.float
         } else {
-            val bb = ByteBuffer.wrap(data).order(ByteOrder.nativeOrder())
-            for (i in target.indices) {
-                target[i] = bb.short.toFloat() / Short.MAX_VALUE.toFloat()
-            }
+            for (i in 0 until sampleCount) target[i] = bb.short.toFloat() / Short.MAX_VALUE.toFloat()
         }
     }
 
-    /** Float32 → PCM 字节，写入 target（复用） */
-    private fun toByteArray(data: FloatArray, target: ByteArray) {
+    /** Float32 → PCM 字节，只写入前 [sampleCount] 个样本（复用） */
+    private fun toByteArray(data: FloatArray, target: ByteArray, sampleCount: Int) {
+        val bb = ByteBuffer.wrap(target).order(ByteOrder.nativeOrder())
         if (isFloat) {
-            val bb = ByteBuffer.wrap(target).order(ByteOrder.nativeOrder())
-            for (f in data) {
-                bb.putFloat(f)
-            }
+            for (i in 0 until sampleCount) bb.putFloat(data[i])
         } else {
-            val bb = ByteBuffer.wrap(target).order(ByteOrder.nativeOrder())
-            for (f in data) {
-                val clamped = f.coerceIn(-1f, 1f)
+            for (i in 0 until sampleCount) {
+                val clamped = data[i].coerceIn(-1f, 1f)
                 bb.putShort(
                     (clamped * Short.MAX_VALUE).toInt()
                         .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()

@@ -87,6 +87,8 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
 
     @Inject
     lateinit var xsPluginManager: dagger.Lazy<com.theveloper.pixelplay.data.plugin.XsPluginManager>
+    @Inject
+    lateinit var audioDeviceEqManager: dagger.Lazy<com.theveloper.pixelplay.data.equalizer.AudioDeviceEqManager>
 
     private val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -246,6 +248,14 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
                 runCatching { xsPluginManager.get() }
                     .onFailure { t ->
                         android.util.Log.e("PixelPlay", "Failed to warm up plugin runtime: ${t.message}")
+                    }
+            }
+            // 自动记录连接过的音频设备，并按设备 EQ 配置自动切换
+            startupScope.launch {
+                withTimeoutOrNull(STARTUP_GATE_FALLBACK_MS) { startupGate.get().await() }
+                runCatching { audioDeviceEqManager.get().start() }
+                    .onFailure { t ->
+                        android.util.Log.e("PixelPlay", "Failed to start audio device EQ manager: ${t.message}")
                     }
             }
 

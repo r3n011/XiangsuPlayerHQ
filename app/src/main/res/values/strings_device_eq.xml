@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_eq_title">Device EQ</string>
+    <string name="device_eq_entry_subtitle">Remember connected audio devices and auto-switch their EQ presets</string>
+    <string name="device_eq_screen_subtitle">Connected devices are recorded automatically. Pick an EQ preset for each device; it switches and notifies you when the device connects.</string>
+    <string name="device_eq_current_device">Current output: %1$s</string>
+    <string name="device_eq_no_device">No device connected</string>
+    <string name="device_eq_no_device_desc">Used when no external audio device is connected (phone speaker / earpiece)</string>
+    <string name="device_eq_connected_now">Connected now</string>
+    <string name="device_eq_last_connected">Last connected: %1$s</string>
+    <string name="device_eq_recorded_devices">Recorded devices</string>
+    <string name="device_eq_preset_none">No EQ preset configured</string>
+    <string name="device_eq_preset_assigned">Auto-switch preset: %1$s</string>
+    <string name="device_eq_auto_switch_cd">Auto switch when connected</string>
+    <string name="device_eq_picker_title">Choose an EQ preset</string>
+    <string name="device_eq_picker_hint">The selected preset is applied automatically when this device becomes the active output.</string>
+    <string name="device_eq_picker_none">No auto switch</string>
+    <string name="device_eq_type_bluetooth">Bluetooth audio device</string>
+    <string name="device_eq_type_wired">Wired headphones</string>
+    <string name="device_eq_type_usb">USB audio device</string>
+    <string name="device_eq_type_hearing_aid">Hearing aid</string>
+    <string name="device_eq_type_digital">HDMI / digital audio</string>
+    <string name="device_eq_type_other">Audio device</string>
+    <string name="device_eq_notification_channel">Device EQ auto-switch</string>
+    <string name="device_eq_notification_channel_desc">Shows a notification when connecting to a device with an assigned EQ preset.</string>
+    <string name="device_eq_notification_title">%1$s connected</string>
+    <string name="device_eq_notification_title_no_device">Audio device disconnected</string>
+    <string name="device_eq_notification_text">Auto-switched EQ preset: %1$s</string>
+</resources>

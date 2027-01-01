@@ -22,4 +22,7 @@ data class StablePlayerState(
     val transcodeProgressPercent: Int = 0,
     val transcodeStage: String = "",
     val transcodeFileName: String = ""
-)
+) {
+    /** Whether the player controls should show the pause icon (playing or preparing to play). */
+    val showPauseButton: Boolean get() = isPlaying || (playWhenReady && isBuffering)
+}

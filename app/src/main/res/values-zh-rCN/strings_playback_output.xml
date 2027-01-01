@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_playing_from">播放来源</string>
+    <string name="player_audio_output_title">播放到</string>
+    <string name="player_audio_output_this_phone">本机</string>
+    <string name="player_audio_output_this_tablet">本平板</string>
+    <string name="player_audio_output_wired">有线耳机</string>
+    <string name="player_audio_output_bluetooth">蓝牙音频</string>
+    <string name="player_audio_output_usb">USB 音频</string>
+    <string name="player_audio_output_hearing_aid">助听设备</string>
+    <string name="player_audio_output_unknown_device">音频设备</string>
+</resources>

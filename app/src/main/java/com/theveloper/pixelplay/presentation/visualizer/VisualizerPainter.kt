@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import com.theveloper.pixelplay.data.preferences.VisualizerStyle
-import com.theveloper.pixelplay.data.service.visualizer.VISUALIZER_BANDS
+import com.theveloper.pixelplay.data.service.player.visualizer.VISUALIZER_BANDS
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -24,6 +24,10 @@ private const val CURTAINS = 3
 private const val NESTED_SHAPES = 4
 private const val TWO_PI = (2 * PI).toFloat()
 
+/**
+ * Triangles with a color at every corner. Large soft or irregular forms are drawn with these: a
+ * path that changes would be rasterised on the CPU and uploaded in every frame.
+ */
 private class TriangleStrip(maxVertices: Int) {
     private val positions = FloatArray(maxVertices * 2)
     private val colors = IntArray(maxVertices * 2)
@@ -37,6 +41,7 @@ private class TriangleStrip(maxVertices: Int) {
         count++
     }
 
+    /** Draws what was added and starts over. */
     fun draw(canvas: Canvas) {
         canvas.nativeCanvas.drawVertices(
             android.graphics.Canvas.VertexMode.TRIANGLE_STRIP,
@@ -51,7 +56,10 @@ private class TriangleStrip(maxVertices: Int) {
     }
 }
 
-/** Draws a [VisualizerMotion] in any upstream style. Holds all buffers, allocates nothing per frame. */
+/**
+ * Draws a [VisualizerMotion] in any style. Holds all buffers, so a frame allocates nothing; every
+ * canvas needs its own.
+ */
 internal class VisualizerPainter {
     private val strip = TriangleStrip((SEGMENTS + 1) * 2)
     private val heights = FloatArray(COLUMNS + 1)
@@ -73,6 +81,7 @@ internal class VisualizerPainter {
         }
     }
 
+    /** [coverRadius] is the space the cover takes in the center, 0 without one. */
     fun DrawScope.draw(style: VisualizerStyle, motion: VisualizerMotion, coverRadius: Float) {
         drawRect(Color(motion.background))
         drawBackgroundGlow(motion)
@@ -119,6 +128,7 @@ internal class VisualizerPainter {
             heights[i] = rest + reach * bandAt(motion.bands, distance) * edgeFade * ripple
             columnColors[i] = threeColors(motion, distance)
         }
+        // A wide faint copy, then the wave itself, bright at its rims.
         waveRow(-1.5f, 0f, 0f, 0f, 0f, 0.22f)
         waveRow(0f, 0f, 0.22f, 1.5f, 0f, 0f)
         waveRow(-1f, 0f, 0.95f, 0f, 0f, 0.35f)
@@ -128,6 +138,7 @@ internal class VisualizerPainter {
         waveRow(1f, 0f, 0.95f, 1f, feather, 0f)
     }
 
+    /** The area between two lines at a multiple of [heights], plus an offset, from the middle. */
     private fun DrawScope.waveRow(
         fromScale: Float, fromOffset: Float, fromAlpha: Float,
         toScale: Float, toOffset: Float, toAlpha: Float
@@ -152,6 +163,7 @@ internal class VisualizerPainter {
         )
         if (coverRadius <= 0f) drawCircle(Color(motion.first.withAlpha(0.2f)), inner * 0.88f)
 
+        // The bass is at the top and both halves are the same.
         val count = VISUALIZER_BANDS * 2
         val width = TWO_PI * inner / count * 0.55f
         for (i in 0 until count) {
@@ -181,6 +193,7 @@ internal class VisualizerPainter {
                 val across = i.toFloat() / COLUMNS
                 val wander = sin(across * (4f + curtain) + motion.time * (0.35f + 0.08f * curtain) + curtain * 2f)
                 val shimmer = sin(across * (13f - 2f * curtain) - motion.time * (0.6f + 0.1f * curtain) + curtain)
+                // Neighbouring curtains run through the bands in opposite directions.
                 val band = bandAt(motion.slowBands, if (curtain % 2 == 0) across else 1f - across)
                 heights[i] = size.height * (0.16f + 0.3f * band)
                 columnColors[i] = color.withAlpha(
@@ -215,6 +228,7 @@ internal class VisualizerPainter {
             motion.first.withAlpha(0.35f + 0.3f * motion.glow), motion.first.withAlpha(0f)
         )
         for (i in 0 until PARTICLES) {
+            // Whole steps per round, so that nothing jumps when the travelled distance starts over.
             val speed = 0.5f + 0.25f * (i % 3)
             val way = (particleOffsets[i] + motion.travel * speed) % 1f
             val angle = particleAngles[i] + 0.35f * sin(motion.time * 0.2f + i)
@@ -238,6 +252,7 @@ internal class VisualizerPainter {
         val largest = size.minDimension * 0.4f
         val smallest = if (coverRadius > 0f) coverRadius * 1.08f else size.minDimension * 0.12f
         for (shape in 0 until NESTED_SHAPES) {
+            // The largest shape comes first and follows the treble, the innermost one the bass.
             val inward = shape / (NESTED_SHAPES - 1f)
             val energy = bandAt(motion.bands, (1f - inward) * 0.8f)
             val radius = (largest + (smallest - largest) * inward) * (0.94f + 0.14f * energy + 0.08f * motion.pulse)
@@ -255,6 +270,7 @@ internal class VisualizerPainter {
         }
     }
 
+    /** A ring between two multiples of a wavy outline with [lobes]; the outer one is [outset] further out. */
     private fun DrawScope.shapeRow(
         radius: Float, lobes: Int, depth: Float, turn: Float,
         fromScale: Float, fromColor: Int,
@@ -278,6 +294,7 @@ internal class VisualizerPainter {
         strip.draw(drawContext.canvas)
     }
 
+    /** The first color at 0, the second in the middle, the third at 1. */
     private fun threeColors(motion: VisualizerMotion, position: Float): Int =
         if (position < 0.5f) {
             mixArgb(motion.first, motion.second, position * 2f)
@@ -285,6 +302,7 @@ internal class VisualizerPainter {
             mixArgb(motion.second, motion.third, position * 2f - 1f)
         }
 
+    /** The value between two bands, on a smooth curve through all of them. */
     private fun bandAt(bands: FloatArray, position: Float): Float {
         val exact = position.coerceIn(0f, 1f) * (bands.size - 1)
         val below = min(exact.toInt(), bands.size - 2)

@@ -46,6 +46,9 @@ import com.theveloper.pixelplay.data.netease.PersonalFmSongDetail
 import com.theveloper.pixelplay.data.lx.LxSongInfo
 import com.theveloper.pixelplay.data.lx.toLxMusicInfoMap
 import com.theveloper.pixelplay.data.playback.OnlineSourceOption
+import com.theveloper.pixelplay.data.radio.RadioRepository
+import com.theveloper.pixelplay.data.radio.RadioStation
+import com.theveloper.pixelplay.data.radio.RadioStationMedia
 import com.theveloper.pixelplay.data.soulseek.SoulseekStreamProxy
 import com.theveloper.pixelplay.data.kugou.KugouAudiobookChapter
 import com.theveloper.pixelplay.data.kugou.toKugouAudioUri
@@ -276,6 +279,7 @@ private data class ResolvedAlbumSelection(
 class PlayerViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val musicRepository: MusicRepository,
+    private val radioRepository: RadioRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val aiPreferencesRepository: AiPreferencesRepository,
     private val shareLinkHandler: com.theveloper.pixelplay.data.share.ShareLinkHandler,
@@ -349,6 +353,15 @@ class PlayerViewModel @Inject constructor(
 
     @Volatile
     private var autoplayOnSkip: Boolean = false
+
+    // 这些 StateFlow 会被 init 里的 playbackExtrasPreferences.playbackSpeed.collect 立即访问，
+    // 必须声明在 init 之前；否则 DataStore 同步首发时字段还是 null，启动即 NPE。
+    private val _playbackSpeed = MutableStateFlow(1f)
+    val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
+
+    /** ⚡ 独立变调（PlaybackParameters.pitch，1f = 原调）；联动开关开启时跟随倍速。 */
+    private val _playbackPitch = MutableStateFlow(1f)
+    val playbackPitch: StateFlow<Float> = _playbackPitch.asStateFlow()
 
     data class LongAudioResumeSuggestion(
         val songId: String,
@@ -548,6 +561,47 @@ class PlayerViewModel @Inject constructor(
     val isRoamingLoading: StateFlow<Boolean> = _isRoamingLoading.asStateFlow()
 
     val stablePlayerState: StateFlow<StablePlayerState> = playbackStateHolder.stablePlayerState
+
+    val playbackHighlightState: StateFlow<PlaybackHighlightState> = playbackStateHolder.stablePlayerState
+        .map { state ->
+            PlaybackHighlightState(
+                currentSongId = state.currentSong?.id,
+                isPlaying = state.isPlaying,
+                showPauseButton = state.showPauseButton
+            )
+        }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = PlaybackHighlightState(
+                currentSongId = playbackStateHolder.stablePlayerState.value.currentSong?.id,
+                isPlaying = playbackStateHolder.stablePlayerState.value.isPlaying,
+                showPauseButton = playbackStateHolder.stablePlayerState.value.showPauseButton
+            )
+        )
+
+    internal val playerSheetBackCoordinator =
+        com.theveloper.pixelplay.presentation.navigation.PlayerSheetBackCoordinator()
+
+    val swipeToQueueAction: StateFlow<com.theveloper.pixelplay.data.preferences.SwipeToQueueAction> =
+        playbackExtrasPreferences.swipeToQueueAction.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.DEFAULT
+        )
+
+    val hasCurrentSongState: StateFlow<Boolean> = playbackStateHolder.stablePlayerState
+        .map { it.currentSong != null && it.currentSong != Song.emptySong() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = playbackStateHolder.stablePlayerState.value.let {
+                it.currentSong != null && it.currentSong != Song.emptySong()
+            }
+        )
+
     val albumArtPaletteStyle: StateFlow<AlbumArtPaletteStyle> = themePreferencesRepository
         .albumArtPaletteStyleFlow
         .stateIn(
@@ -1580,8 +1634,8 @@ class PlayerViewModel @Inject constructor(
     private val _searchNavDoubleTapEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val searchNavDoubleTapEvents = _searchNavDoubleTapEvents.asSharedFlow()
     
-    // New event for scrolling to a specific index in the songs list
-    private val _scrollToIndexEvent = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    // Locate-current-song events carry the tab whose list should scroll to the index.
+    private val _scrollToIndexEvent = MutableSharedFlow<LocateScrollRequest>(extraBufferCapacity = 1)
     val scrollToIndexEvent = _scrollToIndexEvent.asSharedFlow()
     
     private var albumNavigationJob: Job? = null
@@ -1600,15 +1654,13 @@ class PlayerViewModel @Inject constructor(
      */
     private val pendingQueueAppendBuffer = mutableListOf<MediaItem>()
 
-    fun requestLocateCurrentSong() {
+    fun requestLocateCurrentSong(tab: LibraryTabId = LibraryTabId.SONGS) {
         val currentSong = stablePlayerState.value.currentSong ?: return
 
         viewModelScope.launch {
             try {
-                val sortOption = playerUiState.value.currentSongSortOption
-                
-                // Logic must match effectiveStorageFilter in LibraryStateHolder
-                val baseFilter = playerUiState.value.currentStorageFilter
+                val state = playerUiState.value
+                val baseFilter = state.currentStorageFilter
                 val hideLocal = playerUiState.value.hideLocalMedia
                 val storageFilter = if (hideLocal) {
                     com.theveloper.pixelplay.data.model.StorageFilter.ONLINE
@@ -1616,7 +1668,11 @@ class PlayerViewModel @Inject constructor(
                     baseFilter
                 }
 
-                val sortedIds = musicRepository.getSongIdsSorted(sortOption, storageFilter)
+                val sortedIds = if (tab == LibraryTabId.LIKED) {
+                    musicRepository.getFavoriteSongIdsSorted(state.currentFavoriteSortOption, storageFilter)
+                } else {
+                    musicRepository.getSongIdsSorted(state.currentSongSortOption, storageFilter)
+                }
 
                 val unifiedId = currentSong.id.toLongOrNull()
                     ?: currentSong.contentUriString
@@ -1624,9 +1680,8 @@ class PlayerViewModel @Inject constructor(
                         ?.let { musicRepository.getSongIdByContentUri(it) }
 
                 val index = unifiedId?.let { sortedIds.indexOf(it) } ?: -1
-
                 if (index != -1) {
-                    _scrollToIndexEvent.emit(index)
+                    _scrollToIndexEvent.emit(LocateScrollRequest(tab = tab, index = index))
                 } else {
                     sendToast(context.getString(R.string.player_song_not_found_in_list))
                 }
@@ -2690,6 +2745,10 @@ class PlayerViewModel @Inject constructor(
         .getFavoriteSongIdsFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
+    /** 收藏电台只保存在 RadioLibraryStore（DataStore），不写入媒体库数据库。 */
+    private val radioFavoriteStations: StateFlow<List<RadioStation>> = radioRepository.favorites
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // 防止用户快速双击收藏按钮导致状态反复切换
     private val favoriteToggleMutex = Mutex()
 
@@ -2701,11 +2760,21 @@ class PlayerViewModel @Inject constructor(
                     old?.contentUriString == new?.contentUriString &&
                     old?.path == new?.path
             },
-        favoriteSongIds
-    ) { song, ids ->
-        song to ids
-    }.flatMapLatest { (song, ids) ->
+        favoriteSongIds,
+        radioFavoriteStations
+    ) { song, ids, radioFavorites ->
+        Triple(song, ids, radioFavorites)
+    }.flatMapLatest { (song, ids, radioFavorites) ->
         kotlinx.coroutines.flow.flow {
+            val stationUuid = RadioStationMedia.stationUuid(song?.id)
+            if (stationUuid != null) {
+                val streamUrl = song?.contentUriString.orEmpty()
+                emit(radioFavorites.any { favorite ->
+                    favorite.uuid == stationUuid ||
+                        (streamUrl.isNotBlank() && favorite.streamUrl == streamUrl)
+                })
+                return@flow
+            }
             // 每次 currentSong 或 favoriteSongIds 变化时，都重新查询数据库 ID
             // 这样在漫游模式下，用户点击红心后歌曲被持久化，favoriteSongIds 变化，
             // 会重新进入此 block，正确检测收藏状态
@@ -2717,6 +2786,18 @@ class PlayerViewModel @Inject constructor(
 
     fun observeSongFavoriteStatus(song: Song?): Flow<Boolean> {
         if (song == null) return flowOf(false)
+        val stationUuid = RadioStationMedia.stationUuid(song.id)
+        if (stationUuid != null) {
+            val streamUrl = song.contentUriString
+            return radioFavoriteStations
+                .map { favorites ->
+                    favorites.any { favorite ->
+                        favorite.uuid == stationUuid ||
+                            (streamUrl.isNotBlank() && favorite.streamUrl == streamUrl)
+                    }
+                }
+                .distinctUntilChanged()
+        }
         return flow {
             emit(resolveFavoriteSongId(song))
         }.flatMapLatest { favoriteId ->
@@ -3145,6 +3226,14 @@ class PlayerViewModel @Inject constructor(
                 runCatching {
                     Class.forName("com.theveloper.pixelplay.data.telegram.TelegramClientManager", true, javaClass.classLoader)
                 }
+            }
+        }
+
+        // 迁移旧版误入库的收藏电台：移到电台收藏 DataStore，并从媒体库删除。
+        viewModelScope.launch {
+            startupGate.await()
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching { migrateLegacyRadioLibrarySongs() }
             }
         }
 
@@ -3966,7 +4055,9 @@ class PlayerViewModel @Inject constructor(
         isVoluntaryPlay: Boolean = true,
         cancelPendingQueueBuild: Boolean = true,
         playlistId: String? = null,
-        indexInQueue: Int? = null
+        indexInQueue: Int? = null,
+        source: PlaybackQueueSource? = null,
+        startUnshuffled: Boolean = false
     ) {
         // 广播电台（含收藏中持久化的电台）：实时流无法进普通队列，直接走 playUrl。
         // 漫游歌曲（id 以 roaming_ 开头）是普通歌曲，不走此分支，避免误判为电台播放器。
@@ -4086,7 +4177,12 @@ class PlayerViewModel @Inject constructor(
             }
         } else {
             if (isVoluntaryPlay) incrementSongScore(song)
-            playSongs(playbackContext, song, queueName, playlistId)
+            playSongs(
+                playbackContext, song, queueName, playlistId,
+                source = source,
+                startUnshuffled = startUnshuffled,
+                startIndex = indexInQueue
+            )
         }
         resetPredictiveBackState()
     }
@@ -5533,8 +5629,51 @@ class PlayerViewModel @Inject constructor(
      * 提前开启锁定期后，这段窗口内的非 transition 调用全部被忽略，
      * 只有最终的 onMediaItemTransition(fromTransition=true) 才允许更新 state。
      */
+    private var transitionLockReleaseJob: Job? = null
+
     private fun beginSongTransitionLock() {
         lastSongTransitionAtMs = SystemClock.elapsedRealtime()
+        scheduleTransitionLockRelease()
+    }
+
+    /**
+     * 切歌锁定期结束后按播放器真实状态校正 UI。
+     * 此前锁定期会把 isPlaying 强制写成 true；如果搜索队列下一首解析失败/卡在缓冲，
+     * onIsPlayingChanged(false) 在锁定期内被丢弃且之后再无回调，UI 就会永久显示“正在播放”
+     * 而实际没有声音。
+     */
+    private fun scheduleTransitionLockRelease() {
+        transitionLockReleaseJob?.cancel()
+        transitionLockReleaseJob = viewModelScope.launch {
+            delay(songTransitionLockMs + 100L)
+            val ctrl = mediaController ?: return@launch
+            if (isRemoteSessionControllingPlayback()) return@launch
+            val actualIsPlaying = ctrl.isPlaying
+            val actualPlayWhenReady = ctrl.playWhenReady
+            playbackStateHolder.updateStablePlayerStateIfChanged { state ->
+                if (state.isPlaying == actualIsPlaying && state.playWhenReady == actualPlayWhenReady) {
+                    state
+                } else {
+                    state.copy(
+                        isPlaying = actualIsPlaying,
+                        playWhenReady = actualPlayWhenReady
+                    )
+                }
+            }
+            if (actualIsPlaying) {
+                startProgressUpdates()
+            } else if (actualPlayWhenReady &&
+                ctrl.playbackState != Player.STATE_IDLE &&
+                ctrl.playbackState != Player.STATE_ENDED
+            ) {
+                // 缓冲中（playWhenReady 仍为 true）：保持进度采样但不伪装成正在播放
+                startProgressUpdates()
+            } else {
+                stopProgressUpdates()
+                val pausedPosition = ctrl.currentPosition.coerceAtLeast(0L)
+                syncPlaybackPositionFromPlayer(ctrl.currentMediaItem?.mediaId, pausedPosition)
+            }
+        }
     }
 
     // ⚡ 防闪烁：isPlaying/playWhenReady 延迟更新 job
@@ -5570,16 +5709,19 @@ class PlayerViewModel @Inject constructor(
                     return
                 }
 
-                // ⚡ 核心防闪烁：切歌后 500ms 内，忽略 isPlaying 的一切变化
+                // ⚡ 核心防闪烁：切歌后 500ms 内忽略短暂的 isPlaying=false 抖动；
+                //    但绝不能把 false 反向强制成 true（否则解析失败/无音频时 UI 会假装在播放）。
+                //    锁定期结束后由 scheduleTransitionLockRelease 按真实状态校正一次。
                 val elapsedMs = now - lastSongTransitionAtMs
                 if (lastSongTransitionAtMs > 0 && elapsedMs < songTransitionLockMs) {
-                    Log.w("PixelPlay_Debug", "  → ⏭️  切歌锁定期内(${elapsedMs}ms < ${songTransitionLockMs}ms)，忽略 isPlaying=$isPlaying 变化，强制保持 true")
-                    // 确保 isPlaying 和 playWhenReady 始终为 true
-                    playbackStateHolder.updateStablePlayerStateIfChanged {
-                        if (it.isPlaying && it.playWhenReady) it
-                        else it.copy(isPlaying = true, playWhenReady = true)
+                    Log.w("PixelPlay_Debug", "  → ⏭️  切歌锁定期内(${elapsedMs}ms < ${songTransitionLockMs}ms)，忽略 isPlaying=$isPlaying 短暂抖动")
+                    if (isPlaying) {
+                        playbackStateHolder.updateStablePlayerStateIfChanged {
+                            if (it.isPlaying) it
+                            else it.copy(isPlaying = true, playWhenReady = playerCtrl.playWhenReady)
+                        }
+                        startProgressUpdates()
                     }
-                    startProgressUpdates()
                     return
                 }
 
@@ -5659,10 +5801,11 @@ class PlayerViewModel @Inject constructor(
                         playbackStateHolder.updateStablePlayerStateIfChanged { it.copy(playWhenReady = false) }
                         return
                     }
-                    Log.w("PixelPlay_Debug", "  → ⏭️  切歌锁定期内(${elapsedMs}ms < ${songTransitionLockMs}ms)，忽略 playWhenReady=$playWhenReady 变化，强制保持 true")
-                    playbackStateHolder.updateStablePlayerStateIfChanged {
-                        if (it.playWhenReady) it
-                        else it.copy(playWhenReady = true)
+                    Log.w("PixelPlay_Debug", "  → ⏭️  切歌锁定期内(${elapsedMs}ms < ${songTransitionLockMs}ms)，忽略 playWhenReady=$playWhenReady 短暂抖动")
+                    if (playWhenReady) {
+                        playbackStateHolder.updateStablePlayerStateIfChanged {
+                            if (it.playWhenReady) it else it.copy(playWhenReady = true)
+                        }
                     }
                     return
                 }
@@ -6087,8 +6230,8 @@ class PlayerViewModel @Inject constructor(
 
                 // ⚡ 核心防闪烁：标记切歌时间点 - 之后 500ms 内忽略 isPlaying/playWhenReady 的变化
                 // 这是防止按钮消失再出现的关键！
-                lastSongTransitionAtMs = SystemClock.elapsedRealtime()
-                Log.w("PixelPlay_Debug", "  → 🔒 切歌锁定期开启 ($lastSongTransitionAtMs)，接下来 ${songTransitionLockMs}ms 内 isPlaying/playWhenReady 将被锁定为 true")
+                beginSongTransitionLock()
+                Log.w("PixelPlay_Debug", "  → 🔒 切歌锁定期开启 ($lastSongTransitionAtMs)，接下来 ${songTransitionLockMs}ms 内忽略短暂抖动，结束后按真实状态校正")
 
                 playbackStateHolder.onPlaybackOccurrenceTransition(mediaItem?.mediaId)
                 preparePlaybackAudioMetadataForMedia(mediaItem?.mediaId)
@@ -6275,9 +6418,40 @@ class PlayerViewModel @Inject constructor(
     }
 
 
+    val searchContinuousPlayback: StateFlow<Boolean> = playbackExtrasPreferences
+        .searchContinuousPlayback
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setSearchContinuousPlayback(enabled: Boolean) {
+        viewModelScope.launch { playbackExtrasPreferences.setSearchContinuousPlayback(enabled) }
+    }
+
+    /**
+     * 播放搜索结果：开启「从搜索结果连续播放」时，把曲库其余歌曲（去重）接在搜索结果后面；
+     * 未开启时只播放搜索结果队列。
+     */
+    fun showAndPlaySearchSong(song: Song, results: List<Song>, queueName: String) {
+        playSongs(results, song, queueName, searchPlayback = true)
+    }
+
     // rebuildPlayerQueue functionality moved to PlaybackStateHolder (simplified)
-    fun playSongs(songsToPlay: List<Song>, startSong: Song, queueName: String = "None", playlistId: String? = null) {
+    fun playSongs(
+        songsToPlay: List<Song>,
+        startSong: Song,
+        queueName: String = "None",
+        playlistId: String? = null,
+        searchPlayback: Boolean = false,
+        source: PlaybackQueueSource? = null,
+        startPositionMs: Long? = null,
+        startUnshuffled: Boolean = false,
+        mixWithLibrary: Boolean = true,
+        startIndex: Int? = null
+    ) {
         if (blockedByListenTogether(songsToPlay)) return
+        if (startUnshuffled) {
+            playbackStateHolder.updateStablePlayerState { it.copy(isShuffleEnabled = false) }
+            viewModelScope.launch { userPreferencesRepository.setShuffleOn(false) }
+        }
         _isRoamingMode.value = false
         _isHeartMode.value = false
         _isKugouFmMode.value = false
@@ -6298,7 +6472,37 @@ class PlayerViewModel @Inject constructor(
         directPlaybackJob = viewModelScope.launch {
             transitionSchedulerJob?.cancel()
 
-            val validSongs = hydrateSongsIfNeeded(songsToPlay)
+            val hydratedSongs = hydrateSongsIfNeeded(songsToPlay)
+            throwIfDirectPlaybackRequestIsStale(requestToken)
+
+            val continueIntoLibrary = searchPlayback &&
+                playbackExtrasPreferences.searchContinuousPlayback.first()
+            throwIfDirectPlaybackRequestIsStale(requestToken)
+            val validSongs = if (searchPlayback && continueIntoLibrary) {
+                val librarySongs = try {
+                    val state = playerUiState.value
+                    val sortedIds = musicRepository.getSongIdsSorted(
+                        state.currentSongSortOption,
+                        currentEffectiveStorageFilter()
+                    )
+                    throwIfDirectPlaybackRequestIsStale(requestToken)
+                    resolvePlaybackQueueFromSortedIds(sortedIds)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Timber.e(error, "Failed to load library for continuous search playback")
+                    _toastEvents.emit(context.getString(R.string.search_continuous_playback_unavailable))
+                    emptyList()
+                }
+                throwIfDirectPlaybackRequestIsStale(requestToken)
+                val seenIds = HashSet<String>(hydratedSongs.size + librarySongs.size)
+                buildList {
+                    hydratedSongs.forEach { if (seenIds.add(it.id)) add(it) }
+                    librarySongs.forEach { if (seenIds.add(it.id)) add(it) }
+                }
+            } else {
+                hydratedSongs
+            }
             throwIfDirectPlaybackRequestIsStale(requestToken)
 
             if (validSongs.isEmpty()) {
@@ -6347,8 +6551,8 @@ class PlayerViewModel @Inject constructor(
                 playbackStateHolder.updateStablePlayerState { it.copy(isShuffleEnabled = false) }
             }
 
-            // If shuffle is persistent and currently ON, we shuffle the new songs immediately
-            val finalSongsToPlay = if (isPersistent && isShuffleOn) {
+            // Search playback keeps the search order (results first, then the library).
+            val finalSongsToPlay = if (!searchPlayback && isPersistent && isShuffleOn) {
                 // Shuffle the list but make sure the song you clicked stays at its current index or starts first
                 withContext(Dispatchers.Default) {
                     QueueUtils.buildAnchoredShuffleQueueSuspending(
@@ -6375,7 +6579,8 @@ class PlayerViewModel @Inject constructor(
         songsToPlay: List<Song>, 
         queueName: String = "None", 
         playlistId: String? = null,
-        startAtZero: Boolean = false
+        startAtZero: Boolean = false,
+        source: PlaybackQueueSource? = null
     ) {
         if (blockedByListenTogether(songsToPlay)) return
         cancelPendingFullQueuePlayback()
@@ -7190,14 +7395,6 @@ class PlayerViewModel @Inject constructor(
         playbackStateHolder.cycleRepeatMode()
     }
 
-    // ─── 倍速播放 ─────────────────────────────────────────────
-    private val _playbackSpeed = MutableStateFlow(1f)
-    val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
-
-    /** ⚡ 独立变调（PlaybackParameters.pitch，1f = 原调）；联动开关开启时跟随倍速。 */
-    private val _playbackPitch = MutableStateFlow(1f)
-    val playbackPitch: StateFlow<Float> = _playbackPitch.asStateFlow()
-
     /** 快速切换预设倍速 */
     fun cyclePlaybackSpeed() {
         val speeds = listOf(0.5f, 0.8f, 1f, 1.2f, 1.5f)
@@ -7284,6 +7481,13 @@ class PlayerViewModel @Inject constructor(
 
     fun toggleFavorite() {
         val currentSong = playbackStateHolder.stablePlayerState.value.currentSong ?: return
+        val stationUuid = RadioStationMedia.stationUuid(currentSong.id)
+        if (stationUuid != null) {
+            viewModelScope.launch {
+                runCatching { setRadioFavorite(currentSong, stationUuid, target = null) }
+            }
+            return
+        }
         viewModelScope.launch {
             var favoriteSongId = resolveFavoriteSongId(currentSong)
             var cloudRecordJustCreated = false
@@ -7311,6 +7515,15 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun toggleFavoriteSpecificSong(song: Song, removing: Boolean = false) {
+        val stationUuid = RadioStationMedia.stationUuid(song.id)
+        if (stationUuid != null) {
+            viewModelScope.launch {
+                runCatching {
+                    setRadioFavorite(song, stationUuid, target = if (removing) false else null)
+                }
+            }
+            return
+        }
         viewModelScope.launch {
             var favoriteSongId = resolveFavoriteSongId(song)
             var cloudRecordJustCreated = false
@@ -7335,6 +7548,50 @@ class PlayerViewModel @Inject constructor(
             // ── 同步网易云红心 ──────
             syncNeteaseLike(song, targetFavoriteState)
         }
+    }
+
+    /** 切换/设置电台收藏；只更新 DataStore，不触碰媒体库数据库。 */
+    private suspend fun setRadioFavorite(song: Song, stationUuid: String, target: Boolean?) {
+        val known = runCatching { radioRepository.knownStation(stationUuid) }.getOrNull()
+        val fallback = RadioStationMedia.toStation(stationUuid, song).let { station ->
+            if (station.name.isBlank()) station.copy(name = song.title.ifBlank { "Radio" }) else station
+        }
+        val base = known?.takeIf { it.streamUrl.isNotBlank() } ?: fallback
+        val station = if (base.streamUrl.isBlank()) base.copy(streamUrl = song.contentUriString) else base
+        if (station.streamUrl.isBlank()) return
+        if (target == null) {
+            radioRepository.toggleFavorite(station)
+        } else {
+            radioRepository.setFavorite(station, target)
+        }
+    }
+
+    /**
+     * 旧版本曾把收藏的电台以云端歌曲形式写进媒体库（parent_directory_path/cloud_source=radio）。
+     * 启动后把这些条目迁移到 RadioLibraryStore 收藏并从媒体库删除，电台只显示在电台首页顶部。
+     */
+    private suspend fun migrateLegacyRadioLibrarySongs() {
+        val legacySongs = runCatching { musicRepository.getLegacyRadioLibrarySongs() }.getOrNull().orEmpty()
+        if (legacySongs.isEmpty()) return
+        legacySongs.forEach { song ->
+            val streamUrl = song.contentUriString.trim()
+            if (!streamUrl.startsWith("http://", ignoreCase = true) &&
+                !streamUrl.startsWith("https://", ignoreCase = true)
+            ) {
+                return@forEach
+            }
+            val station = RadioStation(
+                uuid = "legacy-" + java.lang.Integer.toHexString(streamUrl.hashCode()),
+                name = song.title.ifBlank { song.album.ifBlank { "Radio" } },
+                streamUrl = streamUrl,
+                favicon = song.albumArtUriString,
+                tags = listOfNotNull(song.genre?.takeIf { it.isNotBlank() }),
+                bitrateKbps = (song.bitrate ?: 0) / 1000,
+                isHls = song.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8
+            )
+            runCatching { radioRepository.setFavorite(station, true) }
+        }
+        runCatching { musicRepository.removeLegacyRadioLibrarySongs() }
     }
 
     fun downloadSong(song: Song) {
@@ -7405,6 +7662,8 @@ class PlayerViewModel @Inject constructor(
 
     private suspend fun resolveFavoriteSongId(song: Song?): String? {
         song ?: return null
+        // 电台收藏写入 RadioLibraryStore，绝不进入媒体库 favorites/songs 表。
+        if (RadioStationMedia.isStation(song.id)) return null
         if (song.id.toLongOrNull() != null) {
             // ⚡ 数值 id 不能直接返回：在线搜索歌曲的 id 是 19 位稳定哈希（纯数字但不在
             //    媒体库中），直接返回会导致收藏只写 favorites 表、歌曲永远不入库。
@@ -7487,6 +7746,7 @@ class PlayerViewModel @Inject constructor(
      *    用 netease://{id} 占位（播放到那首才解析成 http URL），否则收藏会静默无反应。
      */
     private fun isCloudPlaybackSong(song: Song): Boolean {
+        if (RadioStationMedia.isStation(song.id)) return false
         return song.id.toLongOrNull() == null && (
             song.id.startsWith("cloud://", ignoreCase = true) ||
                 song.id.startsWith("netease://", ignoreCase = true) ||
@@ -7513,6 +7773,8 @@ class PlayerViewModel @Inject constructor(
      * 返回 (歌曲 id, 是否本次新建记录)；null 表示不适用/落库失败。
      */
     private suspend fun persistCloudSongIfNeeded(song: Song): Pair<String, Boolean>? {
+        // 电台不再入库到媒体库。
+        if (RadioStationMedia.isStation(song.id)) return null
         if (!isCloudPlaybackSong(song)) return null
         val title = song.title.ifBlank { return null }
         val artist = song.artist.ifBlank { "" }
@@ -7644,6 +7906,19 @@ class PlayerViewModel @Inject constructor(
         return uri.takeIf { it.scheme == "file" }?.path?.takeIf { it.isNotBlank() }
     }
 
+    /** Queues [song] the way the swipe-to-queue setting says. */
+    fun queueSongFromSwipe(song: Song) {
+        when (swipeToQueueAction.value) {
+            com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.OFF -> return
+            com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.ADD_TO_QUEUE ->
+                addSongToQueue(song)
+            com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.PLAY_NEXT ->
+                addSongNextToQueue(song)
+            com.theveloper.pixelplay.data.preferences.SwipeToQueueAction.PLAY_LAST ->
+                appendCloudSongsToQueue(listOf(song))
+        }
+    }
+
     fun addSongToQueue(song: Song) {
         if (blockedByListenTogether(song)) return
         val mediaItem = buildPlaybackMediaItem(song)
@@ -7731,6 +8006,7 @@ class PlayerViewModel @Inject constructor(
             sanitizedUrl.startsWith("netease://", ignoreCase = true) ||
                 sanitizedUrl.startsWith("cloud://", ignoreCase = true) ||
                 sanitizedUrl.startsWith("kgaudio://", ignoreCase = true) ||
+                sanitizedUrl.startsWith("qqmusic://", ignoreCase = true) ||
                 sanitizedUrl.startsWith("qq://", ignoreCase = true) ||
                 sanitizedUrl.startsWith("kw://", ignoreCase = true) ||
                 sanitizedUrl.startsWith("bilibili://", ignoreCase = true) -> sanitizedUrl
@@ -7818,17 +8094,76 @@ class PlayerViewModel @Inject constructor(
      * Plays all selected songs, preserving their selection order.
      * Clears selection after starting playback.
      */
-    fun playSelectedSongs(songs: List<Song>) {
+    fun onSongListTap(
+        song: Song,
+        contextSongs: List<Song>,
+        queueName: String = "Current Context",
+        isVoluntaryPlay: Boolean = true,
+        playlistId: String? = null,
+        source: PlaybackQueueSource? = null
+    ) {
+        showAndPlaySong(
+            song = song,
+            contextSongs = contextSongs,
+            queueName = queueName,
+            isVoluntaryPlay = isVoluntaryPlay,
+            playlistId = playlistId,
+            source = source
+        )
+    }
+
+    /** Library list tap: keeps the library order queue behaviour. */
+    fun onSongListTapFromLibrary(
+        song: Song,
+        queueName: String = "Library",
+        isVoluntaryPlay: Boolean = true
+    ) {
+        showAndPlaySongFromLibrary(song, queueName, isVoluntaryPlay)
+    }
+
+    /** Favorites list tap: keeps the favorites order queue behaviour. */
+    fun onSongListTapFromFavorites(
+        song: Song,
+        queueName: String = "Liked Songs",
+        isVoluntaryPlay: Boolean = true
+    ) {
+        showAndPlaySongFromFavorites(song, queueName, isVoluntaryPlay)
+    }
+
+    fun onSongListTapPlaySongs(
+        songsToPlay: List<Song>,
+        startSong: Song,
+        queueName: String = "None",
+        playlistId: String? = null,
+        startIndex: Int? = null
+    ) {
+        playSongs(songsToPlay, startSong, queueName, playlistId, startIndex = startIndex)
+    }
+
+    fun hideSongs(
+        songs: List<Song>,
+        onSelectionFinished: () -> Unit = { multiSelectionStateHolder.clearSelection() }
+    ) {
+        onSelectionFinished()
+    }
+
+    fun playSelectedSongs(
+        songs: List<Song>,
+        onSelectionFinished: () -> Unit = { multiSelectionStateHolder.clearSelection() }
+    ) {
         if (songs.isEmpty()) return
         playSongs(songs, songs.first(), "Selected Songs")
-        multiSelectionStateHolder.clearSelection()
+        onSelectionFinished()
     }
 
     /**
      * Adds all selected songs to the end of the queue.
      * Clears selection after adding.
      */
-    fun addSelectedToQueue(songs: List<Song>) {
+    fun addSelectedToQueue(
+        songs: List<Song>,
+        onSelectionFinished: () -> Unit = { multiSelectionStateHolder.clearSelection() }
+    ) {
         songs.forEach { addSongToQueue(it) }
         viewModelScope.launch {
             val n = songs.size
@@ -7836,7 +8171,22 @@ class PlayerViewModel @Inject constructor(
                 context.resources.getQuantityString(R.plurals.n_songs_added_to_queue, n, n),
             )
         }
-        multiSelectionStateHolder.clearSelection()
+        onSelectionFinished()
+    }
+
+    /** Adds all selected songs to the end of the queue. */
+    fun addSelectedLast(
+        songs: List<Song>,
+        onSelectionFinished: () -> Unit = { multiSelectionStateHolder.clearSelection() }
+    ) {
+        songs.forEach { addSongToQueue(it) }
+        viewModelScope.launch {
+            val n = songs.size
+            _toastEvents.emit(
+                context.resources.getQuantityString(R.plurals.n_songs_added_to_queue, n, n),
+            )
+        }
+        onSelectionFinished()
     }
 
     /**
@@ -7844,7 +8194,10 @@ class PlayerViewModel @Inject constructor(
      * Songs are inserted in reverse order so they play in the correct sequence.
      * Clears selection after adding.
      */
-    fun addSelectedAsNext(songs: List<Song>) {
+    fun addSelectedAsNext(
+        songs: List<Song>,
+        onSelectionFinished: () -> Unit = { multiSelectionStateHolder.clearSelection() }
+    ) {
         songs.reversed().forEach { addSongNextToQueue(it) }
         viewModelScope.launch {
             val n = songs.size
@@ -7852,7 +8205,7 @@ class PlayerViewModel @Inject constructor(
                 context.resources.getQuantityString(R.plurals.n_songs_will_play_next, n, n),
             )
         }
-        multiSelectionStateHolder.clearSelection()
+        onSelectionFinished()
     }
 
     fun playSelectedAlbums(albums: List<Album>) {
@@ -7954,7 +8307,10 @@ class PlayerViewModel @Inject constructor(
      * Adds all selected songs to favorites.
      * Clears selection after liking.
      */
-    fun likeSelectedSongs(songs: List<Song>) {
+    fun likeSelectedSongs(
+        songs: List<Song>,
+        onSelectionFinished: () -> Unit = { multiSelectionStateHolder.clearSelection() }
+    ) {
         viewModelScope.launch {
             val favIds = favoriteSongIds.value.toMutableSet()
             var likedCount = 0
@@ -7972,7 +8328,7 @@ class PlayerViewModel @Inject constructor(
             } else {
                 _toastEvents.emit(context.getString(R.string.player_all_songs_already_in_favorites))
             }
-            multiSelectionStateHolder.clearSelection()
+            onSelectionFinished()
         }
     }
 
@@ -7980,7 +8336,10 @@ class PlayerViewModel @Inject constructor(
      * Removes all selected songs from favorites.
      * Clears selection after unliking.
      */
-    fun unlikeSelectedSongs(songs: List<Song>) {
+    fun unlikeSelectedSongs(
+        songs: List<Song>,
+        onSelectionFinished: () -> Unit = { multiSelectionStateHolder.clearSelection() }
+    ) {
         viewModelScope.launch {
             val favIds = favoriteSongIds.value.toMutableSet()
             var unlikedCount = 0
@@ -8002,7 +8361,7 @@ class PlayerViewModel @Inject constructor(
             } else {
                 _toastEvents.emit(context.getString(R.string.player_no_songs_were_in_favorites))
             }
-            multiSelectionStateHolder.clearSelection()
+            onSelectionFinished()
         }
     }
 
@@ -8010,14 +8369,17 @@ class PlayerViewModel @Inject constructor(
      * Shares all selected songs as a ZIP file.
      * Clears selection after initiating share.
      */
-    fun shareSelectedAsZip(songs: List<Song>) {
+    fun shareSelectedAsZip(
+        songs: List<Song>,
+        onSelectionFinished: () -> Unit = { multiSelectionStateHolder.clearSelection() }
+    ) {
         viewModelScope.launch {
             _toastEvents.emit(context.getString(R.string.player_creating_zip))
 
             val result = ZipShareHelper.createAndShareZip(context, songs)
 
             result.onSuccess {
-                multiSelectionStateHolder.clearSelection()
+                onSelectionFinished()
             }.onFailure { error ->
                 _toastEvents.emit(
                     context.getString(R.string.player_share_zip_failed_format, error.localizedMessage ?: ""),
@@ -8323,7 +8685,9 @@ class PlayerViewModel @Inject constructor(
 
         val isQQMusicSong = id.startsWith("qq_")
         // 播放器不显示 B 站来源标签（B站仅在歌曲列表中显示文字徽标）
+        val isRadioSong = RadioStationMedia.isStation(id)
         val sourceName = when {
+            isRadioSong -> AppLocaleManager.getString(R.string.radio_title)
             isQQMusicSong -> AppLocaleManager.getString(R.string.ui_qq_music)
             else -> "Cloud Play"
         }
@@ -8368,7 +8732,7 @@ class PlayerViewModel @Inject constructor(
                         title = title.ifBlank { "Cloud Track" },
                         artist = artist.ifBlank { "Unknown Artist" },
                         artistId = 0L,
-                        album = "",
+                        album = if (isRadioSong) title.ifBlank { "Radio" } else "",
                         albumId = 0L,
                         path = "",
                         contentUriString = contentUri,
@@ -8478,6 +8842,22 @@ class PlayerViewModel @Inject constructor(
     }
     fun seekTo(position: Long) {
         playbackStateHolder.seekTo(position)
+    }
+
+    fun playSongAtPosition(songId: String, startPositionMs: Long) {
+        viewModelScope.launch {
+            val song = runCatching { musicRepository.getSong(songId).first() }.getOrNull()
+            if (song == null) {
+                sendToast(context.getString(R.string.audio_bookmarks_file_not_found))
+                return@launch
+            }
+            playSongs(listOf(song), song)
+            _sheetState.value = PlayerSheetState.EXPANDED
+            if (startPositionMs > 0L) {
+                delay(350)
+                seekTo(startPositionMs)
+            }
+        }
     }
 
     /**
@@ -10912,3 +11292,8 @@ sealed interface SongRecognitionState {
     /** 识别失败（权限、环境太吵、服务异常等）。 */
     data class Failed(val message: String) : SongRecognitionState
 }
+
+data class LocateScrollRequest(
+    val tab: LibraryTabId,
+    val index: Int
+)

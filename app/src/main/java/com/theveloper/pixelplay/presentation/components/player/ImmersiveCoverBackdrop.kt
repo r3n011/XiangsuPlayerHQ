@@ -115,11 +115,18 @@ fun ImmersiveCoverBackdrop(
             )
         }
 
-        // 展开态覆盖上半屏（宽 × 52% 高）；收起时矩形插值到真实封面位置
+        // Phone portrait: clear cover expands across the top half.
+        // Landscape / tablet landscape: keep the clear cover anchored on the left and let the
+        // blurred backdrop dissolve to the right (controls and lyrics stay on the blurred side).
+        val isWideLayout = widthPx > heightPx * 1.15f
         val expandedLeft = 0f
         val expandedTop = 0f
-        val expandedRight = widthPx
-        val expandedBottom = heightPx * 0.52f
+        val expandedRight = if (isWideLayout) {
+            minOf(widthPx * 0.58f, heightPx * 1.05f)
+        } else {
+            widthPx
+        }
+        val expandedBottom = if (isWideLayout) heightPx else heightPx * 0.52f
         val targetLeft = mix(coverRect.left, expandedLeft, fraction)
         val targetTop = mix(coverRect.top, expandedTop, fraction)
         val targetRight = mix(coverRect.right, expandedRight, fraction)
@@ -201,21 +208,40 @@ fun ImmersiveCoverBackdrop(
         val brightCover = (coverLuma ?: 0.5f) > 0.56f
         // 浅色白蒙层强度随封面明度自适应：封面越亮，白色蒙层越收（不然全白）
         val lightScrimScale = if (brightCover) 0.62f else 1f
-        val lightScrimBrush = remember(isDarkTheme, lightScrimScale) {
-            if (isDarkTheme) null else Brush.verticalGradient(
-                0.00f to Color.White.copy(alpha = 0.06f * lightScrimScale),
-                0.42f to Color.White.copy(alpha = 0.45f * lightScrimScale),
-                0.60f to Color.White.copy(alpha = 0.80f * lightScrimScale),
-                1.00f to Color.White.copy(alpha = 0.94f * lightScrimScale)
-            )
+        val lightScrimBrush = remember(isDarkTheme, lightScrimScale, isWideLayout) {
+            when {
+                isDarkTheme -> null
+                isWideLayout -> Brush.horizontalGradient(
+                    0.00f to Color.White.copy(alpha = 0.0f),
+                    0.34f to Color.White.copy(alpha = 0.18f * lightScrimScale),
+                    0.62f to Color.White.copy(alpha = 0.62f * lightScrimScale),
+                    1.00f to Color.White.copy(alpha = 0.90f * lightScrimScale)
+                )
+                else -> Brush.verticalGradient(
+                    0.00f to Color.White.copy(alpha = 0.06f * lightScrimScale),
+                    0.42f to Color.White.copy(alpha = 0.45f * lightScrimScale),
+                    0.60f to Color.White.copy(alpha = 0.80f * lightScrimScale),
+                    1.00f to Color.White.copy(alpha = 0.94f * lightScrimScale)
+                )
+            }
         }
         // 深色 + 明亮封面：黑色渐变把下半屏压回深色（白字恢复可读）；其它情况不画
-        val darkScrimBrush = remember(isDarkTheme, brightCover) {
-            if (isDarkTheme && brightCover) Brush.verticalGradient(
-                0.42f to Color.Black.copy(alpha = 0.0f),
-                0.72f to Color.Black.copy(alpha = 0.34f),
-                1.00f to Color.Black.copy(alpha = 0.58f)
-            ) else null
+        val darkScrimBrush = remember(isDarkTheme, brightCover, isWideLayout) {
+            when {
+                !isDarkTheme -> null
+                isWideLayout -> Brush.horizontalGradient(
+                    0.00f to Color.Black.copy(alpha = 0.0f),
+                    0.34f to Color.Black.copy(alpha = 0.10f),
+                    0.62f to Color.Black.copy(alpha = 0.40f),
+                    1.00f to Color.Black.copy(alpha = 0.66f)
+                )
+                brightCover -> Brush.verticalGradient(
+                    0.42f to Color.Black.copy(alpha = 0.0f),
+                    0.72f to Color.Black.copy(alpha = 0.34f),
+                    1.00f to Color.Black.copy(alpha = 0.58f)
+                )
+                else -> null
+            }
         }
 
         AnimatedContent(
@@ -308,16 +334,24 @@ fun ImmersiveCoverBackdrop(
                             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                             .drawWithContent {
                                 drawContent()
-                                // 底部溶解进模糊层，避免清晰区出现硬边
-                                drawRect(
-                                    brush = Brush.verticalGradient(
+                                // Portrait dissolves downward; landscape dissolves to the right
+                                // so the left-anchored cover melts into its blurred backdrop.
+                                val dissolve = if (isWideLayout) {
+                                    Brush.horizontalGradient(
+                                        0.00f to Color.Black,
+                                        0.66f to Color.Black,
+                                        0.84f to Color.Black.copy(alpha = 0.55f),
+                                        1.00f to Color.Transparent
+                                    )
+                                } else {
+                                    Brush.verticalGradient(
                                         0.00f to Color.Black,
                                         0.70f to Color.Black,
                                         0.86f to Color.Black.copy(alpha = 0.55f),
                                         1.00f to Color.Transparent
-                                    ),
-                                    blendMode = BlendMode.DstIn
-                                )
+                                    )
+                                }
+                                drawRect(brush = dissolve, blendMode = BlendMode.DstIn)
                             }
                     ) {
                         // ⚡ 动态封面优先：命中 Apple Music Canvas 时，沉浸清晰层

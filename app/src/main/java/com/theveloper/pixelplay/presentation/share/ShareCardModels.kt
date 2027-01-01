@@ -67,8 +67,51 @@ data class ShareCardOptions(
         fun defaultFor(content: ShareCardContent, darkTone: Boolean): ShareCardOptions = ShareCardOptions(
             theme = ShareCardTheme.ARTWORK,
             tone = if (darkTone) ShareCardTone.DARK else ShareCardTone.LIGHT,
+            // A lyric card leads with the lyric stage; the cover stays a tap away in the editor.
+            showCover = content !is ShareCardContent.Lyrics,
         )
     }
+}
+
+/** Line metrics shared by the card renderer and the dynamic-height calculation. */
+internal data class ShareCardLyricMetrics(val fontSizeSp: Float, val gapDp: Int, val charsPerLine: Int)
+
+internal fun shareCardLyricMetrics(lineCount: Int): ShareCardLyricMetrics = when {
+    lineCount <= 5 -> ShareCardLyricMetrics(23f, 5, 13)
+    lineCount <= 9 -> ShareCardLyricMetrics(19f, 5, 16)
+    lineCount <= 14 -> ShareCardLyricMetrics(16f, 4, 20)
+    lineCount <= 24 -> ShareCardLyricMetrics(14f, 3, 23)
+    lineCount <= 40 -> ShareCardLyricMetrics(13f, 3, 25)
+    lineCount <= 70 -> ShareCardLyricMetrics(12f, 2, 27)
+    else -> ShareCardLyricMetrics(10f, 2, 32)
+}
+
+/**
+ * Generated image height. Lyric cards grow with the selected line count so long excerpts never
+ * get squeezed into illegible tiny type or clipped by a fixed aspect ratio.
+ */
+internal fun shareCardHeightPx(content: ShareCardContent, options: ShareCardOptions): Int {
+    if (content !is ShareCardContent.Lyrics || content.lines.isEmpty()) {
+        return options.aspect.heightPx
+    }
+    val metrics = shareCardLyricMetrics(content.lines.size)
+    val designDensity = 3f // 1080px canvas / 360dp design width
+    val wrappedLines = content.lines.sumOf { line ->
+        val count = line.trim().length
+        if (count == 0) 1 else (count + metrics.charsPerLine - 1) / metrics.charsPerLine
+    }
+    val lineHeightPx = metrics.fontSizeSp * 1.34f * designDensity
+    val gapPx = metrics.gapDp * designDensity
+    val textHeightPx = wrappedLines * lineHeightPx + (wrappedLines - 1).coerceAtLeast(0) * gapPx
+    val chromePx = when (options.theme) {
+        ShareCardTheme.RECEIPT -> 360f
+        ShareCardTheme.POSTER -> if (options.showCover) 560f else 360f
+        ShareCardTheme.POLAROID -> if (options.showCover) 520f else 340f
+        ShareCardTheme.ARTWORK -> if (options.showCover) 520f else 360f
+        else -> 360f
+    } + if (options.showTitleArtist) 100f else 0f
+    val needed = (textHeightPx + chromePx).toInt()
+    return needed.coerceIn(options.aspect.heightPx, 9_000)
 }
 
 @Immutable

@@ -40,11 +40,11 @@ import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
@@ -57,31 +57,64 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/**
+ * Size the system splash draws `windowSplashScreenAnimatedIcon` at when it has no icon
+ * background (the 108dp adaptive canvas scaled to 288dp, masked to a 192dp circle). Drawing
+ * [R.drawable.splash_icon] at this size puts the first frame exactly over the system one.
+ */
 private val SystemSplashIconSize = 288.dp
+
+/** How far the mark shrinks to sit inside its container. */
 private const val GlyphSettledScale = 0.6f
+
+/** Container diameter relative to the settled mark. */
 private const val ContainerToGlyph = 1.85f
 private const val HaloToContainer = 1.24f
+
 private const val SystemSplashWaitTimeoutMs = 700L
 private const val NoteBeatDelayMs = 170L
 private const val EmblemBeatDelayMs = 500L
 private const val RevealDelayMs = 700L
 private const val RevealDurationMs = 480
+
+/** Frames the app is drawn for under the splash, which loads its shaders and first covers. */
 private const val AppWarmUpFrames = 3
+
+/** The app is drawn again this long before the hole opens, so that late covers load unseen. */
 private const val AppReturnLeadMs = 100L
+
+/** From here on the hole is a plain circle: the shape left differs from one by less than its edge moves in a frame. */
 private const val CircularHoleProgress = 2.9f
+
+// M3 emphasized-accelerate: the reveal starts gently under the emblem, then rushes out.
 private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
+/** What [PixelPlayerSplash], the system splash and the app under them tell each other. */
 @Stable
 class PixelPlayerSplashState {
+    /** Set when the system splash view is removed; the animation starts then. */
     var systemSplashGone by mutableStateOf(false)
+
+    /** True while the splash covers the app completely, so the app need not be drawn or animated. */
     var hidesApp by mutableStateOf(false)
         internal set
 }
 
 /**
- * 1:1 upstream launch animation: expressive container blooms behind the app mark, the note
- * beats, the emblem pulses, shapes morph SoftBurst → Cookie9 → Cookie12 → Circle while a
- * counter-rotating halo trails it, then the container becomes a circular hole revealing the app.
+ * Animated launch screen, drawn over the app right after the system splash hands over.
+ *
+ * It starts on the exact frame the system splash shows (the monochrome app mark on a flat
+ * background, both from `splash_colors`), waits for the system view to leave, then:
+ * 1. blends those colours into the app theme while an expressive container blooms in behind
+ *    the mark on an overshooting spring and the mark settles into it;
+ * 2. the music note beats, then the whole emblem beats, while the container morphs through
+ *    Material 3 Expressive shapes (Soft burst → Cookie 9 → Cookie 12) and a counter-rotating
+ *    halo trails it;
+ * 3. the container's shape becomes a window: a hole of the same, now circular, shape grows
+ *    from the centre and reveals the app as the emblem swells and fades.
+ *
+ * Everything is one Canvas in an offscreen layer (the reveal clears pixels), so the whole
+ * sequence is a single draw pass per frame with no recomposition.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -93,10 +126,7 @@ fun PixelPlayerSplash(
 ) {
     val glyph = rememberSplashGlyph()
     val scheme = MaterialTheme.colorScheme
-    // 起始底色必须与系统启动画面（Theme.App.Starting 的 windowSplashScreenBackground）
-    // 是同一个资源：values / night / v31 / night-v31 四套各自解析，交棒时零色差。
-    // 原先用的 splash_background 只有一份浅色 #FDF7FF，深色模式下就是「开屏闪一下白」。
-    val startBackground = colorResource(R.color.pixelplay_background)
+    val startBackground = colorResource(R.color.splash_background)
     val startGlyph = colorResource(R.color.splash_glyph)
     val systemIconSizePx = systemSplashIconSizePx()
     val currentOnFinished by rememberUpdatedState(onFinished)
@@ -129,6 +159,9 @@ fun PixelPlayerSplash(
     val reveal = remember { Animatable(0f) }
     val isAppNeeded = remember { mutableStateOf(false) }
 
+    // Hold the static first frame until the system splash has faded out on top of it;
+    // animating underneath it shows two marks for the length of that fade. The timeout
+    // covers launches where the system never calls the exit listener.
     LaunchedEffect(Unit) {
         withTimeoutOrNull(SystemSplashWaitTimeoutMs) {
             snapshotFlow { state.systemSplashGone }.first { it }
@@ -183,6 +216,7 @@ fun PixelPlayerSplash(
         modifier = modifier
             .fillMaxSize()
             .clearAndSetSemantics { }
+            // The app underneath is already live; keep stray taps from reaching it blind.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -212,6 +246,7 @@ fun PixelPlayerSplash(
             val end = hypot(size.width, size.height) * 1.05f
             val diameter = start + (end - start) * r
             if (morphProgress >= CircularHoleProgress) {
+                // A path this large is rasterised on the CPU and uploaded on every frame.
                 drawCircle(Color.Black, radius = diameter / 2f, blendMode = BlendMode.Clear)
             } else {
                 drawMorph(
@@ -266,6 +301,12 @@ fun PixelPlayerSplash(
     }
 }
 
+/**
+ * [SystemSplashIconSize] in the pixels the view on top of the first frame draws it at. Since
+ * Android 12 the system makes that view, at the density of the phone, which the application
+ * context has; the activity's own also contains the interface size. On Android 11 the splash
+ * library makes it with the activity.
+ */
 @Composable
 private fun systemSplashIconSizePx(): Float {
     val density = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -276,6 +317,7 @@ private fun systemSplashIconSizePx(): Float {
     return SystemSplashIconSize.value * density
 }
 
+/** A sequence of shapes as consecutive morphs; progress `i + f` is `f` of the way from shape i to i+1. */
 private fun morphChain(vararg shapes: RoundedPolygon): List<Morph> =
     shapes.toList().zipWithNext { a, b -> Morph(a, b) }
 
@@ -293,6 +335,7 @@ private fun DrawScope.drawMorph(
     val fraction = (progress - index).coerceIn(0f, 1f)
     scratch.rewind()
     chain[index].toPath(fraction, scratch)
+    // Material shapes are normalised to the unit square around (0.5, 0.5).
     withTransform({
         translate(center.x, center.y)
         rotate(rotation, pivot = Offset.Zero)
@@ -303,12 +346,18 @@ private fun DrawScope.drawMorph(
     }
 }
 
+/**
+ * The app mark split into its two paths so the note can move on its own, in the
+ * drawable's viewport units with every group transform already applied.
+ */
 private class SplashGlyph(
     val body: Path,
     val note: Path,
     val notePivot: Offset,
+    /** How far the note lifts on its beat, in viewport units. */
     val noteLift: Float,
     val viewport: Float,
+    /** Largest side of the mark's visible bounds, in viewport units. */
     val extent: Float,
 )
 
@@ -318,6 +367,7 @@ private fun rememberSplashGlyph(): SplashGlyph {
     return remember(vector) {
         val paths = mutableListOf<android.graphics.Path>()
         collectPaths(vector.root, android.graphics.Matrix(), paths)
+        // splash_icon draws the body first and the note second.
         val body = paths.first()
         val note = paths.last()
 
@@ -335,6 +385,10 @@ private fun rememberSplashGlyph(): SplashGlyph {
     }
 }
 
+/**
+ * Flattens a vector's groups into android paths, applying each group's transform the way
+ * VectorPainter does: translate(pivot + translation) · rotate · scale · translate(-pivot).
+ */
 private fun collectPaths(
     group: VectorGroup,
     parent: android.graphics.Matrix,

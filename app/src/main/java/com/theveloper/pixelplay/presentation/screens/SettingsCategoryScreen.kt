@@ -1680,6 +1680,27 @@ fun SettingsCategoryScreen(
                             }
                         }
                         SettingsCategory.APPEARANCE -> {
+                            SettingsItem(
+                                title = stringResource(R.string.visualizer_title),
+                                subtitle = stringResource(R.string.visualizer_settings_subtitle),
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.GraphicEq,
+                                        null,
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Rounded.ChevronRight,
+                                        null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = {
+                                    navController.navigateSafely(Screen.VisualizerSettings.route)
+                                }
+                            )
                             // ⚡ 播放器与歌词外观独立子页入口：顶部固定实时预览 + 下方可滚动选项。
                             //    收编：迷你播放条 / 正在播放 / 悬浮歌词 / 歌词界面 四个子节。
                             SettingsItem(
@@ -1704,42 +1725,6 @@ fun SettingsCategoryScreen(
                                 }
                             )
                             val useSmoothCorners by settingsViewModel.useSmoothCorners.collectAsStateWithLifecycle()
-
-                            // ⚡ 启动动画样式：浮出（原版 XiangsuPlayer）/ 缩放（Rhythm）/ 关闭
-                            val startupScope = rememberCoroutineScope()
-                            val startupStyle by remember {
-                                context.dataStore.data.map { prefs ->
-                                    StartupAnimationStyle.fromName(prefs[STARTUP_ANIMATION_STYLE_PREF_KEY])
-                                }
-                            }.collectAsStateWithLifecycle(initialValue = StartupAnimationStyle.DEFAULT)
-
-                            SettingsSubsection(title = stringResource(R.string.setcat_appearance_startup_section)) {
-                                ThemeSelectorItem(
-                                    label = stringResource(R.string.setcat_startup_animation_label),
-                                    description = stringResource(R.string.setcat_startup_animation_desc),
-                                    options = mapOf(
-                                        StartupAnimationStyle.EMERGE.name to stringResource(R.string.setcat_startup_style_emerge),
-                                        StartupAnimationStyle.SCALE.name to stringResource(R.string.setcat_startup_style_scale),
-                                        StartupAnimationStyle.NONE.name to stringResource(R.string.setcat_startup_style_none)
-                                    ),
-                                    selectedKey = startupStyle.name,
-                                    onSelectionChanged = { key ->
-                                        val style = StartupAnimationStyle.fromName(key)
-                                        startupScope.launch {
-                                            context.dataStore.edit { prefs ->
-                                                prefs[STARTUP_ANIMATION_STYLE_PREF_KEY] = style.name
-                                            }
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Rounded.PlayArrow,
-                                            null,
-                                            tint = MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-                                )
-                            }
 
                             // 真正的应用图标切换：activity-alias 替换桌面 / 应用抽屉的启动器图标。
                             com.theveloper.pixelplay.presentation.appicon.AppIconSettingsEntry()
@@ -2989,25 +2974,6 @@ fun SettingsCategoryScreen(
                                     },
                                     onClick = { navController.navigateSafely(Screen.CacheManagement.route) }
                                 )
-                                SettingsItem(
-                                    title = stringResource(R.string.log_viewer_title),
-                                    subtitle = stringResource(R.string.log_viewer_entry_subtitle),
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Rounded.Article,
-                                            null,
-                                            tint = MaterialTheme.colorScheme.secondary
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        Icon(
-                                            Icons.Rounded.ChevronRight,
-                                            null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    onClick = { navController.navigateSafely(Screen.LogViewer.route) }
-                                )
                             }
                         }
                         SettingsCategory.BACKUP_RESTORE -> {
@@ -3259,6 +3225,25 @@ fun SettingsCategoryScreen(
                                 title = stringResource(R.string.setcat_diagnostics),
                                 addBottomSpace = false
                             ) {
+                                SettingsItem(
+                                    title = stringResource(R.string.log_viewer_title),
+                                    subtitle = stringResource(R.string.log_viewer_entry_subtitle),
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Article,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    onClick = { navController.navigateSafely(Screen.LogViewer.route) }
+                                )
                                 SettingsItem(
                                     title = stringResource(R.string.setcat_trigger_crash_title),
                                     subtitle = stringResource(R.string.setcat_trigger_crash_subtitle),

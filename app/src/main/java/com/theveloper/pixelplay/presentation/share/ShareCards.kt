@@ -96,14 +96,16 @@ internal fun ShareCardFrame(
     aspect: ShareCardAspect,
     layer: GraphicsLayer,
     modifier: Modifier = Modifier,
+    heightPx: Int = aspect.heightPx,
     content: @Composable () -> Unit,
 ) {
     val cardDensity = remember(aspect) { Density(density = aspect.widthPx / CARD_DESIGN_WIDTH_DP, fontScale = 1f) }
+    val resolvedHeight = heightPx.coerceAtLeast(1)
     Box(
         modifier
-            .aspectRatio(aspect.ratio)
+            .aspectRatio(aspect.widthPx.toFloat() / resolvedHeight)
             .layout { measurable, constraints ->
-                val placeable = measurable.measure(Constraints.fixed(aspect.widthPx, aspect.heightPx))
+                val placeable = measurable.measure(Constraints.fixed(aspect.widthPx, resolvedHeight))
                 val scale = constraints.maxWidth.toFloat() / aspect.widthPx
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     placeable.placeWithLayer(0, 0) {
@@ -147,7 +149,17 @@ private fun ArtworkCard(
                 CardLabel(content, ink.copy(alpha = 0.7f))
             }
             Spacer(Modifier.height(20.dp))
-            if (showCover) {
+            val lyrics = (content as? ShareCardContent.Lyrics)?.lines
+            if (lyrics != null) {
+                if (showCover) {
+                    CardCover(
+                        cover, colors,
+                        Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(22.dp))
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
+                LyricStage(content, ink, colors.accent, Modifier.weight(1f).fillMaxWidth())
+            } else if (showCover) {
                 CardCover(
                     cover, colors,
                     Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(22.dp))
@@ -438,17 +450,11 @@ private fun CardLyrics(
     modifier: Modifier = Modifier,
 ) {
     val shown = remember(lines) { lines.filter { it.isNotBlank() }.map { ShareCardText.truncateAtWord(ShareCardText.normalize(it), 160) } }
-    val fontSize = when {
-        shown.size <= 5 -> 23f
-        shown.size <= 9 -> 18f
-        shown.size <= 14 -> 15f
-        shown.size <= 22 -> 12f
-        shown.size <= 34 -> 10f
-        else -> 8f
-    }
+    val metrics = remember(shown.size) { shareCardLyricMetrics(shown.size) }
+    val fontSize = metrics.fontSizeSp
     Column(
         modifier,
-        verticalArrangement = Arrangement.spacedBy(if (fontSize <= 10f) 2.dp else 5.dp)
+        verticalArrangement = Arrangement.spacedBy(metrics.gapDp.dp)
     ) {
         shown.forEachIndexed { index, line ->
             BasicText(
@@ -457,7 +463,7 @@ private fun CardLyrics(
                     color = if (index == 0) accent else color,
                     fontFamily = font,
                     fontSize = fontSize.sp,
-                    lineHeight = (fontSize * 1.32f).sp,
+                    lineHeight = (fontSize * 1.34f).sp,
                     fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
                     textAlign = align,
                 ),

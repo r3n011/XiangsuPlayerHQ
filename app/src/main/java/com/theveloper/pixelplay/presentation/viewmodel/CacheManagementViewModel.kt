@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil.imageLoader
-import com.theveloper.pixelplay.data.ai.ondevice.DiagLog
 import com.theveloper.pixelplay.data.ai.ondevice.depth.DepthEstimator
 import com.theveloper.pixelplay.data.ai.ondevice.separation.SeparationJobStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,11 +25,10 @@ data class CacheSnapshot(
     val separationResultsCount: Int = 0,
     val imageCacheBytes: Long = 0L,
     val lyricsCacheBytes: Long = 0L,
-    val logBytes: Long = 0L,
 ) {
     val totalBytes: Long
         get() = depthBytes + separationTempBytes + separationResultsBytes +
-            imageCacheBytes + lyricsCacheBytes + logBytes
+            imageCacheBytes + lyricsCacheBytes
 }
 
 /**
@@ -41,7 +39,6 @@ data class CacheSnapshot(
  * - 分离结果（已完成任务的 vocals.wav / accompaniment.wav，用户数据，清理前二次确认）
  * - 封面图片缓存（Coil 磁盘 + 内存缓存）
  * - 歌词缓存（filesDir/lyrics 下的 JSON 缓存）
- * - 诊断日志（diag.log）
  */
 @HiltViewModel
 class CacheManagementViewModel @Inject constructor(
@@ -89,8 +86,6 @@ class CacheManagementViewModel @Inject constructor(
         dir.listFiles()?.forEach { if (it.isFile) it.delete() }
     }
 
-    fun clearLogs() = mutate { DiagLog.clear() }
-
     private fun mutate(block: () -> Unit) {
         viewModelScope.launch {
             _working.value = true
@@ -116,7 +111,6 @@ class CacheManagementViewModel @Inject constructor(
             separationResultsCount = completedJobs.size,
             imageCacheBytes = runCatching { context.imageLoader.diskCache?.size ?: 0L }.getOrDefault(0L),
             lyricsCacheBytes = lyricsCacheBytes(),
-            logBytes = runCatching { DiagLog.totalBytes() }.getOrDefault(0L),
         )
     }
 

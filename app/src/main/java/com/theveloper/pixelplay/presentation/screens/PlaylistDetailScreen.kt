@@ -1,23 +1,45 @@
 package com.theveloper.pixelplay.presentation.screens
 
-import com.theveloper.pixelplay.utils.localizedStringResource
-import com.theveloper.pixelplay.utils.AppLocaleManager
-
+import com.theveloper.pixelplay.presentation.components.AppAlertDialog
+import com.theveloper.pixelplay.presentation.components.AppModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.SwipeToQueueBox
+import com.theveloper.pixelplay.presentation.components.horizontalEdgeFades
+import com.theveloper.pixelplay.presentation.components.rememberSwipeToQueue
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
-import com.theveloper.pixelplay.presentation.components.PixelAlertDialog
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
 
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.MotionScheme
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import com.theveloper.pixelplay.data.playlist.PlaylistSongSearch
+import com.theveloper.pixelplay.presentation.components.ExpandingSearchFab
+import com.theveloper.pixelplay.presentation.components.ExpandingSearchFabSize
+import com.theveloper.pixelplay.presentation.components.LibrarySheetToggleCard
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,24 +50,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import com.theveloper.pixelplay.MainActivity
-import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -55,17 +72,14 @@ import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -74,51 +88,43 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.TwoRowsTopAppBar
-import androidx.compose.ui.text.style.TextAlign
-import com.theveloper.pixelplay.presentation.components.AutoScrollingText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -129,41 +135,75 @@ import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
 import coil.size.Size
 import com.theveloper.pixelplay.R
-import com.theveloper.pixelplay.data.ai.PlaylistEvaluation
-import com.theveloper.pixelplay.data.model.Playlist
 import com.theveloper.pixelplay.data.model.Song
-import com.theveloper.pixelplay.presentation.components.LocalMiniPlayerSlotHeight
+import com.theveloper.pixelplay.presentation.components.AutoScrollingText
+import com.theveloper.pixelplay.presentation.components.DetailSongSelectionControls
+import com.theveloper.pixelplay.presentation.components.DetailSongSelectionControlsHeight
+import com.theveloper.pixelplay.presentation.components.LocalScreenSideMargins
+import com.theveloper.pixelplay.presentation.components.LocalNavBarLayout
+import com.theveloper.pixelplay.presentation.components.MiniPlayerHeight
 import com.theveloper.pixelplay.presentation.components.PlaylistBottomSheet
+import com.theveloper.pixelplay.presentation.components.CloudDownloadToasts
+import com.theveloper.pixelplay.presentation.components.DeferredPaddingValues
+import com.theveloper.pixelplay.presentation.components.DelayedLoadingIndicator
+import com.theveloper.pixelplay.presentation.components.SegmentedActionGroup
+import com.theveloper.pixelplay.presentation.components.SegmentedActionItem
+import com.theveloper.pixelplay.presentation.components.SheetTitle
+import com.theveloper.pixelplay.presentation.components.HeroPlayState
+import com.theveloper.pixelplay.presentation.components.expressive.CollectionPlayActions
+import com.theveloper.pixelplay.presentation.components.expressive.LocateCurrentSongButton
+import com.theveloper.pixelplay.presentation.components.expressive.rememberCollectionPlayMenuActions
+import com.theveloper.pixelplay.presentation.components.expressive.rememberCollectionRadioStarter
 import com.theveloper.pixelplay.presentation.components.PlaylistCover
+import com.theveloper.pixelplay.presentation.components.PlayerSheetAwareBackHandler
 import com.theveloper.pixelplay.presentation.components.QueuePlaylistSongItem
+import com.theveloper.pixelplay.presentation.components.QueueRowGap
+import com.theveloper.pixelplay.presentation.components.currentWindowAdaptiveInfoV2
+import com.theveloper.pixelplay.presentation.components.WindowSizeClass
 import com.theveloper.pixelplay.presentation.components.SongPickerBottomSheet
+import com.theveloper.pixelplay.presentation.components.ExpressiveBackButton
 import com.theveloper.pixelplay.presentation.components.ExpressiveScrollBar
-import com.theveloper.pixelplay.presentation.components.fastScrollInitial
-import com.theveloper.pixelplay.presentation.components.InlinePlaylistSearchBar
-import com.theveloper.pixelplay.ui.theme.LocalShowScrollbar
+import com.theveloper.pixelplay.presentation.components.rememberScrollbarInset
 import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.components.SongInfoBottomSheet
-import com.theveloper.pixelplay.presentation.components.resolveNavBarOccupiedHeight
 import com.theveloper.pixelplay.presentation.components.subcomps.TightWrapText
+import com.theveloper.pixelplay.presentation.components.resolveNavBarOccupiedHeight
 import com.theveloper.pixelplay.presentation.navigation.Screen
-import com.theveloper.pixelplay.presentation.viewmodel.LxMusicViewModel
+import com.theveloper.pixelplay.presentation.selection.DetailSongSelection
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.PlaylistViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.CloudDownloadsViewModel
+import com.theveloper.pixelplay.data.offline.CloudOfflineRepository
 import com.theveloper.pixelplay.presentation.viewmodel.PlaylistViewModel.Companion.FOLDER_PLAYLIST_PREFIX
 import com.theveloper.pixelplay.presentation.utils.LocalAppHapticsConfig
 import com.theveloper.pixelplay.presentation.utils.performAppCompatHapticFeedback
-import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
-import com.theveloper.pixelplay.ui.theme.LocalAppFontFamily
+import com.theveloper.pixelplay.ui.theme.RoundedSans
 import com.theveloper.pixelplay.presentation.viewmodel.PlaylistSongsOrderMode
 import com.theveloper.pixelplay.utils.formatSongCount
 import com.theveloper.pixelplay.utils.formatTotalDuration
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import com.theveloper.pixelplay.presentation.components.LibrarySortBottomSheet
 import com.theveloper.pixelplay.data.model.SortOption
 import com.theveloper.pixelplay.data.model.PlaylistShapeType
+import com.theveloper.pixelplay.data.model.isSmartPlaylist
+import com.theveloper.pixelplay.data.jellyfin.playlist.JellyfinPlaylistWriteBack
+import com.theveloper.pixelplay.data.navidrome.playlist.NavidromePlaylistWriteBack
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.theveloper.pixelplay.presentation.components.rememberModalSheetState
+import com.theveloper.pixelplay.presentation.components.rememberSheetCloser
+import com.theveloper.pixelplay.presentation.components.PlaylistEqSheet
+import com.theveloper.pixelplay.presentation.components.HomePinActionItem
+import com.theveloper.pixelplay.presentation.components.homePinOfPlaylist
+import com.theveloper.pixelplay.presentation.components.scoped.QueueReorderEffect
+import com.theveloper.pixelplay.presentation.components.scoped.QueueRowsState
+import com.theveloper.pixelplay.presentation.components.scoped.QueueWindow
+import com.theveloper.pixelplay.presentation.utils.rememberAcrossRecreation
+import com.theveloper.pixelplay.presentation.utils.rememberPickerLauncher
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(
@@ -177,16 +217,25 @@ fun PlaylistDetailScreen(
     onDeletePlayListClick: () -> Unit,
     playerViewModel: PlayerViewModel,
     playlistViewModel: PlaylistViewModel = hiltViewModel(),
+    cloudDownloadsViewModel: CloudDownloadsViewModel = hiltViewModel(),
     navController: NavController
 ) {
     val uiState by playlistViewModel.uiState.collectAsStateWithLifecycle()
-    val playerStableState by playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
+    val playbackHighlightState = playerViewModel.playbackHighlightState.collectAsStateWithLifecycle()
+    val hasCurrentSong by playerViewModel.hasCurrentSongState.collectAsStateWithLifecycle()
+    // Selects rows by their list key, which tells the copies of a repeated song apart.
+    val selection = rememberAcrossRecreation("selection_$playlistId") { DetailSongSelection<Long>() }
+    val isSelectionMode = selection.isActive
+    PlayerSheetAwareBackHandler(
+        coordinator = playerViewModel.playerSheetBackCoordinator,
+        enabled = isSelectionMode,
+        onBack = selection::clear
+    )
+    CloudDownloadToasts(cloudDownloadsViewModel)
     val context = LocalContext.current
     val fallbackPlaylistName = stringResource(R.string.shortcut_playlist_short)
     val sortSongsLabel = stringResource(R.string.presentation_batch_b_sort_songs)
     val moreOptionsLabel = stringResource(R.string.presentation_batch_b_more_options)
-    val playItLabel = stringResource(R.string.presentation_batch_b_play_it)
-    val shuffleLabel = stringResource(R.string.shortcut_shuffle_short)
     val addSongsCd = stringResource(R.string.presentation_batch_b_add_songs)
     val addLabel = stringResource(R.string.presentation_batch_b_add)
     val removeLabel = stringResource(R.string.cd_remove)
@@ -202,63 +251,36 @@ fun PlaylistDetailScreen(
     val deletePlaylistLabel = stringResource(R.string.presentation_batch_b_delete_playlist)
     val setDefaultTransitionLabel = stringResource(R.string.presentation_batch_b_set_default_transition)
     val exportPlaylistLabel = stringResource(R.string.presentation_batch_b_export_playlist)
+    val downloadPlaylistLabel = stringResource(R.string.cloud_playlist_download)
+    val playlistEqPresetLabel = stringResource(R.string.playlist_action_eq_preset)
     val deletePlaylistConfirmTitle = stringResource(R.string.presentation_batch_b_delete_playlist_confirm_title)
-    val deletePlaylistConfirmBody = stringResource(R.string.presentation_batch_b_delete_playlist_confirm_body)
+    val localDeleteConfirmBody = stringResource(R.string.presentation_batch_b_delete_playlist_confirm_body)
     val sortSheetTitle = stringResource(R.string.presentation_batch_b_sort_songs)
     val toastAddedToQueue = stringResource(R.string.toast_added_to_queue)
     val toastPlayingNext = stringResource(R.string.toast_playing_next)
-    // ⚡ 在线歌单：用「online_playlist:」伪 id 复用本页做只读展示（不落库，歌曲懒加载）
-    val onlinePlaylist = remember(playlistId) { PlaylistViewModel.parseOnlinePlaylistId(playlistId) }
-    val isOnlinePlaylist = onlinePlaylist != null
-    // 仅在线模式才实例化重量级 LxMusicViewModel（引擎本身是 @Singleton，成本可控）
-    val onlineLxViewModel: LxMusicViewModel? =
-        if (isOnlinePlaylist) hiltViewModel<LxMusicViewModel>() else null
-    val onlineLxUiState = if (onlineLxViewModel != null) {
-        onlineLxViewModel.uiState.collectAsStateWithLifecycle().value
-    } else {
-        null
+    val currentPlaylist = uiState.currentPlaylistDetails
+    // A new server playlist gets another id once the server has it; the route keeps the first one.
+    val shownPlaylistId = currentPlaylist?.id ?: playlistId
+    val isFolderPlaylist = shownPlaylistId.startsWith(FOLDER_PLAYLIST_PREFIX)
+    val isSmartPlaylist = currentPlaylist?.isSmartPlaylist == true
+    val readOnlyServerPlaylistIds by playlistViewModel.readOnlyServerPlaylistIds.collectAsStateWithLifecycle()
+    // Navidrome/Subsonic playlists of other users, and server smart playlists.
+    val isReadOnlyServerPlaylist = currentPlaylist?.id in readOnlyServerPlaylistIds
+    val isEditablePlaylist = !isFolderPlaylist && !isSmartPlaylist && !isReadOnlyServerPlaylist
+    val deletePlaylistConfirmBody = when {
+        currentPlaylist?.id?.startsWith(NavidromePlaylistWriteBack.APP_PLAYLIST_PREFIX) == true ->
+            stringResource(R.string.subsonic_playlist_delete_confirm_body, currentPlaylist.name)
+        currentPlaylist?.id?.startsWith(JellyfinPlaylistWriteBack.APP_PLAYLIST_PREFIX) == true ->
+            stringResource(R.string.jellyfin_playlist_delete_confirm_body, currentPlaylist.name)
+        else -> localDeleteConfirmBody
     }
-    var onlineSongs by remember(playlistId) { mutableStateOf<List<Song>>(emptyList()) }
-    var onlineSongsLoading by remember(playlistId) { mutableStateOf(isOnlinePlaylist) }
-    var onlineSongsError by remember(playlistId) { mutableStateOf<String?>(null) }
-
-    val currentPlaylist: Playlist? = if (onlinePlaylist != null) {
-        remember(onlinePlaylist) {
-            Playlist(
-                id = playlistId,
-                name = onlinePlaylist.name.ifBlank { AppLocaleManager.getString(R.string.ui_online_playlist) },
-                songIds = emptyList(),
-                coverImageUri = onlinePlaylist.cover.ifBlank { null },
-                source = "ONLINE"
-            )
-        }
-    } else {
-        uiState.currentPlaylistDetails
+    val songsInPlaylist = uiState.currentPlaylistSongs
+    val cloudSongsInPlaylist = remember(songsInPlaylist) {
+        CloudOfflineRepository.downloadCandidates(songsInPlaylist)
     }
-    val isFolderPlaylist = currentPlaylist?.id?.startsWith(FOLDER_PLAYLIST_PREFIX) == true
-    // 只读歌单（文件夹伪歌单 / 在线歌单）：不可增删、排序、重命名、拖拽
-    val isReadOnlyPlaylist = isFolderPlaylist || isOnlinePlaylist
-    val songsInPlaylist = if (isOnlinePlaylist) onlineSongs else uiState.currentPlaylistSongs
 
     LaunchedEffect(playlistId) {
-        if (onlinePlaylist != null) {
-            // 在线歌单不写媒体库，也不把自己的伪 id 交给播放器做「当前歌单」标记
-            playerViewModel.setCurrentPlaylistId(null)
-            onlineSongsLoading = true
-            onlineSongsError = null
-            val seeds = onlineLxViewModel?.fetchPlaylistSeeds(onlinePlaylist).orEmpty()
-            val songs = seeds.mapNotNull { seed ->
-                playerViewModel.buildCloudSong(
-                    seed.url, seed.title, seed.artist, seed.cover, seed.songId
-                )
-            }
-            onlineSongs = songs
-            if (songs.isEmpty()) onlineSongsError = AppLocaleManager.getString(R.string.ui_could_not_load_playlist_songs_please_try_again_later)
-            onlineSongsLoading = false
-        } else {
-            playlistViewModel.loadPlaylistDetails(playlistId)
-            playerViewModel.setCurrentPlaylistId(playlistId)
-        }
+        playlistViewModel.loadPlaylistDetails(playlistId)
     }
 
     var showAddSongsSheet by remember { mutableStateOf(false) }
@@ -267,38 +289,23 @@ fun PlaylistDetailScreen(
     var isRemoveModeEnabled by remember { mutableStateOf(false) }
     var showSongInfoBottomSheet by remember { mutableStateOf(false) }
     var showPlaylistOptionsSheet by remember { mutableStateOf(false) }
-    // ⚡ 批量下载：非空时展示「在线可下 / 本地跳过」确认面板（与媒体库/队列共用同一套逻辑）
-    var downloadSelectionSongs by remember { mutableStateOf<List<Song>?>(null) }
-    var showEditPlaylistDialog by remember { mutableStateOf(false) }
+    var showPlaylistEqSheet by remember { mutableStateOf(false) }
+    var showEditPlaylistDialog by rememberSaveable { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
 
-    // ⚡ 批量下载确认面板：列出歌单里哪些歌在线可下、哪些是本地文件，确认后再入队
-    downloadSelectionSongs?.let { songs ->
-        com.theveloper.pixelplay.presentation.components.DownloadSelectionSheet(
-            songs = songs,
-            isOnline = { playerViewModel.isOnlineSong(it) },
-            onConfirm = { online ->
-                downloadSelectionSongs = null
-                if (online.isNotEmpty()) playerViewModel.downloadSongs(online)
-            },
-            onDismissRequest = { downloadSelectionSongs = null }
-        )
-    }
-
-    val m3uExportLauncher = rememberLauncherForActivityResult(
+    val m3uExportLauncher = rememberPickerLauncher(
         contract = ActivityResultContracts.CreateDocument("audio/x-mpegurl")
     ) { uri ->
         uri?.let {
             currentPlaylist?.let { playlist ->
-                playlistViewModel.exportM3u(playlist, it, context)
+                playlistViewModel.exportM3u(playlist, it)
             }
         }
     }
 
     val selectedSongForInfo by playerViewModel.selectedSongForInfo.collectAsStateWithLifecycle()
     val favoriteIds by playerViewModel.favoriteSongIds.collectAsStateWithLifecycle()
-    val isEvaluatingPlaylist by playerViewModel.isEvaluatingPlaylist.collectAsStateWithLifecycle()
-    val playlistEvaluation by playerViewModel.playlistEvaluation.collectAsStateWithLifecycle()
+    val swipeToQueue = rememberSwipeToQueue(playerViewModel)
     val stableOnMoreOptionsClick: (Song) -> Unit = remember {
         { song ->
             playerViewModel.selectSongForInfo(song)
@@ -306,85 +313,159 @@ fun PlaylistDetailScreen(
         }
     }
     val systemNavBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val navBarCompactMode by playerViewModel.navBarCompactMode.collectAsStateWithLifecycle()
-    val bottomBarHeightDp = resolveNavBarOccupiedHeight(systemNavBarInset, navBarCompactMode)
+    val listBottomPadding = MiniPlayerHeight + systemNavBarInset + 16.dp
+    val selectionBottomPadding = if (hasCurrentSong) listBottomPadding else systemNavBarInset + 16.dp
+    val useNavigationRail = currentWindowAdaptiveInfoV2().windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val bottomBarHeightDp = resolveNavBarOccupiedHeight(LocalNavBarLayout.current, systemNavBarInset, useNavigationRail)
     var showPlaylistBottomSheet by remember { mutableStateOf(false) }
-    var localReorderableSongs by remember(songsInPlaylist) { mutableStateOf(songsInPlaylist) }
+    // "Add to playlist" from the play split button: the whole playlist, not one song.
+    var showCollectionPlaylistSheet by remember { mutableStateOf(false) }
+    val startCollectionRadio = rememberCollectionRadioStarter(playerViewModel)
+    // Gives every copy of a song a key that survives reordering, removals and synced changes. The
+    // rows themselves are read next to the list only: a drag changes them at every row it passes.
+    val rowsState = rememberAcrossRecreation("rows_$playlistId") { QueueRowsState() }
+    val rowsWindow = remember(songsInPlaylist) { QueueWindow(songsInPlaylist, queueOffset = 0, playingRow = -1) }
 
-    // ⚡ 歌单内搜索：与队列弹窗同一套「胶囊搜索栏 + 只过滤显示」逻辑；
-    //    过滤态下隐藏拖拽手柄（按索引重排在过滤视图里语义不成立），
-    //    播放 / 随机 / 移除仍作用于完整歌单（按 id 操作，天然过滤安全）。
-    var playlistSearchExpanded by rememberSaveable { mutableStateOf(false) }
-    var playlistSearchQuery by rememberSaveable { mutableStateOf("") }
-    val playlistSearchTrimmed = playlistSearchQuery.trim()
-    val displayedPlaylistSongs = remember(playlistSearchTrimmed, localReorderableSongs) {
-        if (playlistSearchTrimmed.isEmpty()) {
-            localReorderableSongs
+    // In-playlist search. The list filters only while the bar is open and holds text; rows keep
+    // their keys, so selection and playback work on the results as on the full list.
+    var isSearchVisible by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val isFiltering = isSearchVisible && searchQuery.isNotBlank()
+    val searchHaystacks by produceState<Map<String, String>>(
+        initialValue = emptyMap(),
+        key1 = songsInPlaylist,
+        key2 = isSearchVisible
+    ) {
+        value = if (!isSearchVisible || songsInPlaylist.isEmpty()) {
+            emptyMap()
         } else {
-            localReorderableSongs.filter { song ->
-                song.title.contains(playlistSearchTrimmed, ignoreCase = true) ||
-                    song.artist.contains(playlistSearchTrimmed, ignoreCase = true)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                songsInPlaylist.associate { song -> song.id to PlaylistSongSearch.haystackOf(song) }
             }
         }
     }
-    val isPlaylistSearchFiltering = playlistSearchTrimmed.isNotEmpty()
+    LaunchedEffect(songsInPlaylist.isEmpty()) {
+        if (songsInPlaylist.isEmpty()) selection.clear()
+    }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val view = LocalView.current
-
-    // AI评价开始或结果到达时，自动滚动到评价卡片位置
-    LaunchedEffect(isEvaluatingPlaylist, playlistEvaluation) {
-        if (isEvaluatingPlaylist || playlistEvaluation != null) {
-            listState.animateScrollToItem(0)
-        }
-    }
     val appHapticsConfig = LocalAppHapticsConfig.current
-    var lastMovedFrom by remember { mutableStateOf<Int?>(null) }
-    var lastMovedTo by remember { mutableStateOf<Int?>(null) }
 
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = listState,
-        onMove = { from, to ->
-            localReorderableSongs = localReorderableSongs.toMutableList().apply {
-                // ⚡ 库在拖到列表末尾时 to.index 可能超出范围，必须裁剪，否则 add() 越界崩溃
-                val moved = removeAt(from.index)
-                add(to.index.coerceAtMost(size), moved)
-            }
-            if (lastMovedFrom == null) {
-                lastMovedFrom = from.index
-            }
-            lastMovedTo = to.index
-        }
+        onMove = { from, to -> rowsState.move(from.index, from.key, to.index, to.key) }
     )
-
-    LaunchedEffect(reorderableState.isAnyItemDragging, isReadOnlyPlaylist) {
-        if (!isReadOnlyPlaylist && !reorderableState.isAnyItemDragging && lastMovedFrom != null && lastMovedTo != null) {
-            currentPlaylist?.let {
-                playlistViewModel.reorderSongsInPlaylist(it.id, lastMovedFrom!!, lastMovedTo!!)
-            }
-            lastMovedFrom = null
-            lastMovedTo = null
-        } else if (isReadOnlyPlaylist && !reorderableState.isAnyItemDragging) {
-            lastMovedFrom = null
-            lastMovedTo = null
-        }
+    // Whoever waited for the answer to a move is gone if the activity was recreated meanwhile.
+    LaunchedEffect(rowsState) { rowsState.onMoveAnswered(isMoved = true) }
+    QueueReorderEffect(rowsState, reorderableState.isAnyItemDragging) { from, to ->
+        val shownSongIds = songsInPlaylist.mapTo(ArrayList(songsInPlaylist.size)) { it.id }
+        shownSongIds.add(to, shownSongIds.removeAt(from))
+        playlistViewModel.reorderSongsInPlaylist(shownPlaylistId, shownSongIds).await()
     }
 
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+    // Row keys follow their songs, and the list would scroll along with its first row.
+    var isSortPending by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.playlistSongsOrderMode) {
+        if (!isSortPending) return@LaunchedEffect
+        isSortPending = false
+        listState.requestScrollToItem(0)
+    }
+
+    // While searching the bar stays collapsed: the results need the room.
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(
+        state = rememberTopAppBarState(),
+        canScroll = { !isSearchVisible }
+    )
+    val searchMotion = remember { MotionScheme.expressive() }
+    val focusManager = LocalFocusManager.current
+    val closeSearch: () -> Unit = {
+        focusManager.clearFocus()
+        isSearchVisible = false
+        searchQuery = ""
+    }
+    // Opening the search collapses the top bar and leaves reorder mode; closing it brings the
+    // bar back. Coming back to the screen must not replay either.
+    var appliedSearchVisibility by rememberSaveable { mutableStateOf(isSearchVisible) }
+    LaunchedEffect(isSearchVisible) {
+        if (appliedSearchVisibility == isSearchVisible) return@LaunchedEffect
+        appliedSearchVisibility = isSearchVisible
+        if (isSearchVisible) isReorderModeEnabled = false
+        val appBarState = scrollBehavior.state
+        // Not laid out yet: there is no collapsed height to travel to.
+        if (appBarState.heightOffsetLimit == -Float.MAX_VALUE) return@LaunchedEffect
+        val target = if (isSearchVisible) appBarState.heightOffsetLimit else 0f
+        animate(
+            initialValue = appBarState.heightOffset,
+            targetValue = target,
+            animationSpec = searchMotion.defaultSpatialSpec()
+        ) { value, _ -> appBarState.heightOffset = value }
+    }
+    LaunchedEffect(searchQuery, isFiltering) {
+        if (isFiltering && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+            listState.scrollToItem(0)
+        }
+    }
+    val isSearchEnabled = uiState.isPlaylistSearchEnabled
+    val hasSongs = songsInPlaylist.isNotEmpty()
+    // Turning the feature off from the options sheet, or emptying the playlist, takes an open
+    // search bar down with it.
+    LaunchedEffect(isSearchEnabled, hasSongs) {
+        if ((!isSearchEnabled || !hasSongs) && isSearchVisible) closeSearch()
+    }
+    // Registered after the selection handler: while selecting, back clears the selection first.
+    PlayerSheetAwareBackHandler(
+        coordinator = playerViewModel.playerSheetBackCoordinator,
+        enabled = isSearchVisible && !isSelectionMode,
+        onBack = closeSearch
+    )
+    val showSearchControl = isSearchEnabled && hasSongs && !isSelectionMode
+    val imeInsets = WindowInsets.ime
+    val density = LocalDensity.current
+    // Level with the space above the mini player, or just above the keyboard while it is up.
+    // Read only in layout, so the keyboard animation relayouts instead of recomposing.
+    val searchControlBottomPadding: () -> Dp = {
+        val imeBottom = with(density) { imeInsets.getBottom(density).toDp() }
+        maxOf(selectionBottomPadding, imeBottom + SearchControlGap)
+    }
+    // The cover would leave no room for the songs on short (landscape phone) windows.
+    val hasRoomForCover = LocalWindowInfo.current.containerDpSize.height >= 560.dp
+    // The same first songs the library thumbnail uses, so the collage matches it.
+    val coverSongs = remember(currentPlaylist?.songIds, songsInPlaylist) {
+        val songsById = songsInPlaylist.associateBy { it.id }
+        currentPlaylist?.songIds.orEmpty().asSequence()
+            .mapNotNull(songsById::get)
+            .take(4)
+            .toImmutableList()
+    }
+    // Smart playlists are filled from the library, and a folder has no songs of its own to miss.
+    val unavailableSongCount = when {
+        currentPlaylist == null || isFolderPlaylist || isSmartPlaylist -> 0
+        else -> currentPlaylist.songIds.size - songsInPlaylist.size
+    }
+    var showRemoveUnavailableDialog by remember { mutableStateOf(false) }
+    // A server playlist is a copy of the server's, which would bring them back.
+    val onRemoveUnavailable: (() -> Unit)? = remember(isEditablePlaylist, shownPlaylistId) {
+        val isServerPlaylist = shownPlaylistId.startsWith(NavidromePlaylistWriteBack.APP_PLAYLIST_PREFIX) ||
+            shownPlaylistId.startsWith(JellyfinPlaylistWriteBack.APP_PLAYLIST_PREFIX)
+        if (isEditablePlaylist && !isServerPlaylist) ({ showRemoveUnavailableDialog = true }) else null
+    }
 
     Scaffold(
         modifier = Modifier
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            // 对齐上游：展开时展示 168dp 歌单封面 + 居中大标题，收起后只保留跑马灯标题与副标题。
+            // TwoRowsTopAppBar styled like LargeFlexibleTopAppBar; it tells the title which row
+            // it is in, so the cover only shows above the expanded title.
             TwoRowsTopAppBar(
                 title = { expanded ->
                     Column(if (expanded) Modifier.fillMaxWidth() else Modifier) {
-                        if (expanded && currentPlaylist != null) {
+                        if (expanded && hasRoomForCover && currentPlaylist != null) {
                             PlaylistCover(
                                 playlist = currentPlaylist,
-                                playlistSongs = localReorderableSongs.take(4),
+                                playlistSongs = coverSongs,
                                 modifier = Modifier
                                     .align(Alignment.CenterHorizontally)
                                     .padding(bottom = 16.dp),
@@ -393,15 +474,18 @@ fun PlaylistDetailScreen(
                         }
                         AutoScrollingText(
                             modifier = if (expanded) {
-                                Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp)
                             } else {
                                 Modifier.padding(start = 8.dp)
                             },
-                            text = currentPlaylist?.name ?: fallbackPlaylistName,
+                            // Blank while it loads: a general name would look like the playlist's.
+                            text = currentPlaylist?.name ?: if (uiState.playlistNotFound) fallbackPlaylistName else "",
                             style = if (expanded) {
-                                MaterialTheme.typography.displaySmall.copy(fontFamily = LocalAppFontFamily.current)
+                                MaterialTheme.typography.displaySmall.copy(fontFamily = RoundedSans)
                             } else {
-                                LocalTextStyle.current.copy(fontFamily = LocalAppFontFamily.current)
+                                LocalTextStyle.current.copy(fontFamily = RoundedSans)
                             },
                             textAlign = if (expanded) TextAlign.Center else null,
                             gradientEdgeColor = MaterialTheme.colorScheme.surface
@@ -417,47 +501,48 @@ fun PlaylistDetailScreen(
                 subtitle = { expanded ->
                     Text(
                         modifier = if (expanded) {
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp)
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp)
+                                .paddingFromBaseline(bottom = 28.dp)
                         } else {
                             Modifier.padding(start = 8.dp)
                         },
-                        text = stringResource(
-                            R.string.presentation_batch_f_status_bullet_step,
-                            formatSongCount(songsInPlaylist.size),
-                            formatTotalDuration(songsInPlaylist)
-                        ),
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalAppFontFamily.current),
+                        text = if (currentPlaylist == null) {
+                            ""
+                        } else {
+                            stringResource(
+                                R.string.presentation_batch_f_status_bullet_step,
+                                formatSongCount(songsInPlaylist.size),
+                                formatTotalDuration(songsInPlaylist)
+                            )
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = RoundedSans),
                         textAlign = if (expanded) TextAlign.Center else null,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
                 navigationIcon = {
-                    FilledTonalIconButton(
-                        modifier = Modifier.padding(start = 10.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        onClick = onBackClick
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.auth_cd_back))
-                    }
+                    ExpressiveBackButton(
+                        onClick = { if (selection.isActive) selection.clear() else onBackClick() },
+                        modifier = Modifier.padding(start = 12.dp)
+                    )
                 },
                 actions = {
-                    if (!isOnlinePlaylist) {
-                        IconButton(
-                            onClick = {
-                                playerViewModel.showSortingSheet()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                contentDescription = sortSongsLabel
-                            )
+                    IconButton(
+                        enabled = !isSelectionMode && currentPlaylist != null,
+                        onClick = {
+                            playerViewModel.showSortingSheet() 
                         }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Sort,
+                            contentDescription = sortSongsLabel
+                        )
                     }
-                    if (!isReadOnlyPlaylist) {
+                    if (!isFolderPlaylist) {
                         FilledTonalIconButton(
+                            enabled = !isSelectionMode && currentPlaylist != null,
                             modifier = Modifier.padding(end = 10.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -471,209 +556,104 @@ fun PlaylistDetailScreen(
             )
         }
     ) { innerPadding ->
-        val onlineError = onlineSongsError
-        if ((uiState.isLoading && currentPlaylist == null) || (isOnlinePlaylist && onlineSongsLoading)) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()), Alignment.Center
-            ) { CircularProgressIndicator() }
-        } else if (isOnlinePlaylist && onlineError != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()), Alignment.Center
-            ) { Text(onlineError) }
-        } else if (uiState.playlistNotFound && !isOnlinePlaylist) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()), Alignment.Center
-            ) { Text(stringResource(id = R.string.playlist_not_found)) }
+        // The top bar changes its height with every scrolled frame.
+        val belowTopBar = remember(innerPadding) {
+            DeferredPaddingValues(top = innerPadding::calculateTopPadding)
+        }
+        if (uiState.playlistNotFound) {
+            Box(Modifier.fillMaxSize().padding(belowTopBar), Alignment.Center) {
+                Text(stringResource(id = R.string.playlist_not_found))
+            }
         } else if (currentPlaylist == null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()), Alignment.Center
-            ) { CircularProgressIndicator() }
+            Box(Modifier.fillMaxSize().padding(belowTopBar), Alignment.Center) { DelayedLoadingIndicator() }
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding())
+                    .padding(belowTopBar)
             ) {
-                val actionButtonsHeight = 40.dp
+                val actionButtonsHeight = 42.dp
                 val playbackControlBottomPadding = if (isFolderPlaylist) 8.dp else 6.dp
-                // ⚡ 顶部主操作区：播放 / 随机 / 批量下载统一 52dp 高（原 76dp 过高，
-                //    挤占下方列表高度）。容器只比按钮多出底部间距，不再预留多余空间。
-                val playbackButtonHeight = 52.dp
-                // 封面/标题已经在上方 TwoRowsTopAppBar 中展示。
+                val playlistSongIds = remember(songsInPlaylist) {
+                    songsInPlaylist.mapTo(HashSet()) { it.id }
+                }
+                val playlistPlayState by remember(playlistSongIds, playbackHighlightState) {
+                    derivedStateOf {
+                        val highlight = playbackHighlightState.value
+                        val playingSongId = highlight.currentSongId
+                        when {
+                            playingSongId == null || playingSongId !in playlistSongIds -> HeroPlayState.Idle
+                            highlight.showPauseButton -> HeroPlayState.Playing
+                            else -> HeroPlayState.Paused
+                        }
+                    }
+                }
+                val playlistMenuActions = rememberCollectionPlayMenuActions(
+                    onPlayNext = {
+                        if (songsInPlaylist.isNotEmpty()) playerViewModel.addSelectedAsNext(songsInPlaylist)
+                    },
+                    onAddToQueue = {
+                        if (songsInPlaylist.isNotEmpty()) playerViewModel.addSelectedToQueue(songsInPlaylist)
+                    },
+                    onPlayLast = {
+                        if (songsInPlaylist.isNotEmpty()) playerViewModel.addSelectedLast(songsInPlaylist)
+                    },
+                    onStartRadio = { startCollectionRadio(songsInPlaylist, currentPlaylist.name) },
+                    onAddToPlaylist = { showCollectionPlaylistSheet = true }
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(playbackButtonHeight + playbackControlBottomPadding)
+                        .height(62.dp)
+                        .padding(LocalScreenSideMargins.current)
                         .padding(horizontal = 20.dp)
                         .padding(bottom = playbackControlBottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Button(
-                        onClick = {
-                            if (localReorderableSongs.isNotEmpty()) {
-                                playerViewModel.playSongs(
-                                    localReorderableSongs,
-                                    localReorderableSongs.first(),
-                                    currentPlaylist.name
-                                )
-                                if (playerStableState.isShuffleEnabled) playerViewModel.toggleShuffle()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(playbackButtonHeight),
-                        enabled = localReorderableSongs.isNotEmpty(),
-                        shape = AbsoluteSmoothCornerShape(
-                            cornerRadiusTL = 60.dp,
-                            smoothnessAsPercentTR = 60,
-                            cornerRadiusTR = 14.dp,
-                            smoothnessAsPercentTL = 60,
-                            cornerRadiusBL = 60.dp,
-                            smoothnessAsPercentBR = 60,
-                            cornerRadiusBR = 14.dp,
-                            smoothnessAsPercentBL = 60
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(R.string.cd_play),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        TightWrapText(
-                                text = playItLabel,
-                                modifier = Modifier.padding(end = 4.dp),
-                                overflow = TextOverflow.Ellipsis,
-                                maxLines = 1,
-                                lineHeight = 18.sp
-                            )
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            if (localReorderableSongs.isNotEmpty()) {
+                    val playbackEnabled = !isSelectionMode && songsInPlaylist.isNotEmpty()
+                    CollectionPlayActions(
+                        onShuffle = {
+                            if (songsInPlaylist.isNotEmpty()) {
                                 playerViewModel.playSongsShuffled(
-                                    songsToPlay = localReorderableSongs,
+                                    songsToPlay = songsInPlaylist,
                                     queueName = currentPlaylist.name,
-                                    playlistId = if (isOnlinePlaylist) null else currentPlaylist.id,
+                                    playlistId = currentPlaylist.id,
                                     startAtZero = true,
                                 )
                             }
                         },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(playbackButtonHeight),
-                        enabled = localReorderableSongs.isNotEmpty(),
-                        shape = AbsoluteSmoothCornerShape(
-                            cornerRadiusTL = 14.dp,
-                            smoothnessAsPercentTR = 60,
-                            cornerRadiusTR = 60.dp,
-                            smoothnessAsPercentTL = 60,
-                            cornerRadiusBL = 14.dp,
-                            smoothnessAsPercentBR = 60,
-                            cornerRadiusBR = 60.dp,
-                            smoothnessAsPercentBL = 60
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Shuffle,
-                            contentDescription = shuffleLabel,
-                            modifier = Modifier.size(ButtonDefaults.IconSize)
-                        )
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        TightWrapText(
-                                text = shuffleLabel,
-                                modifier = Modifier.padding(end = 4.dp),
-                                overflow = TextOverflow.Ellipsis,
-                                maxLines = 1,
-                                lineHeight = 18.sp
-                            )
-                    }
-
-                    // ⚡ 批量下载：复用「先确认再下载」的清单面板（在线可下 / 本地跳过）。
-                    //    歌单里一首在线歌都没有时不显示这个按钮 —— 全本地歌单没有可下载的内容，
-                    //    摆一个点了只能看「没有可下载的在线歌曲」的按钮反而多余。
-                    val hasOnlineSongs = remember(localReorderableSongs) {
-                        localReorderableSongs.any { playerViewModel.isOnlineSong(it) }
-                    }
-                    if (hasOnlineSongs) {
-                        // ⚡ 批量下载：纯圆形按钮，52dp 高（与播放/随机按钮齐平），不再用异形大块
-                        FilledTonalIconButton(
-                            onClick = { downloadSelectionSongs = localReorderableSongs },
-                            modifier = Modifier.size(playbackButtonHeight),
-                            shape = CircleShape
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = stringResource(R.string.action_download_all),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-
-                    if (isOnlinePlaylist) {
-                        // ⚡ 在线歌单只读展示：仅提供「保存到本地」（手动落库，避免浏览即污染媒体库）
-                        val isSavingOnline = onlineLxUiState?.savingPlaylistId != null
-                        Button(
-                            onClick = {
-                                val vm = onlineLxViewModel
-                                val pl = onlinePlaylist
-                                if (vm != null && pl != null) {
-                                    vm.savePlaylistToLocal(pl) { _, msg ->
-                                        playerViewModel.sendToast(msg)
-                                    }
-                                }
-                            },
-                            enabled = !isSavingOnline,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                            ),
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .animateContentSize()
-                        ) {
-                            if (isSavingOnline) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = localizedStringResource(R.string.ui_save_locally),
-                                    modifier = Modifier.size(20.dp)
+                        playState = playlistPlayState,
+                        onPlay = {
+                            if (playlistPlayState != HeroPlayState.Idle) {
+                                playerViewModel.playPause()
+                            } else if (songsInPlaylist.isNotEmpty()) {
+                                playerViewModel.playSongs(
+                                    songsInPlaylist,
+                                    songsInPlaylist.first(),
+                                    currentPlaylist.name,
+                                    currentPlaylist.id,
+                                    startUnshuffled = true,
                                 )
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                modifier = Modifier.padding(end = 4.dp),
-                                text = localizedStringResource(R.string.ui_save_locally),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                        },
+                        menuActions = playlistMenuActions,
+                        enabled = playbackEnabled,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
-                if (!isReadOnlyPlaylist) {
+                // Editing actions step aside while searching: reordering a filtered subset is
+                // ambiguous, and the results need the room.
+                AnimatedVisibility(
+                    visible = isEditablePlaylist && !isSearchVisible,
+                    enter = expandVertically(searchMotion.defaultSpatialSpec()) + fadeIn(searchMotion.defaultEffectsSpec()),
+                    exit = shrinkVertically(searchMotion.defaultSpatialSpec()) + fadeOut(searchMotion.fastEffectsSpec())
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
+                            .padding(LocalScreenSideMargins.current)
+                            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp, top = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -704,6 +684,7 @@ fun PlaylistDetailScreen(
                         )
 
                         Button(
+                            enabled = !isSelectionMode,
                             onClick = { showAddSongsSheet = true },
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 12.dp),
@@ -730,45 +711,26 @@ fun PlaylistDetailScreen(
                             )
                         }
 
-                        val scrollState = rememberScrollState()
-                        val showStartFade by remember { derivedStateOf { scrollState.value > 0 } }
-                        val showEndFade by remember { derivedStateOf { scrollState.value < scrollState.maxValue } }
+                        val chipScrollState = rememberScrollState()
+                        val showStartFade by remember {
+                            derivedStateOf { chipScrollState.value > 0 }
+                        }
+                        val showEndFade by remember {
+                            derivedStateOf { chipScrollState.value < chipScrollState.maxValue }
+                        }
 
                         BoxWithConstraints(
                             modifier = Modifier
                                 .weight(1f)
-                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                .drawWithContent {
-                                    drawContent()
-                                    val gradientWidth = 8.dp.toPx()
-
-                                    if (showStartFade) {
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                colors = listOf(Color.Transparent, Color.Black),
-                                                endX = gradientWidth
-                                            ),
-                                            blendMode = BlendMode.DstIn
-                                        )
-                                    }
-
-                                    if (showEndFade) {
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                colors = listOf(Color.Black, Color.Transparent),
-                                                startX = this.size.width - gradientWidth
-                                            ),
-                                            blendMode = BlendMode.DstIn
-                                        )
-                                    }
-                                }
+                                .horizontalEdgeFades(8.dp, fadeStart = { showStartFade }, fadeEnd = { showEndFade })
                         ) {
                             val containerWidthPx = constraints.maxWidth
 
                             Layout(
-                                modifier = Modifier.horizontalScroll(scrollState),
+                                modifier = Modifier.horizontalScroll(chipScrollState),
                                 content = {
                                     Button(
+                                        enabled = !isSelectionMode,
                                         onClick = { isRemoveModeEnabled = !isRemoveModeEnabled },
                                         shape = RoundedCornerShape(removeCornerRadius),
                                         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -782,9 +744,9 @@ fun PlaylistDetailScreen(
                                             .clip(RoundedCornerShape(removeCornerRadius))
                                     ) {
                                         Icon(
+                                            modifier = Modifier.size(18.dp),
                                             imageVector = Icons.Default.RemoveCircleOutline,
                                             contentDescription = removeSongsCd,
-                                            modifier = Modifier.size(16.dp),
                                             tint = removeIconColor
                                         )
                                         Spacer(Modifier.width(6.dp))
@@ -799,6 +761,7 @@ fun PlaylistDetailScreen(
                                     }
 
                                     Button(
+                                        enabled = !isSelectionMode,
                                         onClick = { isReorderModeEnabled = !isReorderModeEnabled },
                                         shape = RoundedCornerShape(reorderCornerRadius),
                                         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -812,9 +775,9 @@ fun PlaylistDetailScreen(
                                             .clip(RoundedCornerShape(reorderCornerRadius))
                                     ) {
                                         Icon(
+                                            modifier = Modifier.size(22.dp),
                                             painter = painterResource(R.drawable.drag_order_icon),
                                             contentDescription = reorderSongsCd,
-                                            modifier = Modifier.size(22.dp),
                                             tint = reorderIconColor
                                         )
                                         Spacer(Modifier.width(6.dp))
@@ -832,13 +795,15 @@ fun PlaylistDetailScreen(
                                 val spacingPx = 8.dp.roundToPx()
                                 val totalSpacing = spacingPx * (measurables.size - 1)
 
-                                // Query maxIntrinsicWidth of each child without measuring
+                                // Ask for the natural width without measuring, so we can tell
+                                // whether the translated labels still fit side by side.
                                 val totalNaturalWidth = measurables.sumOf { measurable ->
                                     measurable.maxIntrinsicWidth(Constraints.Infinity)
                                 } + totalSpacing
 
-                                val finalPlaceables = if (totalNaturalWidth <= containerWidthPx && containerWidthPx > 0) {
-                                    // Stretch them equally to fill containerWidthPx
+                                val fits = totalNaturalWidth <= containerWidthPx && containerWidthPx > 0
+
+                                val placeables = if (fits) {
                                     val availableSpace = containerWidthPx - totalSpacing
                                     val equalWidth = (availableSpace / measurables.size).coerceAtLeast(0)
                                     measurables.map { measurable ->
@@ -850,7 +815,6 @@ fun PlaylistDetailScreen(
                                         )
                                     }
                                 } else {
-                                    // Measure naturally
                                     measurables.map { measurable ->
                                         measurable.measure(
                                             childConstraints.copy(
@@ -861,17 +825,12 @@ fun PlaylistDetailScreen(
                                     }
                                 }
 
-                                val layoutWidth = if (totalNaturalWidth <= containerWidthPx && containerWidthPx > 0) {
-                                    containerWidthPx
-                                } else {
-                                    totalNaturalWidth
-                                }
-
-                                val height = finalPlaceables.maxOfOrNull { it.height } ?: 0
+                                val layoutWidth = if (fits) containerWidthPx else totalNaturalWidth
+                                val height = placeables.maxOfOrNull { it.height } ?: 0
 
                                 layout(layoutWidth, height) {
                                     var xPosition = 0
-                                    finalPlaceables.forEach { placeable ->
+                                    placeables.forEach { placeable ->
                                         placeable.placeRelative(x = xPosition, y = 0)
                                         xPosition += placeable.width + spacingPx
                                     }
@@ -881,207 +840,289 @@ fun PlaylistDetailScreen(
                     }
                 }
 
-                // ⚡ 歌单内搜索入口（固定在列表上方）：与队列弹窗同一套胶囊搜索栏；
-                //    空歌单没有可搜的内容，不显示入口
-                if (localReorderableSongs.isNotEmpty()) {
-                    InlinePlaylistSearchBar(
-                        query = playlistSearchQuery,
-                        onQueryChange = { playlistSearchQuery = it },
-                        expanded = playlistSearchExpanded,
-                        onExpandedChange = { playlistSearchExpanded = it },
-                        resultCountText = if (isPlaylistSearchFiltering) {
-                            stringResource(R.string.playlist_search_result_count, displayedPlaylistSongs.size)
-                        } else null,
-                        hintText = stringResource(R.string.playlist_search_hint),
-                        clearSearchContentDescription = stringResource(R.string.cd_clear_search),
-                        cancelText = stringResource(R.string.cancel),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                if (localReorderableSongs.isEmpty()) {
+                if (songsInPlaylist.isEmpty()) {
                     Box(Modifier
                         .fillMaxSize()
                         .weight(1f), Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Icon(Icons.Filled.MusicOff, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(8.dp))
-                            Text(playlistEmptyTitle, style = MaterialTheme.typography.titleMedium)
-                            val emptyMessage = if (isFolderPlaylist) {
-                                playlistEmptyFolder
-                            } else {
-                                playlistEmptyAddHint
+                            Text(playlistEmptyTitle, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                            val emptyMessage = when {
+                                isFolderPlaylist -> playlistEmptyFolder
+                                isSmartPlaylist -> stringResource(R.string.presentation_batch_b_playlist_empty_smart_body)
+                                else -> playlistEmptyAddHint
                             }
-                            Text(emptyMessage, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                } else if (isPlaylistSearchFiltering && displayedPlaylistSongs.isEmpty()) {
-                    // ⚡ 搜索无匹配：列表区域显示空态，不打断页面结构
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .weight(1f),
-                        Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Rounded.SearchOff,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(8.dp))
                             Text(
-                                stringResource(R.string.search_no_results_found),
-                                style = MaterialTheme.typography.titleMedium
+                                emptyMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
+                            if (unavailableSongCount > 0) {
+                                Spacer(Modifier.height(16.dp))
+                                UnavailableSongsRow(unavailableSongCount, onRemoveUnavailable)
+                            }
                         }
                     }
-                } else {
+                } else PlaylistRowsScope {
+                    val rows = rowsState.rows(rowsWindow)
+                    // The rows the search found, or null while every row is shown.
+                    val foundRows = remember(rows, searchHaystacks, searchQuery, isFiltering) {
+                        if (!isFiltering) return@remember null
+                        PlaylistSongSearch.filter(List(rows.size) { it }, searchQuery) { row ->
+                            val song = rows.songAt(row)
+                            searchHaystacks[song.id] ?: PlaylistSongSearch.haystackOf(song)
+                        }
+                    }
+                    val shownRowCount = foundRows?.size ?: rows.size
+                    fun rowAt(position: Int): Int = foundRows?.get(position) ?: position
+                    val visibleSongs = remember(rows, foundRows) {
+                        lazy(LazyThreadSafetyMode.NONE) {
+                            (0 until shownRowCount).associate { rows.keyAt(rowAt(it)) to rows.songAt(rowAt(it)) }
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .weight(1f)
-                            //.padding(horizontal = 10.dp)
                     ) {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .hazeSource(MainActivity.LocalHazeState.current)
-                                .clip(
-                                    AbsoluteSmoothCornerShape(
-                                        cornerRadiusTR = 32.dp,
-                                        smoothnessAsPercentTR = 60,
-                                        cornerRadiusTL = 32.dp,
-                                        smoothnessAsPercentTL = 60,
-                                    )
-                                )
+                                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                                 .background(color = MaterialTheme.colorScheme.surfaceContainerHigh),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            contentPadding = PaddingValues(
-                                top = 8.dp,
-                                bottom = LocalMiniPlayerSlotHeight.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
-                                end = 0.dp
-                            ).let {
-                                val showScrollBar = LocalShowScrollbar.current && (listState.canScrollForward || listState.canScrollBackward)
-                                PaddingValues(
-                                    top = it.calculateTopPadding(),
-                                    bottom = it.calculateBottomPadding(),
-                                    start = it.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                                    end = if (showScrollBar) 24.dp else 0.dp
+                            verticalArrangement = Arrangement.spacedBy(QueueRowGap),
+                            contentPadding = LocalScreenSideMargins.current +
+                                rememberScrollbarInset(listState, rowCount = shownRowCount, shown = 24.dp) +
+                                DeferredPaddingValues(
+                                    top = { 12.dp },
+                                    bottom = {
+                                        when {
+                                            isSelectionMode -> listBottomPadding + DetailSongSelectionControlsHeight
+                                            showSearchControl -> searchControlBottomPadding() + ExpandingSearchFabSize + 16.dp
+                                            else -> listBottomPadding
+                                        }
+                                    }
                                 )
-                            }
                         ) {
-                            if (isEvaluatingPlaylist || playlistEvaluation != null) {
-                                item(key = "ai_eval") {
-                                    PlaylistEvaluationCard(
-                                        isEvaluating = isEvaluatingPlaylist,
-                                        evaluation = playlistEvaluation,
-                                        onDismiss = { playerViewModel.clearPlaylistEvaluation() },
-                                        modifier = Modifier.padding(horizontal = 12.dp)
+                            if (isFiltering && shownRowCount == 0) {
+                                item(key = "playlist_search_no_results", contentType = "search_empty") {
+                                    PlaylistSearchNoResults(
+                                        query = searchQuery.trim(),
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = searchMotion.defaultEffectsSpec(),
+                                            placementSpec = searchMotion.defaultSpatialSpec(),
+                                            fadeOutSpec = searchMotion.fastEffectsSpec(),
+                                        )
                                     )
                                 }
                             }
-
-                            itemsIndexed(
-                                displayedPlaylistSongs,
-                                key = { _, item -> item.id },
-                                contentType = { _, _ -> "playlist_song" }) { index, song ->
+                            items(
+                                count = shownRowCount,
+                                key = { position -> rows.keyAt(rowAt(position)) },
+                                contentType = { "playlist_song" }) { position ->
+                                val row = rowAt(position)
+                                val rowKey = rows.keyAt(row)
+                                val song = rows.songAt(row)
+                                val playbackUiState by remember(song.id, playbackHighlightState) {
+                                    derivedStateOf {
+                                        val state = playbackHighlightState.value
+                                        val isCurrent = state.currentSongId == song.id
+                                        LibrarySongPlaybackUiState(
+                                            isCurrentSong = isCurrent,
+                                            isPlaying = isCurrent && state.isPlaying
+                                        )
+                                    }
+                                }
                                 ReorderableItem(
                                     state = reorderableState,
-                                    key = song.id,
+                                    key = rowKey,
+                                    // Drag indices refer to the full list, never to search results.
+                                    enabled = !isFiltering,
                                 ) { isDragging ->
-                                    val scale by animateFloatAsState(
+                                    val scaleState = animateFloatAsState(
                                         if (isDragging) 1.05f else 1f,
                                         label = "scale"
                                     )
 
-                                    QueuePlaylistSongItem(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 0.dp)
-                                            .graphicsLayer {
-                                                scaleX = scale
-                                                scaleY = scale
+                                    SwipeToQueueBox(
+                                        onSwipe = swipeToQueue?.let { { it(song) } },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        // Swipes would fight selecting, reordering and removal.
+                                        enabled = !isSelectionMode && !isReorderModeEnabled && !isRemoveModeEnabled
+                                    ) { rowModifier ->
+                                        QueuePlaylistSongItem(
+                                            isFirst = position == 0,
+                                            isLast = position == shownRowCount - 1,
+                                            modifier = rowModifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 0.dp)
+                                                .graphicsLayer {
+                                                    val s = scaleState.value
+                                                    scaleX = s
+                                                    scaleY = s
+                                                },
+                                            onClick = {
+                                                if (isSelectionMode) {
+                                                    selection.toggle(rowKey)
+                                                } else {
+                                                    playerViewModel.onSongListTapPlaySongs(
+                                                        List(rows.size, rows::songAt),
+                                                        song,
+                                                        currentPlaylist.name,
+                                                        currentPlaylist.id,
+                                                        startIndex = row
+                                                    )
+                                                }
                                             },
-                                        onClick = {
-                                            playerViewModel.playSongs(
-                                                localReorderableSongs,
-                                                song,
-                                                currentPlaylist.name,
-                                                if (isOnlinePlaylist) null else currentPlaylist.id
-                                            )
-                                        },
-                                        song = song,
-                                        isCurrentSong = playerStableState.currentSong?.id == song.id,
-                                        isPlaying = playerStableState.isPlaying,
-                                        isDragging = isDragging,
-                                        groupIndex = index,
-                                        groupCount = displayedPlaylistSongs.size,
-                                        onRemoveClick = {
-                                            if (!isReadOnlyPlaylist) {
-                                                currentPlaylist.let {
-                                                    playlistViewModel.removeSongFromPlaylist(it.id, song.id)
+                                            onLongClick = if (!isReorderModeEnabled && !isRemoveModeEnabled) {
+                                                { selection.toggle(rowKey) }
+                                            } else null,
+                                            song = song,
+                                            isCurrentSong = playbackUiState.isCurrentSong,
+                                            isPlaying = playbackUiState.isPlaying,
+                                            isDragging = isDragging,
+                                            onRemoveClick = {
+                                                if (isEditablePlaylist) {
+                                                    rowsState.expectRemoval(rowKey)
+                                                    playlistViewModel.removeSongFromPlaylist(
+                                                        currentPlaylist.id,
+                                                        song.id,
+                                                        copy = (0 until row).count { rows.songAt(it).id == song.id }
+                                                    )
+                                                }
+                                            },
+                                            isFromPlaylist = true,
+                                            selectionChecked = if (isSelectionMode) rowKey in selection.keys else null,
+                                            isReorderModeEnabled = isReorderModeEnabled,
+                                            isDragHandleVisible = isReorderModeEnabled && isEditablePlaylist,
+                                            isRemoveButtonVisible = isRemoveModeEnabled && isEditablePlaylist,
+                                            onMoreOptionsClick = stableOnMoreOptionsClick,
+                                            dragHandle = {
+                                                IconButton(
+                                                    onClick = {},
+                                                    modifier = Modifier
+                                                        .draggableHandle(
+                                                            enabled = rows.canMoveRows,
+                                                            onDragStarted = {
+                                                                performAppCompatHapticFeedback(
+                                                                    view,
+                                                                    appHapticsConfig,
+                                                                    HapticFeedbackConstantsCompat.GESTURE_START
+                                                                )
+                                                            },
+                                                            onDragStopped = {
+                                                                performAppCompatHapticFeedback(
+                                                                    view,
+                                                                    appHapticsConfig,
+                                                                    HapticFeedbackConstantsCompat.GESTURE_END
+                                                                )
+                                                            }
+                                                        )
+                                                        .size(40.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.DragIndicator,
+                                                        contentDescription = reorderSongCd,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
                                                 }
                                             }
-                                        },
-                                        isFromPlaylist = true,
-                                        isReorderModeEnabled = isReorderModeEnabled,
-                                        isDragHandleVisible = isReorderModeEnabled && !isPlaylistSearchFiltering,
-                                        isRemoveButtonVisible = isRemoveModeEnabled,
-                                        onMoreOptionsClick = stableOnMoreOptionsClick,
-                                        dragHandle = {
-                                            IconButton(
-                                                onClick = {},
-                                                modifier = Modifier
-                                                    .draggableHandle(
-                                                        onDragStarted = {
-                                                            performAppCompatHapticFeedback(
-                                                                view,
-                                                                appHapticsConfig,
-                                                                HapticFeedbackConstantsCompat.GESTURE_START
-                                                            )
-                                                        },
-                                                        onDragStopped = {
-                                                            performAppCompatHapticFeedback(
-                                                                view,
-                                                                appHapticsConfig,
-                                                                HapticFeedbackConstantsCompat.GESTURE_END
-                                                            )
-                                                        }
-                                                    )
-                                                    .size(40.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.DragIndicator,
-                                                    contentDescription = reorderSongCd,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    )
+                                        )
+                                    }
+                                }
+                            }
+                            // Behind the songs, whose places in the list are their places in the playlist.
+                            if (unavailableSongCount > 0 && !isFiltering) {
+                                item(key = "unavailable_songs", contentType = "unavailable_songs") {
+                                    UnavailableSongsRow(unavailableSongCount, onRemoveUnavailable)
                                 }
                             }
                         }
 
                         ExpressiveScrollBar(
                             listState = listState,
-                            quickJumpLabelProvider = { listIndex ->
-                                val headerOffset = if (isEvaluatingPlaylist || playlistEvaluation != null) 1 else 0
-                                if (listIndex < headerOffset) {
-                                    null
-                                } else {
-                                    fastScrollInitial(displayedPlaylistSongs.getOrNull(listIndex - headerOffset)?.title)
-                                }
-                            },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
+                                .padding(end = 14.dp, top = 18.dp)
+                                // Ends above the search control, never behind it.
                                 .padding(
-                                    bottom = if (playerStableState.currentSong != null) LocalMiniPlayerSlotHeight.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
-                                    end = 14.dp,
-                                    top = 18.dp // Increased to 16.dp as requested
+                                    DeferredPaddingValues {
+                                        when {
+                                            isSelectionMode -> selectionBottomPadding + DetailSongSelectionControlsHeight
+                                            showSearchControl -> searchControlBottomPadding() + ExpandingSearchFabSize + 12.dp
+                                            else -> selectionBottomPadding + if (hasCurrentSong) 4.dp else 0.dp
+                                        }
+                                    }
                                 )
+                        )
+                        DetailSongSelectionControls(
+                            selection = selection,
+                            visibleSongs = { visibleSongs.value },
+                            favoriteSongIds = favoriteIds,
+                            playerViewModel = playerViewModel,
+                            playlistViewModel = playlistViewModel,
+                            cloudDownloadsViewModel = cloudDownloadsViewModel,
+                            bottomBarHeight = bottomBarHeightDp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(LocalScreenSideMargins.current)
+                                .padding(bottom = selectionBottomPadding)
+                        )
+                        // Qualified: inside this Box the Column's scoped overload is out of reach.
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showSearchControl,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(horizontal = 16.dp)
+                                .offset { IntOffset(0, -searchControlBottomPadding().roundToPx()) },
+                            enter = scaleIn(searchMotion.defaultSpatialSpec(), initialScale = 0.4f, transformOrigin = TransformOrigin(1f, 1f)) +
+                                fadeIn(searchMotion.defaultEffectsSpec()),
+                            exit = scaleOut(searchMotion.defaultSpatialSpec(), targetScale = 0.4f, transformOrigin = TransformOrigin(1f, 1f)) +
+                                fadeOut(searchMotion.defaultEffectsSpec())
+                        ) {
+                            ExpandingSearchFab(
+                                expanded = isSearchVisible,
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                onExpand = {
+                                    performAppCompatHapticFeedback(view, appHapticsConfig, HapticFeedbackConstantsCompat.CONTEXT_CLICK)
+                                    isSearchVisible = true
+                                },
+                                onCollapse = closeSearch,
+                                placeholder = stringResource(R.string.playlist_search_placeholder),
+                                searchContentDescription = stringResource(R.string.playlist_search_open_cd),
+                                closeContentDescription = stringResource(R.string.playlist_search_close_cd),
+                                clearContentDescription = stringResource(R.string.cd_clear_search),
+                            )
+                        }
+                        val playingEntryIndex by remember(rows, foundRows, playbackHighlightState) {
+                            derivedStateOf {
+                                val playingSongId = playbackHighlightState.value.currentSongId
+                                (0 until shownRowCount).firstOrNull { rows.songAt(rowAt(it)).id == playingSongId } ?: -1
+                            }
+                        }
+                        LocateCurrentSongButton(
+                            listState = listState,
+                            targetIndex = playingEntryIndex,
+                            enabled = !isSelectionMode && !isSearchVisible && !isReorderModeEnabled,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                // Centred over the search FAB.
+                                .padding(end = 16.dp + (ExpandingSearchFabSize - 40.dp) / 2)
+                                .offset {
+                                    val bottom = if (showSearchControl) {
+                                        searchControlBottomPadding() + ExpandingSearchFabSize + 12.dp
+                                    } else {
+                                        selectionBottomPadding
+                                    }
+                                    IntOffset(0, -bottom.roundToPx())
+                                }
                         )
                     }
                 }
@@ -1089,107 +1130,161 @@ fun PlaylistDetailScreen(
         }
     }
 
-    if (showAddSongsSheet && currentPlaylist != null && !isReadOnlyPlaylist) {
+    if (showAddSongsSheet && currentPlaylist != null && isEditablePlaylist) {
         SongPickerBottomSheet(
             initiallySelectedSongIds = currentPlaylist.songIds.toSet(),
             onDismiss = { showAddSongsSheet = false },
             onConfirm = { selectedIds ->
-                playlistViewModel.addSongsToPlaylist(currentPlaylist.id, selectedIds.toList())
-                showAddSongsSheet = false
+                val original = currentPlaylist.songIds.toSet()
+                val added = selectedIds.filterNot { it in original }
+                val removed = original - selectedIds
+                playlistViewModel.updateSongsInPlaylist(currentPlaylist.id, added, removed)
+            },
+            playerViewModel = playerViewModel
+        )
+    }
+    if (showRemoveUnavailableDialog && currentPlaylist != null) {
+        AppAlertDialog(
+            onDismissRequest = { showRemoveUnavailableDialog = false },
+            title = { Text(stringResource(R.string.playlist_unavailable_remove_title)) },
+            text = { Text(stringResource(R.string.playlist_unavailable_remove_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val availableIds = songsInPlaylist.mapTo(HashSet()) { it.id }
+                        playlistViewModel.updateSongsInPlaylist(
+                            currentPlaylist.id,
+                            added = emptyList(),
+                            removed = currentPlaylist.songIds.filterNotTo(HashSet()) { it in availableIds }
+                        )
+                        showRemoveUnavailableDialog = false
+                    }
+                ) { Text(removeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveUnavailableDialog = false }) {
+                    Text(stringResource(R.string.cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         )
     }
-    if (showPlaylistOptionsSheet && !isReadOnlyPlaylist) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    if (showPlaylistOptionsSheet && !isFolderPlaylist) {
+        val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+        val sheetCloser = rememberSheetCloser(sheetState, onDismiss = { showPlaylistOptionsSheet = false })
+        val homePin = remember(currentPlaylist?.id) { currentPlaylist?.id?.let(::homePinOfPlaylist) }
 
-        AppBottomSheet(
+        AppModalBottomSheet(
             onDismissRequest = { showPlaylistOptionsSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = 4.dp,
-//            dragHandle = {
-//                SheetDefaults.DragHandle(
-//                    color = MaterialTheme.colorScheme.onSurfaceVariant
-//                )
-//            }
+            sheetState = sheetState
         ) {
+            // Scrolls so Delete stays reachable in landscape and at large font scales.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 12.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                SheetTitle(
+                    text = playlistOptionsTitle,
+                    contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 4.dp)
+                )
+                currentPlaylist?.name?.let {
                     Text(
-                        text = playlistOptionsTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp)
                     )
-                    currentPlaylist?.name?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                SegmentedActionGroup(
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+                ) {
+                    SegmentedActionItem(
+                        icon = painterResource(R.drawable.rounded_edit_24),
+                        label = editPlaylistLabel,
+                        onClick = { sheetCloser.close { showEditPlaylistDialog = true } }
+                    )
+                    if (homePin != null) HomePinActionItem(homePin)
+                    SegmentedActionItem(
+                        icon = painterResource(R.drawable.outline_graph_1_24),
+                        label = setDefaultTransitionLabel,
+                        onClick = {
+                            sheetCloser.close {
+                                navController.navigateSafely(Screen.EditTransition.createRoute(shownPlaylistId))
+                            }
+                        }
+                    )
+                    SegmentedActionItem(
+                        icon = rememberVectorPainter(Icons.Rounded.GraphicEq),
+                        label = playlistEqPresetLabel,
+                        onClick = { sheetCloser.close { showPlaylistEqSheet = true } }
+                    )
+                    if (cloudSongsInPlaylist.isNotEmpty()) {
+                        SegmentedActionItem(
+                            icon = rememberVectorPainter(Icons.Rounded.CloudDownload),
+                            label = downloadPlaylistLabel,
+                            onClick = {
+                                sheetCloser.close { cloudDownloadsViewModel.downloadSelected(cloudSongsInPlaylist) }
+                            }
+                        )
+                    }
+                    SegmentedActionItem(
+                        icon = painterResource(R.drawable.rounded_attach_file_24),
+                        label = exportPlaylistLabel,
+                        onClick = {
+                            val sanitizedName = PlaylistViewModel.sanitizeFileName(
+                                currentPlaylist?.name ?: fallbackPlaylistName
+                            )
+                            sheetCloser.close { m3uExportLauncher.launch("$sanitizedName.m3u") }
+                        }
+                    )
+                    // The server wouldn't let go of a read-only playlist.
+                    if (!isReadOnlyServerPlaylist) {
+                        SegmentedActionItem(
+                            icon = painterResource(R.drawable.rounded_delete_24),
+                            label = deletePlaylistLabel,
+                            contentColor = MaterialTheme.colorScheme.error,
+                            iconTint = MaterialTheme.colorScheme.error,
+                            onClick = { sheetCloser.close { showDeleteConfirmation = true } }
                         )
                     }
                 }
-                PlaylistActionItem(
-                    icon = painterResource(R.drawable.rounded_edit_24),
-                    label = editPlaylistLabel,
-                    onClick = {
-                        showPlaylistOptionsSheet = false
-                        showEditPlaylistDialog = true
-                    }
+                // Same card as the library's view toggles: tertiary and squarer while on.
+                val searchToggleOn = uiState.isPlaylistSearchEnabled
+                val searchToggleColor by animateColorAsState(
+                    targetValue = if (searchToggleOn) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    label = "playlistSearchToggleColor"
                 )
-                PlaylistActionItem(
-                    icon = painterResource(R.drawable.rounded_delete_24),
-                    label = deletePlaylistLabel,
-                    onClick = {
-                        showPlaylistOptionsSheet = false
-                        showDeleteConfirmation = true
-                    }
+                val searchToggleCorner by animateDpAsState(
+                    targetValue = if (searchToggleOn) 18.dp else 50.dp,
+                    label = "playlistSearchToggleCorner"
                 )
-                PlaylistActionItem(
-                    icon = painterResource(R.drawable.outline_graph_1_24),
-                    label = setDefaultTransitionLabel,
-                    onClick = {
-                        showPlaylistOptionsSheet = false
-                        navController.navigateSafely(Screen.EditTransition.createRoute(playlistId))
-                    }
-                )
-                PlaylistActionItem(
-                    icon = painterResource(R.drawable.rounded_attach_file_24),
-                    label = exportPlaylistLabel,
-                    onClick = {
-                        showPlaylistOptionsSheet = false
-                        val sanitizedName = PlaylistViewModel.sanitizeFileName(currentPlaylist?.name ?: fallbackPlaylistName)
-                        m3uExportLauncher.launch("$sanitizedName.m3u")
-                    }
-                )
-                PlaylistActionItem(
-                    icon = painterResource(R.drawable.generate_playlist_ai),
-                    label = stringResource(R.string.presentation_batch_e_ai_evaluate_playlist),
-                    onClick = {
-                        showPlaylistOptionsSheet = false
-                        currentPlaylist?.let { playlist ->
-                            playerViewModel.evaluatePlaylist(
-                                playlistId = playlist.id,
-                                playlistName = playlist.name,
-                                songs = songsInPlaylist,
-                                force = true
-                            )
-                        }
-                    }
-                )
+                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
+                    LibrarySheetToggleCard(
+                        label = stringResource(R.string.playlist_search_toggle_label),
+                        checked = searchToggleOn,
+                        boxBackgroundColor = searchToggleColor,
+                        boxCornerRadius = searchToggleCorner,
+                        onCheckedChange = playlistViewModel::setPlaylistSearchEnabled
+                    )
+                }
             }
         }
     }
     
-    if (showEditPlaylistDialog && currentPlaylist != null) {
+    if (showPlaylistEqSheet && !isFolderPlaylist) {
+        PlaylistEqSheet(
+            playlistId = shownPlaylistId,
+            playlistName = currentPlaylist?.name,
+            onDismiss = { showPlaylistEqSheet = false }
+        )
+    }
+
+    if (currentPlaylist != null) {
         val initialShapeType = try {
             currentPlaylist.coverShapeType?.let { PlaylistShapeType.valueOf(it) } ?: PlaylistShapeType.Circle
         } catch (e: Exception) {
@@ -1229,7 +1324,7 @@ fun PlaylistDetailScreen(
         )
     }
     if (showDeleteConfirmation && currentPlaylist != null) {
-        PixelAlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
             title = { Text(deletePlaylistConfirmTitle) },
             text = {
@@ -1256,26 +1351,36 @@ fun PlaylistDetailScreen(
 
     if (showSongInfoBottomSheet && selectedSongForInfo != null) {
         val currentSong = selectedSongForInfo
-        val isFavorite = currentSong?.let { favoriteIds.contains(it.id) } ?: false
+        val isFavorite = remember(currentSong?.id, favoriteIds) {
+            derivedStateOf {
+                currentSong?.let {
+                    favoriteIds.contains(
+                        it.id
+                    )
+                }
+            }
+        }.value ?: false
 
         if (currentSong != null) {
             SongInfoBottomSheet(
                 song = currentSong,
                 isFavorite = isFavorite,
                 onToggleFavorite = {
-                    // Directly use PlayerViewModel's method to toggle, which should handle UserPreferencesRepository
-                    playerViewModel.toggleFavoriteSpecificSong(currentSong) // Assumes such a method exists or will be added to PlayerViewModel
+                    playerViewModel.toggleFavoriteSpecificSong(currentSong)
                 },
                 onDismiss = { showSongInfoBottomSheet = false },
                 onPlaySong = {
                     playerViewModel.showAndPlaySong(currentSong)
+                    showSongInfoBottomSheet = false
                 },
                 onAddToQueue = {
-                    playerViewModel.addSongToQueue(currentSong) // Assumes such a method exists or will be added
+                    playerViewModel.addSongToQueue(currentSong)
+                    showSongInfoBottomSheet = false
                     playerViewModel.sendToast(toastAddedToQueue)
                 },
                 onAddNextToQueue = {
                     playerViewModel.addSongNextToQueue(currentSong)
+                    showSongInfoBottomSheet = false
                     playerViewModel.sendToast(toastPlayingNext)
                 },
                 onAddToPlayList = {
@@ -1306,7 +1411,7 @@ fun PlaylistDetailScreen(
                 onNavigateToGenre = {
                     currentSong.genre?.let {
                         navController.navigateSafelyReplacing(
-                            route = Screen.GenreDetail.createRoute(java.net.URLEncoder.encode(it, "UTF-8")),
+                            route = Screen.GenreDetail.createRoute(it),
                             patternToPop = Screen.GenreDetail.route
                         )
                     }
@@ -1333,9 +1438,7 @@ fun PlaylistDetailScreen(
                     playerViewModel.generateAiMetadata(currentSong, fields)
                 },
                 removeFromListTrigger = {
-                    if (!isOnlinePlaylist) {
-                        playlistViewModel.removeSongFromPlaylist(playlistId, currentSong.id)
-                    }
+                    playlistViewModel.removeSongFromPlaylist(shownPlaylistId, currentSong.id)
                 }
             )
             if (showPlaylistBottomSheet) {
@@ -1343,11 +1446,10 @@ fun PlaylistDetailScreen(
 
                 PlaylistBottomSheet(
                     playlistUiState = playlistUiState,
-                    songs = listOf(currentSong),
+                    songs = persistentListOf(currentSong),
                     onDismiss = {
                         showPlaylistBottomSheet = false
                     },
-                    currentPlaylistId = playlistId,
                     bottomBarHeight = bottomBarHeightDp,
                     playerViewModel = playerViewModel,
                 )
@@ -1355,13 +1457,22 @@ fun PlaylistDetailScreen(
         }
     }
 
+    if (showCollectionPlaylistSheet && songsInPlaylist.isNotEmpty()) {
+        val playlistUiState by playlistViewModel.uiState.collectAsStateWithLifecycle()
+        PlaylistBottomSheet(
+            playlistUiState = playlistUiState,
+            songs = remember(songsInPlaylist) { songsInPlaylist.toImmutableList() },
+            onDismiss = { showCollectionPlaylistSheet = false },
+            bottomBarHeight = bottomBarHeightDp,
+            playerViewModel = playerViewModel,
+        )
+    }
+
     val isSortSheetVisible by playerViewModel.isSortingSheetVisible.collectAsStateWithLifecycle()
 
-    if (isSortSheetVisible && !isOnlinePlaylist) {
-        // Check if playlist is in Manual mode (which corresponds to Default Order)
+    if (isSortSheetVisible) {
         val isManualMode = uiState.playlistSongsOrderMode is PlaylistSongsOrderMode.Manual
         val rawOption = uiState.currentPlaylistSongsSortOption
-        // If in Manual mode, show SongDefaultOrder as selected; otherwise use the stored sort option
         val currentSortOption = if (isManualMode) {
             SortOption.SongDefaultOrder
         } else if (currentPlaylist != null) {
@@ -1370,8 +1481,7 @@ fun PlaylistDetailScreen(
             SortOption.SongTitleAZ
         }
 
-        // Build options list inline to avoid potential static initialization issues
-        val songSortOptions = listOf(
+        val songSortOptions = persistentListOf(
             SortOption.SongDefaultOrder,
             SortOption.SongTitleAZ,
             SortOption.SongTitleZA,
@@ -1381,6 +1491,8 @@ fun PlaylistDetailScreen(
             SortOption.SongAlbumDesc,
             SortOption.SongDateAdded,
             SortOption.SongDateAddedAsc,
+            SortOption.SongDateModified,
+            SortOption.SongDateModifiedAsc,
             SortOption.SongDuration,
             SortOption.SongDurationAsc
         )
@@ -1391,20 +1503,12 @@ fun PlaylistDetailScreen(
             selectedOption = currentSortOption,
             onDismiss = { playerViewModel.hideSortingSheet() },
             onOptionSelected = { option ->
-                 playlistViewModel.sortPlaylistSongs(option)
-                 playerViewModel.hideSortingSheet()
-                 // Auto-scroll to first item after sorting (delay to allow list to update)
-                 scope.launch {
-                     kotlinx.coroutines.delay(100)
-                     listState.animateScrollToItem(0)
-                 }
+                isSortPending = option != currentSortOption
+                playlistViewModel.sortPlaylistSongs(option)
             },
             onDirectionToggle = { option ->
+                isSortPending = option != currentSortOption
                 playlistViewModel.sortPlaylistSongs(option)
-                scope.launch {
-                    kotlinx.coroutines.delay(100)
-                    listState.animateScrollToItem(0)
-                }
             },
             showViewToggle = false 
         )
@@ -1412,53 +1516,47 @@ fun PlaylistDetailScreen(
 }
 
 
+/** Not inlined like `Box`, so what [content] reads recomposes it and not the whole screen. */
 @Composable
-private fun PlaylistActionItem(
-    icon: Painter,
-    label: String,
-    onClick: () -> Unit
-) {
+private fun PlaylistRowsScope(content: @Composable () -> Unit) = content()
+
+/** Tells how many songs of the playlist the library doesn't have. [onRemove] is null when they can't be taken out. */
+@Composable
+private fun UnavailableSongsRow(count: Int, onRemove: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = icon,
-                contentDescription = label,
-                tint = MaterialTheme.colorScheme.primary
+        Column(Modifier.weight(1f)) {
+            Text(
+                pluralStringResource(R.plurals.playlist_unavailable_songs, count, count),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                stringResource(R.string.playlist_unavailable_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(modifier = Modifier.width(14.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        if (onRemove != null) {
+            TextButton(onClick = onRemove) {
+                Text(stringResource(R.string.cd_remove), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-// SongPickerBottomSheet moved to com.theveloper.pixelplay.presentation.components
 fun RenamePlaylistDialog(currentName: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
     var newName by remember { mutableStateOf(TextFieldValue(currentName)) }
     val renameTitle = stringResource(R.string.presentation_batch_b_rename_playlist_dialog_title)
     val newNameLabel = stringResource(R.string.presentation_batch_b_new_name)
     val renameAction = stringResource(R.string.action_rename)
-    PixelAlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(renameTitle) },
         text = {
@@ -1481,239 +1579,39 @@ fun RenamePlaylistDialog(currentName: String, onDismiss: () -> Unit, onRename: (
     )
 }
 
+/** Gap between the search control and the space it sits on: the mini player or the keyboard. */
+private val SearchControlGap = 8.dp
+
 @Composable
-private fun PlaylistEvaluationCard(
-    isEvaluating: Boolean,
-    evaluation: com.theveloper.pixelplay.data.ai.PlaylistEvaluation?,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+private fun PlaylistSearchNoResults(query: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(AbsoluteSmoothCornerShape(
-                cornerRadiusTL = 24.dp, cornerRadiusTR = 24.dp,
-                cornerRadiusBL = 24.dp, cornerRadiusBR = 24.dp,
-                smoothnessAsPercentTL = 60, smoothnessAsPercentTR = 60,
-                smoothnessAsPercentBL = 60, smoothnessAsPercentBR = 60
-            ))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 32.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header: AI icon + title + dismiss
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.generate_playlist_ai),
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.presentation_batch_e_ai_eval_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.rounded_close_24),
-                    contentDescription = stringResource(R.string.cancel),
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.SearchOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(28.dp)
+            )
         }
-
-        if (isEvaluating) {
-            // Loading state — 复用统计页加载风格
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .padding(20.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.presentation_batch_e_ai_evaluating),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else if (evaluation != null) {
-            // Overall rating + 维度标签 — 评分左侧，标签右侧
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 总评分 HeroCard
-                HeroCard(
-                    title = stringResource(R.string.presentation_batch_e_ai_eval_title),
-                    value = "${evaluation.rating}/10",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f)
-                )
-                // 维度标签 — 竖排，淡色 chip 风格
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    val dimensionItems = listOf(
-                        Triple(stringResource(R.string.presentation_batch_e_ai_eval_cohesion), evaluation.cohesion, MaterialTheme.colorScheme.primary),
-                        Triple(stringResource(R.string.presentation_batch_e_ai_eval_diversity), evaluation.diversity, MaterialTheme.colorScheme.tertiary),
-                        Triple(stringResource(R.string.presentation_batch_e_ai_eval_energy_flow), evaluation.energyFlow, MaterialTheme.colorScheme.secondary)
-                    )
-                    dimensionItems.forEach { (title, score, color) ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(color.copy(alpha = 0.08f))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = color.copy(alpha = 0.8f),
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "$score/10",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = color,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Comment — 复用 HighlightRow 风格
-            if (evaluation.comment.isNotBlank()) {
-                var commentExpanded by remember { mutableStateOf(false) }
-                var isCommentOverflow by remember { mutableStateOf(false) }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.generate_playlist_ai),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "\"${evaluation.comment}\"",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = if (commentExpanded) Int.MAX_VALUE else 3,
-                            overflow = if (commentExpanded) TextOverflow.Visible else TextOverflow.Ellipsis,
-                            onTextLayout = { result ->
-                                if (!commentExpanded && result.hasVisualOverflow) {
-                                    isCommentOverflow = true
-                                }
-                            }
-                        )
-                        if (isCommentOverflow || commentExpanded) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = if (commentExpanded) stringResource(R.string.ai_eval_show_less) else stringResource(R.string.ai_eval_show_all),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .clickable { commentExpanded = !commentExpanded }
-                                    .padding(horizontal = 2.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Suggestions — 复用 HabitMetric 风格
-            if (evaluation.suggestions.isNotEmpty()) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.presentation_batch_e_ai_eval_suggestions),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    evaluation.suggestions.take(3).forEach { suggestion ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = suggestion,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        Text(
+            text = stringResource(R.string.playlist_search_no_results, query),
+            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = RoundedSans),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

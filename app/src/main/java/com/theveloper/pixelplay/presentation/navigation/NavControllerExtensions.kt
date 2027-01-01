@@ -98,3 +98,13 @@ fun NavController.navigateToTopLevelSafely(route: String): Boolean {
         }
     }
 }
+
+@androidx.compose.runtime.Composable
+fun rememberBackAction(
+    navController: NavController,
+    onRoot: (() -> Unit)? = null,
+): () -> Unit = androidx.compose.runtime.remember(navController, onRoot) {
+    {
+        if (!navController.popBackStack()) onRoot?.invoke()
+    }
+}

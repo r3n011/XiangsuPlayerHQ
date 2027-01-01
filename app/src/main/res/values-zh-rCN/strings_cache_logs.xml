@@ -5,7 +5,7 @@
     <string name="setcat_storage_diagnostics">存储与诊断</string>
 
     <string name="cache_management_title">缓存管理</string>
-    <string name="cache_management_entry_subtitle">集中管理景深缓存、分离文件、图片/歌词缓存与日志</string>
+    <string name="cache_management_entry_subtitle">集中管理景深缓存、分离文件与图片/歌词缓存</string>
     <string name="cache_management_total">共占用 %1$s</string>
 
     <string name="cache_depth_title">封面景深缓存</string>

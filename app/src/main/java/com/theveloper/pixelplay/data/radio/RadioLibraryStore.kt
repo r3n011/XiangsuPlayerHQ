@@ -51,8 +51,10 @@ class RadioLibraryStore @Inject constructor(
         var isFavorite = false
         dataStore.edit { preferences ->
             val current = decode(preferences[FAVORITES_KEY])
-            val updated = if (current.any { it.uuid == station.uuid }) {
-                current.filterNot { it.uuid == station.uuid }
+            val matches = matchesStation(station)
+            val existing = current.firstOrNull(matches)
+            val updated = if (existing != null) {
+                current.filterNot(matches)
             } else {
                 isFavorite = true
                 current + station
@@ -60,6 +62,23 @@ class RadioLibraryStore @Inject constructor(
             preferences[FAVORITES_KEY] = encode(updated)
         }
         return isFavorite
+    }
+
+    /** Puts [station] in the favorites (or refreshes its saved copy) without toggling it off. */
+    suspend fun setFavorite(station: RadioStation, favorite: Boolean): Boolean {
+        dataStore.edit { preferences ->
+            val current = decode(preferences[FAVORITES_KEY])
+            val matches = matchesStation(station)
+            val without = current.filterNot(matches)
+            val updated = if (favorite) without + station else without
+            preferences[FAVORITES_KEY] = encode(updated)
+        }
+        return favorite
+    }
+
+    private fun matchesStation(station: RadioStation): (RadioStation) -> Boolean = { saved ->
+        saved.uuid == station.uuid ||
+            (station.streamUrl.isNotBlank() && saved.streamUrl == station.streamUrl)
     }
 
     /** Puts [station] first in the recents and refreshes the stored copy of a favorite. */

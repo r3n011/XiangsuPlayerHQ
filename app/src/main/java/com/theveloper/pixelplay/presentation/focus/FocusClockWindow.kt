@@ -1,11 +1,16 @@
 package com.theveloper.pixelplay.presentation.focus
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -33,8 +38,12 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,13 +57,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,58 +92,81 @@ private fun FocusClockPhase.shortLabel(): String = when (this) {
 }
 
 /**
- * 全局番茄专注钟悬浮小窗（参考 Tomato 的 Material 3 Expressive 薄荷绿风格 + 大圆环/胶囊按钮）。
- * 入口：播放器省略号菜单 → 「专注钟」；只保留计时与基础番茄钟能力，不含统计/主题/小组件等。
+ * Global Pomodoro focus timer floating window, rebuilt in pure Material 3 Expressive:
+ * tonal surface containers, expressive pill controls, morphing state transitions and
+ * responsive sizing for tablets.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FocusClockWindow() {
     val state by FocusClockController.state.collectAsStateWithLifecycle()
-    val density = LocalDensity.current
+    val colors = MaterialTheme.colorScheme
+    val fontFamily = LocalAppFontFamily.current
+    val screenWidth = LocalWindowInfo.current.containerDpSize.width
+    val isWide = screenWidth >= 600.dp
 
-    // 默认贴右侧偏上悬浮，可拖动标题区域移动；偏移仅保存在本次组合中。
+    // Position relative to top-end; draggable via the header handle.
     var dragOffset by remember { mutableStateOf(Offset(0f, 0f)) }
 
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val bg = if (isDark) Color(0xFF13221D) else Color(0xFFEAF7F0)
-    val bgSoft = if (isDark) Color(0xFF1E332C) else Color(0xFFD8F0E4)
-    val accent = if (isDark) Color(0xFF8FE5C8) else Color(0xFF2C7A67)
-    val accentSoft = if (isDark) Color(0xFF23483E) else Color(0xFFC9EBDB)
-    val onAccent = if (isDark) Color(0xFF06261F) else Color.White
-    val textStrong = if (isDark) Color(0xFFE5F4EE) else Color(0xFF17332B)
-    val textMuted = if (isDark) Color(0xFF9DB8AE) else Color(0xFF5A746A)
-    val fontFamily = LocalAppFontFamily.current
+    val cardWidth: Dp = if (isWide) 332.dp else 264.dp
+    val ringSize: Dp = if (isWide) 176.dp else 144.dp
+    val cardShape = RoundedCornerShape(if (isWide) 40.dp else 34.dp)
+    val controlGap = if (isWide) 18.dp else 10.dp
+
+    val phaseColor by animateColorAsState(
+        targetValue = when (state.phase) {
+            FocusClockPhase.FOCUS -> colors.primary
+            FocusClockPhase.SHORT_BREAK -> colors.tertiary
+            FocusClockPhase.LONG_BREAK -> colors.secondary
+        },
+        animationSpec = tween(280),
+        label = "focusPhaseColor"
+    )
+    val phaseContainer by animateColorAsState(
+        targetValue = when (state.phase) {
+            FocusClockPhase.FOCUS -> colors.primaryContainer
+            FocusClockPhase.SHORT_BREAK -> colors.tertiaryContainer
+            FocusClockPhase.LONG_BREAK -> colors.secondaryContainer
+        },
+        animationSpec = tween(280),
+        label = "focusPhaseContainer"
+    )
+    val phaseOnContainer by animateColorAsState(
+        targetValue = when (state.phase) {
+            FocusClockPhase.FOCUS -> colors.onPrimaryContainer
+            FocusClockPhase.SHORT_BREAK -> colors.onTertiaryContainer
+            FocusClockPhase.LONG_BREAK -> colors.onSecondaryContainer
+        },
+        animationSpec = tween(280),
+        label = "focusPhaseOnContainer"
+    )
+    val ringStroke = if (isWide) 12.dp else 10.dp
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = state.visible,
-            enter = fadeIn() + scaleIn(initialScale = 0.92f),
-            exit = fadeOut() + scaleOut(targetScale = 0.92f),
+            enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.72f, stiffness = 380f), initialScale = 0.88f),
+            exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.9f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 86.dp, end = 12.dp)
+                .padding(top = if (isWide) 96.dp else 84.dp, end = if (isWide) 24.dp else 12.dp)
         ) {
             Surface(
                 modifier = Modifier
-                    .width(238.dp)
-                    .offset {
-                        IntOffset(
-                            x = dragOffset.x.roundToInt(),
-                            y = dragOffset.y.roundToInt()
-                        )
-                    },
-                shape = RoundedCornerShape(32.dp),
-                color = bg,
-                contentColor = textStrong,
+                    .width(cardWidth)
+                    .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) },
+                shape = cardShape,
+                color = colors.surfaceContainerHigh,
+                contentColor = colors.onSurface,
                 tonalElevation = 0.dp,
-                shadowElevation = 14.dp,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.12f))
+                shadowElevation = 0.dp,
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // 顶部拖动区 + 工具/关闭
+                    // Header: drag handle + settings + close, all M3E tonal pill targets.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 8.dp, top = 10.dp),
+                            .padding(start = 12.dp, end = 8.dp, top = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
@@ -146,130 +178,188 @@ fun FocusClockWindow() {
                                         dragOffset += dragAmount
                                     }
                                 }
-                                .padding(vertical = 6.dp),
+                                .padding(vertical = 8.dp, horizontal = 4.dp)
+                                .semantics { contentDescription = "拖动专注钟" },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DragIndicator,
-                                contentDescription = "拖动专注钟",
-                                tint = textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .background(colors.surfaceContainerHighest, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DragIndicator,
+                                    contentDescription = null,
+                                    tint = colors.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
                             Text(
                                 text = "专注钟",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontFamily = fontFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = textMuted
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onSurface
                             )
                         }
                         IconButton(
                             onClick = { FocusClockController.toggleSettings() },
-                            modifier = Modifier.size(32.dp)
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = if (state.showSettings) phaseContainer else colors.surfaceContainerHighest,
+                                contentColor = if (state.showSettings) phaseOnContainer else colors.onSurfaceVariant
+                            ),
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
                                 contentDescription = "调整时长",
-                                tint = textMuted,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                        Spacer(Modifier.width(2.dp))
                         IconButton(
                             onClick = { FocusClockController.dismiss() },
-                            modifier = Modifier.size(32.dp)
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = colors.surfaceContainerHighest,
+                                contentColor = colors.onSurfaceVariant
+                            ),
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "关闭专注钟",
-                                tint = textMuted,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
 
-                    // 圆环倒计时
-                    Box(
+                    // Large expressive timer ring with animated digits and phase pill.
+                    Column(
                         modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(top = 2.dp)
-                            .size(132.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            progress = { state.progress },
-                            modifier = Modifier.fillMaxSize(),
-                            color = accent,
-                            trackColor = accentSoft,
-                            strokeWidth = 9.dp,
-                            strokeCap = StrokeCap.Round
-                        )
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = formatRemaining(state.remainingMillis),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontFamily = fontFamily,
-                                fontWeight = FontWeight.Black,
-                                color = textStrong,
-                                letterSpacing = (-1).sp,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = state.phase.label(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = fontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                color = textMuted
-                            )
-                        }
-                    }
-
-                    // 完成后的小番茄点（每 4 个一组）
-                    val every = state.longBreakEvery.coerceIn(1, 8)
-                    val rawFilled = state.completedFocusSessions % every
-                    val filledDots = if (state.completedFocusSessions > 0 && rawFilled == 0) every else rawFilled
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
+                            .fillMaxWidth()
                             .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        repeat(every) { index ->
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(
-                                        color = if (index < filledDots) accent else accentSoft,
-                                        shape = CircleShape
-                                    )
+                        Box(
+                            modifier = Modifier.size(ringSize),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = phaseContainer.copy(alpha = 0.45f),
+                                modifier = Modifier.size(ringSize)
+                            ) {}
+                            CircularProgressIndicator(
+                                progress = { state.progress },
+                                modifier = Modifier.fillMaxSize(),
+                                color = phaseColor,
+                                trackColor = colors.surfaceContainerHighest,
+                                strokeWidth = ringStroke,
+                                strokeCap = StrokeCap.Round
                             )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                AnimatedContent(
+                                    targetState = formatRemaining(state.remainingMillis),
+                                    transitionSpec = { (fadeIn(tween(140)) togetherWith fadeOut(tween(120))) },
+                                    label = "focusTimerDigits"
+                                ) { time ->
+                                    Text(
+                                        text = time,
+                                        style = (if (isWide) MaterialTheme.typography.displaySmall
+                                        else MaterialTheme.typography.headlineLarge).copy(
+                                            fontFeatureSettings = "tnum",
+                                            letterSpacing = (-1).sp
+                                        ),
+                                        fontFamily = fontFamily,
+                                        fontWeight = FontWeight.Black,
+                                        color = colors.onSurface,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = phaseContainer,
+                                    contentColor = phaseOnContainer
+                                ) {
+                                    Text(
+                                        text = state.phase.label(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontFamily = fontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Pomodoro progress dots as expressive capsules.
+                        val every = state.longBreakEvery.coerceIn(1, 8)
+                        val rawFilled = state.completedFocusSessions % every
+                        val filledDots = if (state.completedFocusSessions > 0 && rawFilled == 0) every else rawFilled
+                        Row(
+                            modifier = Modifier.padding(top = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(every) { index ->
+                                val filled = index < filledDots
+                                val width by animateDpAsState(
+                                    targetValue = if (filled) 18.dp else 8.dp,
+                                    animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
+                                    label = "focusDotWidth"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .height(8.dp)
+                                        .width(width)
+                                        .background(
+                                            color = if (filled) phaseColor else colors.outlineVariant,
+                                            shape = CircleShape
+                                        )
+                                )
+                            }
                         }
                     }
 
-                    // 阶段切换
+                    // Phase switcher: expressive segmented pills.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, top = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = if (isWide) 20.dp else 14.dp, vertical = 14.dp)
+                            .background(colors.surfaceContainerHighest, CircleShape)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         FocusClockPhase.entries.forEach { phase ->
                             val selected = state.phase == phase
+                            val segmentColor by animateColorAsState(
+                                targetValue = if (selected) phaseContainer else Color.Transparent,
+                                animationSpec = tween(220),
+                                label = "focusSegmentColor"
+                            )
+                            val segmentContent by animateColorAsState(
+                                targetValue = if (selected) phaseOnContainer else colors.onSurfaceVariant,
+                                animationSpec = tween(220),
+                                label = "focusSegmentContent"
+                            )
                             Surface(
                                 onClick = { FocusClockController.selectPhase(phase) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(30.dp),
-                                shape = RoundedCornerShape(15.dp),
-                                color = if (selected) accentSoft else Color.Transparent,
-                                contentColor = if (selected) textStrong else textMuted
+                                    .height(if (isWide) 38.dp else 34.dp),
+                                shape = CircleShape,
+                                color = segmentColor,
+                                contentColor = segmentContent
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
                                         text = phase.shortLabel(),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelLarge,
                                         fontFamily = fontFamily,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         maxLines = 1
                                     )
                                 }
@@ -277,81 +367,113 @@ fun FocusClockWindow() {
                         }
                     }
 
-                    // 主控制区：重置 / 播放暂停 / 跳过（Tomato 同款胶囊圆形按钮）
+                    // Primary controls: tonal reset/skip + filled expressive play/pause.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                            .padding(
+                                start = if (isWide) 28.dp else 18.dp,
+                                end = if (isWide) 28.dp else 18.dp,
+                                bottom = 16.dp
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(controlGap, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FocusControlButton(
-                            icon = Icons.Rounded.Refresh,
-                            contentDescription = "重置",
+                        FilledTonalIconButton(
                             onClick = { FocusClockController.reset() },
-                            size = 42.dp,
-                            container = bgSoft,
-                            tint = textStrong
-                        )
-                        FocusControlButton(
-                            icon = if (state.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (state.running) "暂停" else "开始",
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = phaseContainer,
+                                contentColor = phaseOnContainer
+                            ),
+                            modifier = Modifier.size(if (isWide) 52.dp else 46.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "重置",
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        FilledIconButton(
                             onClick = { FocusClockController.toggleRunning() },
-                            size = 56.dp,
-                            container = accent,
-                            tint = onAccent
-                        )
-                        FocusControlButton(
-                            icon = Icons.Rounded.SkipNext,
-                            contentDescription = "下一阶段",
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = phaseColor,
+                                contentColor = colors.onPrimary
+                            ),
+                            modifier = Modifier.size(if (isWide) 68.dp else 60.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (state.running) "暂停" else "开始",
+                                modifier = Modifier.size(if (isWide) 32.dp else 28.dp)
+                            )
+                        }
+                        FilledTonalIconButton(
                             onClick = { FocusClockController.skip() },
-                            size = 42.dp,
-                            container = bgSoft,
-                            tint = textStrong
-                        )
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = phaseContainer,
+                                contentColor = phaseOnContainer
+                            ),
+                            modifier = Modifier.size(if (isWide) 52.dp else 46.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "下一阶段",
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
 
-                    // 基础时长设置（可选展开）
-                    AnimatedVisibility(visible = state.showSettings) {
-                        Column(
+                    // Duration settings in a tonal container.
+                    AnimatedVisibility(
+                        visible = state.showSettings,
+                        enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.96f),
+                        exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.96f)
+                    ) {
+                        Surface(
+                            color = colors.surfaceContainerHighest,
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
                         ) {
-                            FocusDurationRow(
-                                label = "专注",
-                                minutes = state.focusMinutes,
-                                accent = accent,
-                                bgSoft = bgSoft,
-                                textStrong = textStrong,
-                                textMuted = textMuted,
-                                fontFamily = fontFamily,
-                                onMinus = { FocusClockController.adjustDuration(FocusClockPhase.FOCUS, -1) },
-                                onPlus = { FocusClockController.adjustDuration(FocusClockPhase.FOCUS, 1) }
-                            )
-                            FocusDurationRow(
-                                label = "短休",
-                                minutes = state.shortBreakMinutes,
-                                accent = accent,
-                                bgSoft = bgSoft,
-                                textStrong = textStrong,
-                                textMuted = textMuted,
-                                fontFamily = fontFamily,
-                                onMinus = { FocusClockController.adjustDuration(FocusClockPhase.SHORT_BREAK, -1) },
-                                onPlus = { FocusClockController.adjustDuration(FocusClockPhase.SHORT_BREAK, 1) }
-                            )
-                            FocusDurationRow(
-                                label = "长休",
-                                minutes = state.longBreakMinutes,
-                                accent = accent,
-                                bgSoft = bgSoft,
-                                textStrong = textStrong,
-                                textMuted = textMuted,
-                                fontFamily = fontFamily,
-                                onMinus = { FocusClockController.adjustDuration(FocusClockPhase.LONG_BREAK, -1) },
-                                onPlus = { FocusClockController.adjustDuration(FocusClockPhase.LONG_BREAK, 1) }
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                FocusDurationRow(
+                                    label = "专注",
+                                    minutes = state.focusMinutes,
+                                    phaseColor = phaseColor,
+                                    container = phaseContainer,
+                                    content = phaseOnContainer,
+                                    fontFamily = fontFamily,
+                                    onMinus = { FocusClockController.adjustDuration(FocusClockPhase.FOCUS, -1) },
+                                    onPlus = { FocusClockController.adjustDuration(FocusClockPhase.FOCUS, 1) }
+                                )
+                                FocusDurationRow(
+                                    label = "短休",
+                                    minutes = state.shortBreakMinutes,
+                                    phaseColor = phaseColor,
+                                    container = phaseContainer,
+                                    content = phaseOnContainer,
+                                    fontFamily = fontFamily,
+                                    onMinus = { FocusClockController.adjustDuration(FocusClockPhase.SHORT_BREAK, -1) },
+                                    onPlus = { FocusClockController.adjustDuration(FocusClockPhase.SHORT_BREAK, 1) }
+                                )
+                                FocusDurationRow(
+                                    label = "长休",
+                                    minutes = state.longBreakMinutes,
+                                    phaseColor = phaseColor,
+                                    container = phaseContainer,
+                                    content = phaseOnContainer,
+                                    fontFamily = fontFamily,
+                                    onMinus = { FocusClockController.adjustDuration(FocusClockPhase.LONG_BREAK, -1) },
+                                    onPlus = { FocusClockController.adjustDuration(FocusClockPhase.LONG_BREAK, 1) }
+                                )
+                            }
                         }
                     }
                 }
@@ -361,41 +483,12 @@ fun FocusClockWindow() {
 }
 
 @Composable
-private fun FocusControlButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    size: androidx.compose.ui.unit.Dp,
-    container: Color,
-    tint: Color
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(size),
-        shape = CircleShape,
-        color = container,
-        contentColor = tint,
-        tonalElevation = 0.dp
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(if (size > 48.dp) 28.dp else 20.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun FocusDurationRow(
     label: String,
     minutes: Int,
-    accent: Color,
-    bgSoft: Color,
-    textStrong: Color,
-    textMuted: Color,
+    phaseColor: Color,
+    container: Color,
+    content: Color,
     fontFamily: androidx.compose.ui.text.font.FontFamily?,
     onMinus: () -> Unit,
     onPlus: () -> Unit
@@ -403,64 +496,53 @@ private fun FocusDurationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(34.dp),
+            .height(48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.bodyLarge,
             fontFamily = fontFamily,
-            color = textMuted,
-            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)
         )
-        FocusMiniStepButton(
-            icon = Icons.Rounded.Remove,
-            contentDescription = "减少$label",
-            accent = accent,
-            bgSoft = bgSoft,
-            onClick = onMinus
-        )
+        FilledTonalIconButton(
+            onClick = onMinus,
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = container,
+                contentColor = content
+            ),
+            modifier = Modifier.size(34.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Remove,
+                contentDescription = "减少$label",
+                modifier = Modifier.size(16.dp)
+            )
+        }
         Text(
-            text = "$minutes 分",
-            style = MaterialTheme.typography.labelMedium,
+            text = "${minutes} 分钟",
+            style = MaterialTheme.typography.labelLarge,
             fontFamily = fontFamily,
-            fontWeight = FontWeight.Bold,
-            color = textStrong,
-            modifier = Modifier.width(52.dp),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.width(68.dp),
             textAlign = TextAlign.Center
         )
-        FocusMiniStepButton(
-            icon = Icons.Rounded.Add,
-            contentDescription = "增加$label",
-            accent = accent,
-            bgSoft = bgSoft,
-            onClick = onPlus
-        )
-    }
-}
-
-@Composable
-private fun FocusMiniStepButton(
-    icon: ImageVector,
-    contentDescription: String,
-    accent: Color,
-    bgSoft: Color,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(28.dp),
-        shape = CircleShape,
-        color = bgSoft,
-        contentColor = accent,
-        tonalElevation = 0.dp
-    ) {
-        Box(contentAlignment = Alignment.Center) {
+        FilledTonalIconButton(
+            onClick = onPlus,
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = phaseColor,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            modifier = Modifier.size(34.dp)
+        ) {
             Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = accent,
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "增加$label",
                 modifier = Modifier.size(16.dp)
             )
         }

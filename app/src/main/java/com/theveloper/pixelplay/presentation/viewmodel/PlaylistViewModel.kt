@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import java.io.OutputStreamWriter
@@ -61,6 +62,7 @@ data class PlaylistUiState(
     val currentPlaylistSongsSortOption: SortOption = SortOption.SongTitleAZ,
     val playlistSongsOrderMode: PlaylistSongsOrderMode = PlaylistSongsOrderMode.Sorted(SortOption.SongTitleAZ),
     val playlistOrderModes: Map<String, PlaylistSongsOrderMode> = emptyMap(),
+    val isPlaylistSearchEnabled: Boolean = true,
 
     // AI Generation State
     val isAiGenerating: Boolean = false,
@@ -84,6 +86,9 @@ class PlaylistViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(PlaylistUiState())
     val uiState: StateFlow<PlaylistUiState> = _uiState.asStateFlow()
+
+    /** Server playlists this account cannot edit; the fork has no server write-back yet. */
+    val readOnlyServerPlaylistIds: StateFlow<Set<String>> = MutableStateFlow(emptySet())
 
     private val _playlistsManualOrder = MutableStateFlow<List<String>>(emptyList())
 
@@ -156,6 +161,21 @@ class PlaylistViewModel @Inject constructor(
         observeTelegramTopicDisplayMode()
         observePlaylistOrderModes()
         observePlaylistsManualOrder()
+        observePlaylistSearchEnabled()
+    }
+
+    fun setPlaylistSearchEnabled(enabled: Boolean) {
+        if (_uiState.value.isPlaylistSearchEnabled == enabled) return
+        _uiState.update { it.copy(isPlaylistSearchEnabled = enabled) }
+        viewModelScope.launch { playlistPreferencesRepository.setPlaylistSearchEnabled(enabled) }
+    }
+
+    private fun observePlaylistSearchEnabled() {
+        viewModelScope.launch {
+            playlistPreferencesRepository.playlistSearchEnabledFlow.collect { enabled ->
+                _uiState.update { it.copy(isPlaylistSearchEnabled = enabled) }
+            }
+        }
     }
 
     private fun observePlaylistsManualOrder() {
@@ -613,6 +633,8 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
+    fun exportM3u(playlist: Playlist, uri: Uri) = exportM3u(playlist, uri, context)
+
     fun exportM3u(playlist: Playlist, uri: Uri, context: android.content.Context) {
         viewModelScope.launch {
             try {
@@ -756,17 +778,62 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
-    fun removeSongFromPlaylist(playlistId: String, songIdToRemove: String) {
+    fun updateSongsInPlaylist(playlistId: String, added: List<String>, removed: Set<String>) {
         if (isFolderPlaylistId(playlistId)) return
         viewModelScope.launch {
-            playlistPreferencesRepository.removeSongFromPlaylist(playlistId, songIdToRemove)
+            playlistPreferencesRepository.updateSongsInPlaylist(playlistId, added, removed)
             if (_uiState.value.currentPlaylistDetails?.id == playlistId) {
-                _uiState.update {
-                    it.copy(currentPlaylistSongs = it.currentPlaylistSongs.filterNot { s -> s.id == songIdToRemove })
+                loadPlaylistDetails(playlistId)
+            }
+        }
+    }
+
+    fun removeSongFromPlaylist(playlistId: String, songIdToRemove: String, copy: Int? = null) {
+        if (isFolderPlaylistId(playlistId)) return
+        viewModelScope.launch {
+            if (copy == null) {
+                playlistPreferencesRepository.removeSongFromPlaylist(playlistId, songIdToRemove)
+                if (_uiState.value.currentPlaylistDetails?.id == playlistId) {
+                    _uiState.update {
+                        it.copy(currentPlaylistSongs = it.currentPlaylistSongs.filterNot { s -> s.id == songIdToRemove })
+                    }
+                }
+            } else {
+                val existing = playlistPreferencesRepository.userPlaylistsFlow.first()
+                    .find { it.id == playlistId } ?: return@launch
+                val mutable = existing.songIds.toMutableList()
+                var remaining = copy
+                val index = mutable.indexOfFirst { id ->
+                    if (id == songIdToRemove && remaining == 0) true
+                    else { if (id == songIdToRemove) remaining--; false }
+                }
+                if (index >= 0) {
+                    mutable.removeAt(index)
+                    playlistPreferencesRepository.updatePlaylist(existing.copy(songIds = mutable))
+                    if (_uiState.value.currentPlaylistDetails?.id == playlistId) {
+                        loadPlaylistDetails(playlistId)
+                    }
                 }
             }
         }
     }
+
+    fun reorderSongsInPlaylist(playlistId: String, shownSongIds: List<String>): kotlinx.coroutines.Deferred<Boolean> =
+        viewModelScope.async {
+            if (isFolderPlaylistId(playlistId)) return@async false
+            runCatching {
+                playlistPreferencesRepository.reorderSongsInPlaylist(playlistId, shownSongIds)
+                playlistPreferencesRepository.setPlaylistSongOrderMode(playlistId, MANUAL_ORDER_MODE)
+                _uiState.update {
+                    it.copy(
+                        currentPlaylistSongs = it.currentPlaylistSongs.sortedBy { s -> shownSongIds.indexOf(s.id) },
+                        playlistSongsOrderMode = PlaylistSongsOrderMode.Manual,
+                        playlistOrderModes = it.playlistOrderModes + (playlistId to PlaylistSongsOrderMode.Manual)
+                    )
+                }
+                true
+            }.getOrDefault(false)
+        }
 
     fun reorderSongsInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
         if (isFolderPlaylistId(playlistId)) return

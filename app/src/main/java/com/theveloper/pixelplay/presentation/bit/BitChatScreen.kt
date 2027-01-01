@@ -71,6 +71,10 @@ import com.theveloper.pixelplay.data.bit.BitTaskState
 import com.theveloper.pixelplay.data.ai.provider.AiProvider
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.MusicRepository
+import com.theveloper.pixelplay.ui.components.BitAction
+import com.theveloper.pixelplay.ui.components.BitMascotCanvas
+import com.theveloper.pixelplay.ui.components.BitMood
+import com.theveloper.pixelplay.ui.components.rememberBitController
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -100,6 +104,30 @@ private fun BitChatContent(
         initialValue = BitConsentState()
     )
     val state by session.state.collectAsStateWithLifecycle()
+    val dialogBitController = rememberBitController()
+    val pendingPrompt by BitPromptRelay.pendingPrompt.collectAsStateWithLifecycle()
+    val dialogMood = when {
+        state.taskState == BitTaskState.THINKING -> {
+            val text = state.inputText
+            if (text.contains("搜") || text.contains("相似") || text.contains("找")) BitMood.SEARCHING else BitMood.THINKING
+        }
+        state.taskState == BitTaskState.RUNNING -> BitMood.SCANNING
+        state.taskState == BitTaskState.FINISHED -> BitMood.HAPPY
+        else -> BitMood.IDLE
+    }
+    LaunchedEffect(state.taskState) {
+        when (state.taskState) {
+            BitTaskState.FINISHED -> dialogBitController.perform(BitAction.CELEBRATE)
+            BitTaskState.STOPPED, BitTaskState.FAILED -> dialogBitController.perform(BitAction.NOD)
+            else -> Unit
+        }
+    }
+    LaunchedEffect(pendingPrompt, consent.agentGranted) {
+        if (pendingPrompt != null && consent.agentGranted) {
+            val prompt = BitPromptRelay.consume()
+            if (prompt != null && !state.isBusy) session.send(prompt)
+        }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showMenu by remember { mutableStateOf(false) }
@@ -206,10 +234,12 @@ private fun BitChatContent(
                     modifier = Modifier.size(18.dp)
                 )
             }
-            BitOrb(
-                size = 30.dp,
-                glowIntensity = if (state.isBusy) 1f else 0.55f,
-                isActive = state.isBusy
+            BitMascotCanvas(
+                modifier = Modifier.size(52.dp),
+                mood = dialogMood,
+                controller = dialogBitController,
+                radiusFactor = 0.33f,
+                enableSensors = state.isBusy
             )
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -273,6 +303,7 @@ private fun BitChatContent(
                         },
                         onClick = {
                             session.clearConversation()
+                            dialogBitController.perform(BitAction.REFRESH)
                             showMenu = false
                         }
                     )

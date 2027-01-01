@@ -16,6 +16,10 @@ import androidx.media3.common.util.UnstableApi
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.listentogether.isNeteaseTogetherSong
 import com.theveloper.pixelplay.data.model.Song
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.Shape
+import com.theveloper.pixelplay.presentation.viewmodel.PlaybackHighlightState
 import com.theveloper.pixelplay.presentation.components.subcomps.EnhancedSongListItem
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -101,5 +105,58 @@ internal fun LibraryPlaybackAwareSongItem(
                 onClick()
             }
         }
+    )
+}
+
+/**
+ * Upstream library row variant backed by the shared playback highlight state.
+ * Kept as an overload so older local callers keep using their playerViewModel-based row.
+ */
+@Composable
+internal fun LibraryPlaybackAwareSongItem(
+    song: Song,
+    playbackHighlightState: State<PlaybackHighlightState>,
+    modifier: Modifier = Modifier,
+    albumArtSize: Dp = 50.dp,
+    customShape: Shape? = null,
+    showAlbumArt: Boolean = true,
+    trackNumber: Int? = null,
+    isSelected: Boolean = false,
+    selectionIndex: Int? = null,
+    isSelectionMode: Boolean = false,
+    onLongPress: () -> Unit = {},
+    onSwipeToQueue: (() -> Unit)? = null,
+    onMoreOptionsClick: (Song) -> Unit,
+    onClick: () -> Unit
+) {
+    val playbackUiState by remember(song.id, playbackHighlightState) {
+        derivedStateOf {
+            val state = playbackHighlightState.value
+            val isCurrentSong = state.currentSongId == song.id
+            LibrarySongPlaybackUiState(
+                isCurrentSong = isCurrentSong,
+                isPlaying = isCurrentSong && state.isPlaying
+            )
+        }
+    }
+
+    EnhancedSongListItem(
+        modifier = modifier,
+        song = song,
+        customShape = customShape,
+        isPlaying = playbackUiState.isPlaying,
+        isCurrentSong = playbackUiState.isCurrentSong,
+        isLoading = false,
+        albumArtSize = albumArtSize,
+        showAlbumArt = showAlbumArt,
+        trackNumber = trackNumber,
+        isSelected = isSelected,
+        selectionIndex = selectionIndex,
+        isSelectionMode = isSelectionMode,
+        isRadio = song.isRadioStation,
+        onLongPress = onLongPress,
+        onSwipeToQueue = onSwipeToQueue,
+        onMoreOptionsClick = onMoreOptionsClick,
+        onClick = onClick
     )
 }

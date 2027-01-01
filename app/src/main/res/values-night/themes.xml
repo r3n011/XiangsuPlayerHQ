@@ -10,11 +10,10 @@
 
     <!-- 与 values/themes.xml 的 Theme.App.Starting 保持一致（DayNight 基类自动解析暗色背景） -->
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/pixelplay_background</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <!-- 与 values/themes.xml 保持一致：不显示启动图标，启动画面只留纯色底 -->
-        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
         <!-- 图标内部动画时长取极小值：启动图标静态显示，首帧即交棒，避免拉长启动观感 -->
-        <item name="windowSplashScreenAnimationDuration">10</item>
         <item name="postSplashScreenTheme">@style/Theme.PixelPlay</item>
     </style>
 </resources>

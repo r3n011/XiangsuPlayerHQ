@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artist_page_collapse_all_albums">全部收起</string>
+    <string name="artist_page_expand_all_albums">全部展开</string>
+    <string name="cloud_album_remove_downloads">移除下载</string>
+    <string name="cloud_playlist_download">下载歌单</string>
+    <string name="detail_hero_add_to_playlist">添加到歌单</string>
+    <string name="detail_hero_add_to_queue">添加到播放队列</string>
+    <string name="detail_hero_duration_hours">%1$d 小时 %2$d 分钟</string>
+    <string name="detail_hero_duration_minutes">%1$d 分钟</string>
+    <string name="detail_hero_pause">暂停</string>
+    <string name="detail_hero_play">播放</string>
+    <string name="detail_hero_play_next">下一首播放</string>
+    <string name="detail_hero_resume">继续播放</string>
+    <string name="detail_hero_shuffle">随机播放</string>
+    <string name="download_artist">下载艺术家的歌曲</string>
+    <string name="home_pin">固定到首页</string>
+    <string name="jellyfin_playlist_delete_confirm_body">“%1$s”也将从你的 Jellyfin 服务器中删除。</string>
+    <string name="library_m3e_play_options">更多播放选项</string>
+    <string name="no_app_to_pick_files">此设备上没有可打开文件选择器的应用</string>
+    <string name="playlist_action_eq_preset">均衡器预设</string>
+    <string name="playlist_eq_hint">播放此歌单时，用该预设替代你的均衡器设置。</string>
+    <string name="playlist_eq_none">无</string>
+    <string name="playlist_search_close_cd">关闭搜索</string>
+    <string name="playlist_search_no_results">没有与“%1$s”匹配的歌曲</string>
+    <string name="playlist_search_open_cd">在此歌单中搜索歌曲</string>
+    <string name="playlist_search_placeholder">在此歌单中搜索</string>
+    <string name="playlist_search_toggle_label">搜索按钮</string>
+    <string name="playlist_unavailable_hint">已删除，或位于未连接的存储卡或服务器上。</string>
+    <string name="playlist_unavailable_remove_body">仅从此播放列表中移除。未连接的存储卡或服务器上的歌曲不会自动恢复到列表中。</string>
+    <string name="playlist_unavailable_remove_title">移除不可用的歌曲？</string>
+    <string name="presentation_batch_b_playlist_empty_smart_body">暂未有歌曲满足该智能规则</string>
+    <string name="presentation_batch_d_cd_open_album_title">打开专辑 %1$s</string>
+    <string name="song_info_open_source_failed">没有可打开此链接的应用</string>
+    <string name="subsonic_playlist_delete_confirm_body">“%1$s”也会从你的 Navidrome / Subsonic 服务器中删除。</string>
+    <plurals name="cloud_download_selected_started">
+        <item quantity="other">正在准备 %1$d 首云端歌曲以供离线播放</item>
+    </plurals>
+    <plurals name="detail_hero_album_count">
+        <item quantity="other">%d 张专辑</item>
+    </plurals>
+    <plurals name="download_queued_while_paused">
+        <item quantity="other">下载已暂停。已将 %1$d 首曲目加入队列。</item>
+    </plurals>
+    <plurals name="playlist_unavailable_songs">
+        <item quantity="other">%d 首歌曲不可用</item>
+    </plurals>
+    <string name="cloud_download_already_queued">这些曲目已下载或已在队列中。</string>
+    <string name="cloud_download_nothing_to_queue">所有已同步的云端曲目均已下载或已在队列中。</string>
+    <string name="cloud_download_batch_failed">无法将所有云端曲目加入下载队列。请在“下载”中查看已加入队列的曲目。</string>
+</resources>

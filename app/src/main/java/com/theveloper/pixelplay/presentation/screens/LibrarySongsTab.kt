@@ -3,18 +3,14 @@ package com.theveloper.pixelplay.presentation.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,26 +21,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.collections.immutable.ImmutableList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.theveloper.pixelplay.data.model.LibraryTabId
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.model.StorageFilter
 import com.theveloper.pixelplay.data.model.SortOption
-import kotlinx.collections.immutable.ImmutableList
 import com.theveloper.pixelplay.presentation.components.MiniPlayerHeight
+import com.theveloper.pixelplay.presentation.selection.dragToSelect
+import com.theveloper.pixelplay.presentation.selection.rememberDragToSelectState
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
 import com.theveloper.pixelplay.presentation.components.subcomps.EnhancedSongListItem
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -54,65 +53,40 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.LoadState
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.presentation.components.ExpressiveScrollBar
-import com.theveloper.pixelplay.ui.theme.LocalShowScrollbar
+import com.theveloper.pixelplay.presentation.components.rememberScrollbarInset
+import com.theveloper.pixelplay.presentation.components.screenContentPadding
 import com.theveloper.pixelplay.presentation.components.songFastScrollLabel
-import com.theveloper.pixelplay.presentation.components.library.rememberLibraryListGridCells
 import androidx.compose.ui.text.style.TextOverflow
+import com.theveloper.pixelplay.presentation.utils.SegmentedItemShapeDefaults
+import com.theveloper.pixelplay.presentation.utils.getSegmentedItemShape
 
 
 @androidx.annotation.OptIn(UnstableApi::class)
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibrarySongsTab(
-    songs: LazyPagingItems<Song>, // Changed from ImmutableList<Song>
-    customSongs: ImmutableList<Song>? = null,
-    isLoading: Boolean, // Kept for initial load or other states, though Paging has its own
+    songs: LazyPagingItems<Song>,
     playerViewModel: PlayerViewModel,
     bottomBarHeight: Dp,
     onMoreOptionsClick: (Song) -> Unit,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    sortOption: SortOption, // Added sortOption parameter
-    // Multi-selection parameters
+    sortOption: SortOption,
+    secondarySortOption: SortOption? = null,
     isSelectionMode: Boolean = false,
     selectedSongIds: Set<String> = emptySet(),
     onSongLongPress: (Song) -> Unit = {},
     onSongSelectionToggle: (Song) -> Unit = {},
     getSelectionIndex: (String) -> Int? = { null },
+    currentSelectedSongIds: () -> Set<String> = { emptySet() },
+    onSongDragSelectionChange: (select: List<Song>, deselect: List<Song>) -> Unit = { _, _ -> },
     onLocateCurrentSongVisibilityChanged: (Boolean) -> Unit = {},
     onRegisterLocateCurrentSongAction: ((() -> Unit)?) -> Unit = {},
     storageFilter: StorageFilter = StorageFilter.ALL,
-    hasCurrentSong: Boolean = false
+    hasCurrentSong: Boolean = false,
+    customSongs: ImmutableList<Song>? = null,
+    isLoading: Boolean = false
 ) {
-    val listState = rememberLazyGridState()
-    val dummyListState = rememberLazyGridState()
-    // ⚡ 媒体库「回到顶部」：把列表状态注册给父级（父级据此显示回到顶部按钮并执行滚动）
-    LibraryScrollToTopRegistration(
-        tabId = com.theveloper.pixelplay.data.model.LibraryTabId.SONGS.storageKey,
-        state = listState
-    )
-    val pullToRefreshState = rememberPullToRefreshState()
-    val coroutineScope = rememberCoroutineScope()
-    val visibilityCallback by rememberUpdatedState(onLocateCurrentSongVisibilityChanged)
-    val registerActionCallback by rememberUpdatedState(onRegisterLocateCurrentSongAction)
-    val songFastScrollLabelProvider = remember(songs, sortOption) {
-        { index: Int ->
-            songFastScrollLabel(
-                song = songs.peek(index),
-                sortOption = sortOption
-            )
-        }
-    }
-    var lastHandledSongSortKey by remember { mutableStateOf(sortOption.storageKey) }
-    var pendingSongSortScrollReset by remember { mutableStateOf(false) }
-    var songSortSawRefreshLoading by remember { mutableStateOf(false) }
-    val currentSongId by remember(playerViewModel) {
-        playerViewModel.stablePlayerState
-            .map { it.currentSong?.id }
-            .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = null)
-
-    // Custom order renders the full non-paged list.
     if (sortOption == SortOption.SongCustomOrder && customSongs != null) {
         LibrarySongsTabCustomOrderContent(
             songs = customSongs,
@@ -130,11 +104,31 @@ fun LibrarySongsTab(
         )
         return
     }
+    val listState = rememberRestoredLazyListState(songs)
+    LibraryScrollToTopRegistration(tabId = LibraryTabId.SONGS.storageKey, state = listState)
+    val pullToRefreshState = rememberPullToRefreshState()
+    val coroutineScope = rememberCoroutineScope()
+    val visibilityCallback by rememberUpdatedState(onLocateCurrentSongVisibilityChanged)
+    val registerActionCallback by rememberUpdatedState(onRegisterLocateCurrentSongAction)
+    val dragSelectState = rememberDragToSelectState<Song>()
+    val dragSelectSongAt: (Int) -> Song? = remember(songs) {
+        { index -> songs.peekOrNull(index) }
+    }
+    val songFastScrollLabelProvider = remember(songs, sortOption) {
+        { index: Int ->
+            songFastScrollLabel(
+                song = songs.peekOrNull(index),
+                sortOption = sortOption
+            )
+        }
+    }
+    val currentSongId by remember(playerViewModel) {
+        playerViewModel.stablePlayerState
+            .map { it.currentSong?.id }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = null)
 
-    // Check if list is effectively empty (based on Paging state)
-    // val isListEmpty = songs.itemCount == 0 && songs.loadState.refresh is LoadState.NotLoading
     
-    // Calculate current song index for button visibility
     val currentSongListIndex = remember(songs.itemSnapshotList, currentSongId) {
         if (currentSongId == null) -1
         else {
@@ -148,27 +142,31 @@ fun LibrarySongsTab(
         }
     }
 
-    // Scroll Handler from ViewModel
-    LaunchedEffect(Unit) {
-        playerViewModel.scrollToIndexEvent.collect { index ->
-            if (index >= 0) {
-                 val firstVisible = listState.firstVisibleItemIndex
-                 if (Math.abs(index - firstVisible) > 20) {
-                     listState.scrollToItem(index)
-                 } else {
-                     listState.animateScrollToItem(index)
-                 }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(playerViewModel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            playerViewModel.scrollToIndexEvent.collect { request ->
+                // A neighbouring pager page (e.g. Liked) is composed too; ignore its requests.
+                if (request.tab != LibraryTabId.SONGS) return@collect
+                val index = request.index
+                if (index >= 0) {
+                    val firstVisible = listState.firstVisibleItemIndex
+                    if (Math.abs(index - firstVisible) > 20) {
+                        listState.scrollToItem(index)
+                    } else {
+                        listState.animateScrollToItem(index)
+                    }
+                }
             }
         }
     }
 
-    // New action just triggers the ViewModel request
     val locateCurrentSongAction: (() -> Unit)? = remember(currentSongId) {
         if (currentSongId == null) {
             null
         } else {
             {
-                playerViewModel.requestLocateCurrentSong()
+                playerViewModel.requestLocateCurrentSong(LibraryTabId.SONGS)
             }
         }
     }
@@ -177,57 +175,38 @@ fun LibrarySongsTab(
         registerActionCallback(locateCurrentSongAction)
     }
 
-    LaunchedEffect(sortOption) {
-        val currentSortKey = sortOption.storageKey
-        if (currentSortKey == lastHandledSongSortKey) return@LaunchedEffect
-        lastHandledSongSortKey = currentSortKey
-        pendingSongSortScrollReset = true
-        songSortSawRefreshLoading = false
-        listState.scrollToItem(0)
-    }
-
-    // Apply a second reset after paging finishes refresh, to avoid key-anchor jumps.
-    LaunchedEffect(songs.loadState.refresh, pendingSongSortScrollReset) {
-        if (!pendingSongSortScrollReset) return@LaunchedEffect
-        if (songs.loadState.refresh is LoadState.Loading) {
-            songSortSawRefreshLoading = true
-            return@LaunchedEffect
-        }
-        if (!songSortSawRefreshLoading) return@LaunchedEffect
-        listState.scrollToItem(0)
-        pendingSongSortScrollReset = false
-    }
+    ResetScrollOnSortChange(
+        sortKey = "${sortOption.storageKey}|${secondarySortOption?.storageKey.orEmpty()}",
+        items = songs,
+        scrollToTop = { listState.scrollToItem(0) }
+    )
+    KeepUnscrolledListAtTop(items = songs, itemKey = Song::id, listState = listState)
     
-    // Visibility Logic:
-    // If the song is NOT in the current snapshot (index == -1), we assume it's unloaded, so SHOW the button.
-    // If the song IS in the snapshot (index != -1), we check if it's visible on screen.
-    // - If visible -> Hide button
-    // - If not visible -> Show button
-
-    LaunchedEffect(currentSongListIndex, songs.itemCount, isLoading, listState, currentSongId) {
-        // If list is empty or loading, hide button
-        if (songs.itemCount == 0 || isLoading) {
+    LaunchedEffect(currentSongListIndex, songs.itemCount, listState, currentSongId) {
+        if (songs.itemCount == 0) {
             visibilityCallback(false)
             return@LaunchedEffect
         }
         
-        // If song is not loaded in current Paging snapshot, we ALWAYS show the button
-        // because we don't know if it's visible or not, so we assume it's reachable via the button (which triggers DB lookup)
         if (currentSongListIndex == -1) {
-             // Only show if we actually have a current song
              visibilityCallback(currentSongId != null)
              return@LaunchedEffect
         }
 
-        // If song IS loaded, check visibility using layout info
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
-            val visibleItems = layoutInfo.visibleItemsInfo
-            if (visibleItems.isEmpty()) {
-                false
+            val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentSongListIndex }
+            if (itemInfo != null) {
+                isItemFullyVisibleInViewport(
+                    itemOffset = itemInfo.offset,
+                    itemSize = itemInfo.size,
+                    viewportStartOffset = layoutInfo.viewportStartOffset,
+                    viewportEndOffset = layoutInfo.viewportEndOffset,
+                    beforeContentPadding = layoutInfo.beforeContentPadding,
+                    afterContentPadding = layoutInfo.afterContentPadding
+                )
             } else {
-                // Consider it visible if it's within the range of visible indices
-                currentSongListIndex in visibleItems.first().index..visibleItems.last().index
+                false
             }
         }
             .distinctUntilChanged()
@@ -245,11 +224,12 @@ fun LibrarySongsTab(
 
     val refreshState = songs.loadState.refresh
     val reachedEndOfPagination = songs.loadState.append.endOfPaginationReached
-    val shouldShowInitialLoading = songs.itemCount == 0 && isLoading
+    val shouldShowInitialLoading = rememberSkeletonVisible(songs)
+    val playbackHighlightState = playerViewModel.playbackHighlightState.collectAsStateWithLifecycle()
 
     when {
         refreshState is LoadState.Error && songs.itemCount == 0 -> {
-            val error = (refreshState as LoadState.Error).error
+            val error = refreshState.error
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -270,48 +250,16 @@ fun LibrarySongsTab(
                 }
             }
         }
-        shouldShowInitialLoading -> {
-            // Initial loading - show skeleton placeholders
-            LazyVerticalGrid(
-                modifier = Modifier
-                    .padding(start = 12.dp, end = 24.dp, bottom = 6.dp)
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = 26.dp,
-                            topEnd = 26.dp,
-                            bottomStart = PlayerSheetCollapsedCornerRadius,
-                            bottomEnd = PlayerSheetCollapsedCornerRadius
-                        )
-                    )
-                    .fillMaxSize(),
-                columns = rememberLibraryListGridCells(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + ListExtraBottomGap)
-            ) {
-                items(12, key = { "skeleton_song_$it" }) { index -> // Show 12 skeleton items
-                    EnhancedSongListItem(
-                        song = Song.emptySong(),
-                        isPlaying = false,
-                        isLoading = true,
-                        isCurrentSong = false,
-                        groupIndex = index,
-                        groupCount = 12,
-                        onMoreOptionsClick = {},
-                        onClick = {}
-                    )
-                }
-            }
-        }
+        shouldShowInitialLoading -> SongListSkeleton(bottomBarHeight)
         songs.itemCount == 0 && refreshState is LoadState.NotLoading && reachedEndOfPagination -> {
             LibraryExpressiveEmptyState(
                 tabId = LibraryTabId.SONGS,
                 storageFilter = storageFilter,
-                bottomBarHeight = bottomBarHeight
+                bottomBarHeight = bottomBarHeight,
+                onRescan = onRefresh
             )
         }
         else -> {
-            // Songs loaded
             Box(modifier = Modifier.fillMaxSize()) {
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
@@ -327,25 +275,24 @@ fun LibrarySongsTab(
                     }
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        val activeListState = if (songs.itemCount > 0) listState else dummyListState
-                        LazyVerticalGrid(
+                        LazyColumn(
                             modifier = Modifier
-                                .padding(start = 12.dp, end = if (LocalShowScrollbar.current && (activeListState.canScrollForward || activeListState.canScrollBackward)) 22.dp else 12.dp, bottom = 6.dp)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = 26.dp,
-                                        topEnd = 26.dp,
-                                        bottomStart = PlayerSheetCollapsedCornerRadius,
-                                        bottomEnd = PlayerSheetCollapsedCornerRadius
-                                    )
+                                .padding(start = 12.dp, bottom = 6.dp)
+                                .padding(rememberScrollbarInset(listState, rowCount = songs.itemCount, shown = 22.dp, hidden = 12.dp))
+                                .clip(SegmentedItemShapeDefaults.LibraryContainerShape)
+                                .dragToSelect(
+                                    state = dragSelectState,
+                                    listState = listState,
+                                    itemAt = dragSelectSongAt,
+                                    itemKey = Song::id,
+                                    selectedKeys = currentSelectedSongIds,
+                                    onSelectionChange = onSongDragSelectionChange,
+                                    bottomInset = { if (hasCurrentSong) bottomBarHeight + MiniPlayerHeight else bottomBarHeight }
                                 ),
-                            state = activeListState,
-                            columns = rememberLibraryListGridCells(),
+                            state = listState,
                             verticalArrangement = Arrangement.spacedBy(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + 30.dp)
+                            contentPadding = screenContentPadding(bottom = bottomBarHeight + MiniPlayerHeight + 30.dp)
                         ) {
-                            //item(key = "songs_top_spacer") { Spacer(Modifier.height(0.dp)) }
 
                             items(
                                 count = songs.itemCount,
@@ -353,6 +300,7 @@ fun LibrarySongsTab(
                                 contentType = { "song" }
                             ) { index ->
                                 val song = songs[index]
+                                val itemShape = getSegmentedItemShape(index, songs.itemCount)
                                 
                                 if (song != null) {
                                     val isSelected = selectedSongIds.contains(song.id)
@@ -361,41 +309,39 @@ fun LibrarySongsTab(
                                         { songFromListItem -> onMoreOptionsClick(songFromListItem) }
                                     }
                                     
-                                    // In selection mode, click toggles selection instead of playing
                                     val rememberedOnClick: () -> Unit = remember(song, isSelectionMode) {
                                         if (isSelectionMode) {
                                             { onSongSelectionToggle(song) }
                                         } else {
-                                            { playerViewModel.showAndPlaySongFromLibrary(song) }
+                                            { playerViewModel.onSongListTapFromLibrary(song) }
                                         }
                                     }
                                     
                                     val rememberedOnLongPress: () -> Unit = remember(song) {
-                                        { onSongLongPress(song) }
+                                        {
+                                            onSongLongPress(song)
+                                            dragSelectState.onItemLongPressed(song)
+                                        }
                                     }
 
                                     LibraryPlaybackAwareSongItem(
                                         song = song,
-                                        playerViewModel = playerViewModel,
+                                        playbackHighlightState = playbackHighlightState,
                                         isSelected = isSelected,
-                                        groupIndex = index,
-                                        groupCount = songs.itemCount,
-                                        //albumArtSize = 46.dp,
                                         isSelectionMode = isSelectionMode,
                                         selectionIndex = if (isSelectionMode) getSelectionIndex(song.id) else null,
+                                        customShape = itemShape,
                                         onLongPress = rememberedOnLongPress,
                                         onMoreOptionsClick = rememberedOnMoreOptionsClick,
                                         onClick = rememberedOnClick
                                     )
                                 } else {
-                                     // Placeholder
                                      EnhancedSongListItem(
                                         song = Song.emptySong(),
                                         isPlaying = false,
                                         isLoading = true,
+                                        customShape = itemShape,
                                         isCurrentSong = false,
-                                        groupIndex = index,
-                                        groupCount = songs.itemCount,
                                         onMoreOptionsClick = {},
                                         onClick = {}
                                      )
@@ -403,7 +349,6 @@ fun LibrarySongsTab(
                             }
                         }
                         
-                        // ScrollBar Overlay
                         val bottomPadding = if (hasCurrentSong)
                             bottomBarHeight + MiniPlayerHeight + 16.dp 
                         else 
@@ -413,7 +358,7 @@ fun LibrarySongsTab(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 4.dp, top = 16.dp, bottom = bottomPadding),
-                            gridState = activeListState,
+                            listState = listState,
                             dragLabelProvider = songFastScrollLabelProvider
                         )
                     }
@@ -423,101 +368,21 @@ fun LibrarySongsTab(
     }
 }
 
-@androidx.annotation.OptIn(UnstableApi::class)
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun LibrarySongsTabCustomOrderContent(
-    songs: ImmutableList<Song>,
-    playerViewModel: PlayerViewModel,
-    bottomBarHeight: Dp,
-    onMoreOptionsClick: (Song) -> Unit,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
-    isSelectionMode: Boolean,
-    selectedSongIds: Set<String>,
-    onSongLongPress: (Song) -> Unit,
-    onSongSelectionToggle: (Song) -> Unit,
-    getSelectionIndex: (String) -> Int?,
-    storageFilter: StorageFilter
-) {
-    val listState = rememberLazyGridState()
-    val pullToRefreshState = rememberPullToRefreshState()
-    val currentSongId by remember(playerViewModel) {
-        playerViewModel.stablePlayerState
-            .map { it.currentSong?.id }
-            .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = null)
-
-    when {
-        songs.isEmpty() -> {
-            LibraryExpressiveEmptyState(
-                tabId = LibraryTabId.SONGS,
-                storageFilter = storageFilter,
-                bottomBarHeight = bottomBarHeight
-            )
-        }
-        else -> {
-            Box(modifier = Modifier.fillMaxSize()) {
-                PullToRefreshBox(
-                    isRefreshing = isRefreshing,
-                    onRefresh = onRefresh,
-                    state = pullToRefreshState,
-                    modifier = Modifier.fillMaxSize(),
-                    indicator = {
-                        PullToRefreshDefaults.LoadingIndicator(
-                            state = pullToRefreshState,
-                            isRefreshing = isRefreshing,
-                            modifier = Modifier.align(Alignment.TopCenter)
-                        )
-                    }
-                ) {
-                    LazyVerticalGrid(
-                        modifier = Modifier
-                            .padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 26.dp,
-                                    topEnd = 26.dp,
-                                    bottomStart = PlayerSheetCollapsedCornerRadius,
-                                    bottomEnd = PlayerSheetCollapsedCornerRadius
-                                )
-                            )
-                            .fillMaxSize(),
-                        state = listState,
-                        columns = rememberLibraryListGridCells(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(bottom = bottomBarHeight + MiniPlayerHeight + 30.dp)
-                    ) {
-                        items(count = songs.size, key = { songs[it].id }) { index ->
-                            val song = songs[index]
-                            val isSelected = selectedSongIds.contains(song.id)
-                            val rememberedOnMoreOptionsClick: (Song) -> Unit = remember(onMoreOptionsClick) {
-                                { songFromListItem -> onMoreOptionsClick(songFromListItem) }
-                            }
-                            val rememberedOnClick: () -> Unit = remember(song, isSelectionMode) {
-                                if (isSelectionMode) {
-                                    { onSongSelectionToggle(song) }
-                                } else {
-                                    { playerViewModel.showAndPlaySongFromLibrary(song) }
-                                }
-                            }
-                            LibraryPlaybackAwareSongItem(
-                                song = song,
-                                playerViewModel = playerViewModel,
-                                groupIndex = index,
-                                groupCount = songs.size,
-                                onMoreOptionsClick = rememberedOnMoreOptionsClick,
-                                onClick = rememberedOnClick,
-                                onLongPress = { onSongLongPress(song) },
-                                isSelected = isSelected,
-                                selectionIndex = if (isSelectionMode) getSelectionIndex(song.id) else null,
-                                isSelectionMode = isSelectionMode
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+/**
+ * Determines whether a list item is fully visible within the viewport, accounting for
+ * [beforeContentPadding] (e.g. top bars) and [afterContentPadding] (e.g. floating mini-player
+ * and bottom navigation bar).
+ */
+internal fun isItemFullyVisibleInViewport(
+    itemOffset: Int,
+    itemSize: Int,
+    viewportStartOffset: Int,
+    viewportEndOffset: Int,
+    beforeContentPadding: Int = 0,
+    afterContentPadding: Int = 0
+): Boolean {
+    val visibleStart = viewportStartOffset + beforeContentPadding
+    val visibleEnd = viewportEndOffset - afterContentPadding
+    if (visibleEnd <= visibleStart || itemSize <= 0) return false
+    return itemOffset >= visibleStart && (itemOffset + itemSize) <= visibleEnd
 }

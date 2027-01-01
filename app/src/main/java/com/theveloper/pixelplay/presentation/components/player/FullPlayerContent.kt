@@ -596,6 +596,7 @@ fun FullPlayerContent(
     val selectedRouteName = fullPlayerSlice.selectedRouteName
     val isBluetoothEnabled = fullPlayerSlice.isBluetoothEnabled
     val bluetoothName = fullPlayerSlice.bluetoothName
+    val approximateAudioOutput = rememberApproximateAudioOutput()
     val navigationBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val queueGestureBottomExclusion = maxOf(20.dp, navigationBarBottomInset + 8.dp)
     val queueGestureBottomExclusionPx = with(LocalDensity.current) {
@@ -610,7 +611,7 @@ fun FullPlayerContent(
     val bookmarkScope = rememberCoroutineScope()
     var showBookmarksSheet by remember { mutableStateOf(false) }
     var showSpectrumVisualizer by remember { mutableStateOf(false) }
-    var bookmarkDraft by remember { mutableStateOf<Pair<Song, Long>?>(null) }
+    var bookmarkDraft by rememberSaveable { mutableStateOf<BookmarkDraft?>(null) }
     val homePinsViewModel: com.theveloper.pixelplay.presentation.viewmodel.HomePinsViewModel = hiltViewModel()
     val pinnedSongIds by homePinsViewModel.pinnedSongIds.collectAsStateWithLifecycle()
     val equalizerEnabled by autoEqViewModel.equalizerEnabled.collectAsStateWithLifecycle()
@@ -1421,31 +1422,39 @@ fun FullPlayerContent(
                                         .collectAsStateWithLifecycle(initialValue = false)
                                     val sourceStatus by playerViewModel.playbackSourceStatus
                                         .collectAsStateWithLifecycle()
-                                    Text(
-                                        modifier = Modifier.padding(start = 18.dp),
-                                        text = when (sourceStatus.phase) {
-                                            com.theveloper.pixelplay.data.playback.SourceResolvePhase.RESOLVING,
-                                            com.theveloper.pixelplay.data.playback.SourceResolvePhase.SWITCHED,
-                                            com.theveloper.pixelplay.data.playback.SourceResolvePhase.FAILED ->
-                                                sourceStatus.message ?: stringResource(R.string.setcat_now_playing)
-                                            com.theveloper.pixelplay.data.playback.SourceResolvePhase.IDLE ->
-                                                if (isRoamingMode) {
-                                                    stringResource(R.string.player_roaming_mode_title)
-                                                } else {
-                                                    stringResource(R.string.setcat_now_playing)
-                                                }
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelLargeEmphasized,
-                                        fontWeight = FontWeight.SemiBold
+                                    val statusText = when (sourceStatus.phase) {
+                                        com.theveloper.pixelplay.data.playback.SourceResolvePhase.RESOLVING,
+                                        com.theveloper.pixelplay.data.playback.SourceResolvePhase.SWITCHED,
+                                        com.theveloper.pixelplay.data.playback.SourceResolvePhase.FAILED ->
+                                            sourceStatus.message ?: stringResource(R.string.setcat_now_playing)
+                                        com.theveloper.pixelplay.data.playback.SourceResolvePhase.IDLE ->
+                                            if (isRoamingMode) {
+                                                stringResource(R.string.player_roaming_mode_title)
+                                            } else {
+                                                stringResource(R.string.setcat_now_playing)
+                                            }
+                                    }
+                                    val sourceName = currentQueueSourceName.trim()
+                                    val showSource = sourceStatus.phase ==
+                                        com.theveloper.pixelplay.data.playback.SourceResolvePhase.IDLE &&
+                                        !isRoamingMode &&
+                                        sourceName.isNotEmpty() &&
+                                        sourceName != "None" &&
+                                        sourceName != "Current Context"
+                                    val topContentColor = LocalMaterialTheme.current.onPrimaryContainer
+                                    PlayingFromHeader(
+                                        sourceName = sourceName,
+                                        statusText = statusText,
+                                        showSource = showSource,
+                                        contentColor = topContentColor,
+                                        secondaryContentColor = topContentColor.copy(alpha = 0.72f),
                                     )
 
                                     if (currentSong != null && (currentSong.telegramChatId != null || currentSong.contentUriString.startsWith("telegram:"))) {
                                         Icon(
                                             imageVector = androidx.compose.material.icons.Icons.Rounded.Cloud,
                                             contentDescription = stringResource(R.string.presentation_batch_g_player_cd_cloud_stream),
-                                            tint = LocalMaterialTheme.current.onPrimaryContainer.copy(alpha = 0.6f),
+                                            tint = topContentColor.copy(alpha = 0.6f),
                                             modifier = Modifier.padding(start = 8.dp).size(16.dp)
                                         )
                                     }
@@ -1492,9 +1501,16 @@ fun FullPlayerContent(
                             //    lite 用户点投放 = 完全没反应（真机复现）。lite 下隐藏按钮，
                             //    播放列表按钮顺带补上左侧全圆角。
                             val castEnabled = com.theveloper.pixelplay.BuildConfig.GMS_ENABLED
-                            val showCastLabel = isCastConnecting || (isRemotePlaybackActive && selectedRouteName != null)
                             val isBluetoothActive =
                                 isBluetoothEnabled && !bluetoothName.isNullOrEmpty() && !isRemotePlaybackActive && !isCastConnecting
+                            // Always show a rough current output source (cast / Bluetooth / wired / USB / this phone).
+                            val showCastLabel = true
+                            val castButtonLabel = when {
+                                isCastConnecting -> stringResource(R.string.presentation_batch_g_player_connecting)
+                                isRemotePlaybackActive -> selectedRouteName ?: approximateAudioOutput.label
+                                isBluetoothActive -> bluetoothName ?: approximateAudioOutput.label
+                                else -> approximateAudioOutput.label
+                            }
                             val castIconPainter = when {
                                 isCastConnecting || isRemotePlaybackActive -> painterResource(R.drawable.rounded_cast_24)
                                 isBluetoothActive -> painterResource(R.drawable.rounded_bluetooth_24)
@@ -1558,11 +1574,7 @@ fun FullPlayerContent(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Spacer(Modifier.width(8.dp))
                                             AnimatedContent(
-                                                targetState = when {
-                                                    isCastConnecting -> stringResource(R.string.presentation_batch_g_player_connecting)
-                                                    isRemotePlaybackActive && selectedRouteName != null -> selectedRouteName
-                                                    else -> ""
-                                                },
+                                                targetState = castButtonLabel,
                                                 transitionSpec = {
                                                     fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(120))
                                                 },
@@ -1604,6 +1616,23 @@ fun FullPlayerContent(
                                 }
                             }
 
+                            if (!castEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(playerOnAccentColor.copy(alpha = 0.7f))
+                                        .padding(horizontal = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    ApproximateOutputChip(
+                                        output = approximateAudioOutput,
+                                        containerColor = Color.Transparent,
+                                        contentColor = playerAccentColor,
+                                    )
+                                }
+                            }
+
                             // Queue Button（广播电台播放时不显示：实时流没有播放列表）
                             if (!isRadioPlayback) {
                                 Box(
@@ -1611,9 +1640,9 @@ fun FullPlayerContent(
                                         .size(height = 42.dp, width = 50.dp)
                                         .clip(
                                             RoundedCornerShape(
-                                                topStart = if (castEnabled) 6.dp else 50.dp,
+                                                topStart = 6.dp,
                                                 topEnd = 50.dp,
-                                                bottomStart = if (castEnabled) 6.dp else 50.dp,
+                                                bottomStart = 6.dp,
                                                 bottomEnd = 50.dp
                                             )
                                         )
@@ -2187,7 +2216,16 @@ fun FullPlayerContent(
             },
             onAddBookmark = {
                 showPlayerMoreSheet = false
-                bookmarkDraft = song to currentPositionProvider().coerceAtLeast(0L)
+                val positionMs = currentPositionProvider().coerceAtLeast(0L)
+                bookmarkDraft = BookmarkDraft.of(
+                    song = song,
+                    timestampMs = positionMs,
+                    lyricLine = resolveLyricBookmarkTitle(
+                        lyrics = lyricsProvider(),
+                        timestampMs = positionMs,
+                        lyricsSyncOffsetMs = lyricsSyncOffset,
+                    ),
+                )
             },
             onOpenBookmarks = {
                 showPlayerMoreSheet = false
@@ -2209,12 +2247,11 @@ fun FullPlayerContent(
         )
     }
 
-    bookmarkDraft?.let { (draftSong, draftPosition) ->
+    bookmarkDraft?.let { draft ->
         AddBookmarkDialog(
-            song = draftSong,
-            timestampMs = draftPosition,
+            draft = draft,
             onSave = { title ->
-                bookmarksViewModel.addBookmark(draftSong, draftPosition, title)
+                bookmarksViewModel.addBookmark(draft, title)
                 bookmarkDraft = null
                 playerViewModel.sendToast("已添加书签")
             },
@@ -2223,13 +2260,9 @@ fun FullPlayerContent(
     }
 
     if (showSpectrumVisualizer) {
-        SpectrumVisualizerDialog(
-            song = song,
-            isPlaying = isPlayingProvider(),
-            onDismiss = { showSpectrumVisualizer = false },
-            onPrevious = onPrevious,
-            onPlayPause = onPlayPause,
-            onNext = onNext
+        com.theveloper.pixelplay.presentation.visualizer.VisualizerScreen(
+            onBackClick = { showSpectrumVisualizer = false },
+            playerViewModel = playerViewModel
         )
     }
 

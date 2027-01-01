@@ -30,12 +30,11 @@
          底色用 @color/pixelplay_background（values / values-night 各一份），深浅色自动解析。 -->
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <!-- 底色与 App 背景完全一致：启动画面 → Compose 首帧之间不会出现颜色跳变 -->
-        <item name="windowSplashScreenBackground">@color/pixelplay_background</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
         <!-- 直接不显示启动图标：系统启动画面只留纯色底，不再展示 App logo
              （品牌名称文字改由 MainActivity 的「浮出」文字层呈现，对齐原版 XiangsuPlayer） -->
-        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
         <!-- 图标内部动画时长取极小值：启动图标静态显示，首帧即交棒，避免拉长启动观感 -->
-        <item name="windowSplashScreenAnimationDuration">10</item>
         <item name="postSplashScreenTheme">@style/Theme.PixelPlay</item>
     </style>
 

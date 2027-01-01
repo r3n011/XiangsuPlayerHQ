@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
@@ -97,6 +96,7 @@ fun CacheManagementScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
         ) {
             SettingsSubsection(title = stringResource(R.string.setcat_storage_diagnostics)) {
@@ -143,17 +143,6 @@ fun CacheManagementScreen(
                     clearLabel = stringResource(R.string.cache_action_clear),
                     enabled = snapshot.lyricsCacheBytes > 0L,
                     onClear = { viewModel.clearLyricsCache() }
-                )
-                CacheRow(
-                    icon = Icons.Rounded.Article,
-                    title = stringResource(R.string.cache_logs_title),
-                    subtitle = stringResource(R.string.cache_logs_subtitle, fmt(snapshot.logBytes)),
-                    clearLabel = stringResource(R.string.cache_action_clear),
-                    enabled = snapshot.logBytes > 0L,
-                    onClear = {
-                        viewModel.clearLogs()
-                        Toast.makeText(context, R.string.cache_cleared, Toast.LENGTH_SHORT).show()
-                    }
                 )
             }
         }

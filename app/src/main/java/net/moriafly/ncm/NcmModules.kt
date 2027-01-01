@@ -31,6 +31,15 @@ import java.util.UUID
  *   song_detail.js         → songDetail(ids)
  *   user/account           → userAccount()
  */
+private fun hasUsableNcmUrl(body: Map<String, Any?>): Boolean {
+    val data = body["data"] as? List<*> ?: return false
+    for (item in data) {
+        val url = (item as? Map<*, *>)?.get("url") as? String
+        if (!url.isNullOrBlank()) return true
+    }
+    return false
+}
+
 internal object NcmModules {
 
     // ============================================================
@@ -74,18 +83,36 @@ internal object NcmModules {
         offset: Int = 0,
     ): Result<Map<String, Any?>> = withContext(Dispatchers.IO) {
         runCatching {
-            // 搜索沿用 weapi /api/search/get（新版 cloudsearch/pc 走 eapi，需 header 字段，
-            // 为稳妥起见搜索仍用 weapi，能稳定返回搜索结果）
-            val params = linkedMapOf(
+            // Prefer the maintained NeteaseCloudMusicApi cloudsearch endpoint (matching
+            // Goooler/NeteaseCloudMusicApi module/cloudsearch.js), which returns richer song
+            // metadata and stable cover fields. Fall back to the legacy search/get endpoint if
+            // the cloudsearch response is throttled or missing songs.
+            val cloudParams = linkedMapOf<String, Any>(
                 "s" to keyword,
                 "type" to type,
                 "limit" to limit,
                 "offset" to offset,
+                "total" to true,
             )
-            NcmRequest.weapi(
-                path = "/api/search/get",
-                params = params,
-            ).getOrThrow().body
+            val cloud = NcmRequest.weapi(
+                path = "/api/cloudsearch/pc",
+                params = cloudParams,
+            ).getOrNull()
+            val cloudSongs = ((cloud?.body?.get("result") as? Map<*, *>)?.get("songs") as? List<*>)
+            if (cloud != null && cloud.code == 200 && !cloudSongs.isNullOrEmpty()) {
+                cloud.body
+            } else {
+                val params = linkedMapOf<String, Any>(
+                    "s" to keyword,
+                    "type" to type,
+                    "limit" to limit,
+                    "offset" to offset,
+                )
+                NcmRequest.weapi(
+                    path = "/api/search/get",
+                    params = params,
+                ).getOrThrow().body
+            }
         }
     }
 
@@ -112,10 +139,36 @@ internal object NcmModules {
                 "encodeType" to encodeType,
             )
             if (level == "sky") params["immerseType"] = "c51"
-            NcmRequest.xeapi(
+
+            // The maintained API uses xeapi for song_url_v1; older eapi/weapi routes remain
+            // useful fallbacks when key registration or anti-crawler challenges fail.
+            val xeBody = NcmRequest.xeapi(
                 path = "/api/song/enhance/player/url/v1",
                 params = params,
-            ).getOrThrow().body
+            ).getOrNull()?.body
+            if (xeBody != null && hasUsableNcmUrl(xeBody)) return@runCatching xeBody
+
+            val eapiBody = NcmRequest.eapi(
+                path = "/api/song/enhance/player/url/v1",
+                params = params,
+            ).getOrNull()?.body
+            if (eapiBody != null && hasUsableNcmUrl(eapiBody)) return@runCatching eapiBody
+
+            val legacy = try {
+                NcmRequest.weapi(
+                    path = "/api/song/enhance/player/url/v1",
+                    params = params,
+                ).getOrThrow().body
+            } catch (t: Throwable) {
+                null
+            }
+            when {
+                legacy != null && hasUsableNcmUrl(legacy) -> legacy
+                legacy != null -> legacy
+                xeBody != null -> xeBody
+                eapiBody != null -> eapiBody
+                else -> error("song_url_v1 failed for ids=$ids")
+            }
         }
     }
 

@@ -256,6 +256,7 @@ class DualPlayerEngine @Inject constructor(
     private val onlineSourceResolver: com.theveloper.pixelplay.data.playback.OnlineSourceResolver,
     private val playbackUrlCache: com.theveloper.pixelplay.data.playback.PlaybackUrlCache,
     private val surroundDownmixPreferences: com.theveloper.pixelplay.data.preferences.PlaybackExtrasPreferences,
+    private val advancedEffectsController: com.theveloper.pixelplay.data.equalizer.AdvancedEffectsController,
 ) {
     private val telegramRepo: TelegramRepository get() = telegramRepository.get()
     private val telegramProxy: com.theveloper.pixelplay.data.telegram.TelegramStreamProxy
@@ -269,6 +270,22 @@ class DualPlayerEngine @Inject constructor(
     @Volatile
     private var surroundDownmixLevel: com.theveloper.pixelplay.data.preferences.SurroundDownmixLevel =
         com.theveloper.pixelplay.data.preferences.SurroundDownmixLevel.CLIP_SAFE
+
+    /** What every player sends to the output, for the full-screen visualizer. */
+    val visualizerTap = com.theveloper.pixelplay.data.service.player.visualizer.VisualizerTap()
+
+    @Volatile
+    private var visualizerActive = false
+
+    @Volatile
+    private var advancedEffectsActive = false
+
+    /** Owned by VisualizerSession: a visualizer is open and needs the PCM path. */
+    fun setVisualizerActive(active: Boolean) {
+        if (visualizerActive == active) return
+        visualizerActive = active
+        applyStreamingOffloadPreference()
+    }
     private companion object {
         private const val AUDIO_OFFLOAD_STALL_FALLBACK_MS = 4_000L
         /** 内部淡入起点：-60dB，听感为静音，同时避免触发依赖 volume == 0f 的暂停逻辑 */
@@ -306,6 +323,15 @@ class DualPlayerEngine @Inject constructor(
     private var scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     init {
+        scope.launch {
+            advancedEffectsController.settings.collect { settings ->
+                val active = settings.anyEnabled
+                if (active != advancedEffectsActive) {
+                    advancedEffectsActive = active
+                    applyStreamingOffloadPreference()
+                }
+            }
+        }
         scope.launch {
             surroundDownmixPreferences.surroundDownmixLevel.collect { surroundDownmixLevel = it }
         }
@@ -1972,6 +1998,12 @@ class DualPlayerEngine @Inject constructor(
 
         // Track retries per item to prevent infinite loops
         val mediaId = failingItem.mediaId
+        // Live radio streams reconnect on any transient network/codec reset; handle them
+        // before the generic timeout / max-retry paths so playback never stops or shows an error.
+        if (mediaId.startsWith("radio://")) {
+            triggerRadioRecovery(mediaId)
+            return
+        }
         val retries = mediaItemRetryCount.getOrDefault(mediaId, 0)
         if (retries >= MAX_RETRIES_PER_ITEM) {
             Timber.tag("DualPlayerEngine").e("Max retries ($MAX_RETRIES_PER_ITEM) reached for $mediaId. Skipping.")
@@ -2358,7 +2390,7 @@ class DualPlayerEngine @Inject constructor(
                             DefaultAudioSink.DefaultAudioProcessorChain(
                                 HiResSampleRateCapAudioProcessor(),
                                 SurroundDownmixProcessor { surroundDownmixLevel },
-                                com.theveloper.pixelplay.data.service.audioengine.HiFiEngineAudioProcessor().also {
+                                com.theveloper.pixelplay.data.service.audioengine.HiFiEngineAudioProcessor { advancedEffectsController.dspSettings }.also {
                                     hiFiEngineProcessor = it
                                     it.applyCrossfeed(crossfeedEnabled, crossfeedLevel, crossfeedMode)
                                     audioProcessorProvider.registerProcessor(it)
@@ -2371,12 +2403,13 @@ class DualPlayerEngine @Inject constructor(
                         )
                         .build()
                 }
-                return com.theveloper.pixelplay.data.service.audioengine.DirectUsbAudioSink(
+                val wrappedSink = com.theveloper.pixelplay.data.service.audioengine.DirectUsbAudioSink(
                     baseSink,
                     preferredOutputBytes = {
                         (audioEngineSettings.usbOutputBitDepth.value.bits / 8).coerceIn(2, 4)
                     },
                 )
+                return VisualizerAudioSink(wrappedSink, visualizerTap.newPlayerTap())
             }
 
             override fun buildVideoRenderers(
@@ -2472,6 +2505,14 @@ class DualPlayerEngine @Inject constructor(
                                     // 兜底：听书章节若未预解析，数据源层直接调酷狗官方 /v5/url
                                     resolveKugouAudioUriAsync(originalUri)
                                 }
+                                "cloud" -> {
+                                    // 搜索队列中的其余歌曲是 cloud://lx 占位，预解析错过/过期时
+                                    // 必须在数据源层解析，否则下一曲会以 cloud:// 直接打开而失败/无声。
+                                    resolveCloudLxUriAsync(originalUri)
+                                }
+                                "navidrome" -> resolveNavidromeUriAsync(originalUri)
+                                "jellyfin" -> resolveJellyfinUriAsync(originalUri)
+                                "gdrive" -> resolveGDriveUriAsync(originalUri)
                                 else -> null
                             }
                         } catch (e: Exception) {
@@ -2557,7 +2598,7 @@ class DualPlayerEngine @Inject constructor(
             setAudioAttributes(audioAttributes, false)
             val offloadPreferences = TrackSelectionParameters.AudioOffloadPreferences.Builder()
                 .setAudioOffloadMode(
-                    if (audioOffloadEnabled && !streamingModeEnabled &&
+                    if (audioOffloadEnabled && !streamingModeEnabled && !visualizerActive && !advancedEffectsActive &&
                         !audioEngineSettings.usbExclusiveModeEnabled.value
                     ) {
                         TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
@@ -2800,7 +2841,7 @@ class DualPlayerEngine @Inject constructor(
     }
 
     private fun applyStreamingOffloadPreference() {
-        val offloadEnabled = audioOffloadEnabled && !streamingModeEnabled
+        val offloadEnabled = audioOffloadEnabled && !streamingModeEnabled && !visualizerActive && !advancedEffectsActive
         val prefs = TrackSelectionParameters.AudioOffloadPreferences.Builder()
             .setAudioOffloadMode(
                 if (offloadEnabled) {
@@ -3172,17 +3213,30 @@ class DualPlayerEngine @Inject constructor(
         val songMid = (midUri.host ?: midUri.path?.removePrefix("/"))?.trim().orEmpty()
         if (songMid.isBlank()) return@withContext null
 
-        // ① 落雪 JS 引擎 tx 源（与网易云对齐：**JS 取流优先**）。
-        //    ⚡ 必须带上 `strMediaMid`（file.media_mid）—— tx 源的直链文件名是
-        //    `${档位}${strMediaMid}${后缀}`，缺了它绝大多数歌曲都会取不到直链。
-        if (lxJsEngine.awaitReady(10_000)) {
-            val mediaMid = runCatching { qqMusicRepository.getMediaMid(songMid) }.getOrNull()
+        val cacheQuality = musicQualityLxValue
+        // 0) 持久化直链缓存（此前由 JS 音源解析成功后写入）
+        playbackUrlCache.get(songMid, "tx", cacheQuality)?.let { cached ->
+            if (isUsableQqStream(cached)) {
+                return@withContext Uri.parse(cached)
+            }
+            playbackUrlCache.invalidateSource(songMid, "tx")
+        }
+
+        // 1) 落雪 JS 引擎 tx 源：唯一取链路径（不走任何内置/官方 vkey API）。
+        if (!lxJsEngine.isReady()) {
+            runCatching { lxJsEngine.awaitReady(8_000) }
+        }
+        if (lxJsEngine.isReady() && lxJsEngine.isSourceEnabled("tx")) {
+            val mediaMid = runCatching { qqMusicRepository.getMediaMid(songMid) }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: songMid
             val songMap = mapOf<String, Any?>(
                 "id" to songMid,
                 "vid" to songMid,
                 "songmid" to songMid,
                 "hash" to songMid,
-                "strMediaMid" to (mediaMid ?: songMid),
+                "strMediaMid" to mediaMid,
                 "source" to "tx"
             )
             val chain = (
@@ -3193,10 +3247,8 @@ class DualPlayerEngine @Inject constructor(
                 ).distinct()
             for (q in chain) {
                 val lxUrl = runCatching { lxJsEngine.getPlayUrl("tx", songMap, q) }.getOrNull()
-                val lxUsable = !lxUrl.isNullOrBlank() &&
-                    !isEncryptedLxStream(lxUrl) &&
-                    !isForeignPlaceholderStream("tx", lxUrl)
-                if (lxUsable) {
+                if (!lxUrl.isNullOrBlank() && isUsableQqStream(lxUrl)) {
+                    playbackUrlCache.put(songMid, "tx", cacheQuality, lxUrl, ttlMs = 10L * 60_000L)
                     android.util.Log.d(
                         "DualPlayerEngine",
                         "resolveQqMusicUri: lx tx 命中 songMid=$songMid mediaMid=$mediaMid quality=$q"
@@ -3206,14 +3258,23 @@ class DualPlayerEngine @Inject constructor(
             }
             android.util.Log.w(
                 "DualPlayerEngine",
-                "resolveQqMusicUri: lx tx 未命中 songMid=$songMid"
+                "resolveQqMusicUri: lx tx 未命中 songMid=$songMid mediaMid=$mediaMid"
             )
         } else {
             android.util.Log.w("DualPlayerEngine", "resolveQqMusicUri: 落雪引擎未就绪，跳过 lx tx 源")
         }
-        // ⚡ 取链只由落雪 JS 音源提供（不再兜底内置源/官方 vkey）
         android.util.Log.w("DualPlayerEngine", "resolveQqMusicUri: 所有链路均失败 songMid=$songMid")
         null
+    }
+
+    private fun isUsableQqStream(url: String?): Boolean {
+        val trimmed = url?.trim().orEmpty()
+        if (!trimmed.startsWith("http://", ignoreCase = true) &&
+            !trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            return false
+        }
+        return !isEncryptedLxStream(trimmed) && !isForeignPlaceholderStream("tx", trimmed)
     }
 
     /**

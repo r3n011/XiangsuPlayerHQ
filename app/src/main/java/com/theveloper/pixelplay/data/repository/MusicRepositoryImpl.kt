@@ -1408,6 +1408,14 @@ class MusicRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getLegacyRadioLibrarySongs(): List<Song> = withContext(Dispatchers.IO) {
+        musicDao.getLegacyRadioLibrarySongs().map { it.toSong() }
+    }
+
+    override suspend fun removeLegacyRadioLibrarySongs(): List<Song> = withContext(Dispatchers.IO) {
+        musicDao.deleteLegacyRadioLibrarySongs().map { it.toSong() }
+    }
+
     override fun getGenres(): Flow<List<Genre>> {
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,

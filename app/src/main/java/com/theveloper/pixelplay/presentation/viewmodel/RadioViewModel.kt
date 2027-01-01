@@ -11,8 +11,11 @@ import com.theveloper.pixelplay.data.radio.RadioStation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -41,6 +44,14 @@ class RadioViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(RadioUiState())
     val uiState: StateFlow<RadioUiState> = _uiState.asStateFlow()
+
+    /** 收藏的电台只保存在本地设置存储中，绝不写入媒体库数据库。 */
+    val favorites: StateFlow<List<RadioStation>> = repository.favorites
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val favoriteIds: StateFlow<Set<String>> = favorites
+        .map { list -> list.map { it.uuid }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     private var loadJob: Job? = null
 
@@ -132,6 +143,19 @@ class RadioViewModel @Inject constructor(
 
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
+    }
+
+    /** 切换收藏：写入 RadioLibraryStore（DataStore），不写入媒体库数据库。 */
+    fun toggleFavorite(station: RadioStation) {
+        viewModelScope.launch {
+            runCatching { repository.toggleFavorite(station) }
+                .onFailure { Timber.w(it, "RadioViewModel: 切换收藏失败") }
+        }
+    }
+
+    /** 播放电台时记录最近播放，并上报 Radio Browser 点击计数。 */
+    fun onStationStarted(station: RadioStation) {
+        repository.onStationStarted(station)
     }
 
     /** 播放电台时上报点击计数（后台执行，不阻塞 UI） */

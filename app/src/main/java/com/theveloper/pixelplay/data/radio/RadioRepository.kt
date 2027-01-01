@@ -86,6 +86,14 @@ class RadioRepository @Inject constructor(
 
     suspend fun toggleFavorite(station: RadioStation): Boolean = library.toggleFavorite(station)
 
+    suspend fun setFavorite(station: RadioStation, favorite: Boolean): Boolean =
+        library.setFavorite(station, favorite)
+
+    /** Full station record when it is known from favorites/recents, to avoid losing metadata. */
+    suspend fun knownStation(uuid: String): RadioStation? = library.knownStations()[uuid]
+
+    suspend fun favoritesOnce(): List<RadioStation> = library.favoritesOnce()
+
     suspend fun removeRecent(uuid: String) = library.removeRecent(uuid)
 
     /**

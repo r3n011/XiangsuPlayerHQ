@@ -93,13 +93,22 @@ class QqMusicRepository @Inject constructor(
     private val _isLoggedInFlow = MutableStateFlow(false)
     val isLoggedInFlow: StateFlow<Boolean> = _isLoggedInFlow.asStateFlow()
     private val inFlightSongUrlRequests = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<Result<String>>>()
-    private val lastSongUrlAttemptAtMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val songUrlRequestCooldownMs = 1500L
+    private val failedSongUrlAtMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val songUrlRequestFailureCooldownMs = 600L
+    private val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, CachedSongUrl>()
+    private val songUrlCacheTtlMs = 10L * 60 * 1000
+    private val mediaMidCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val mediaMidMissAtMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val mediaMidNegativeTtlMs = 30_000L
     private val qqSongUrlRequestMutex = Mutex()
     private val autoSyncMutex = Mutex()
     @Volatile
     private var lastGlobalSongUrlRequestAtMs = 0L
-    private val globalSongUrlRequestIntervalMs = 1100L
+
+    /** 只保留极小的并发间隔（避免瞬时请求风暴），不再人为延迟 1 秒+。 */
+    private val globalSongUrlRequestIntervalMs = 80L
+
+    private data class CachedSongUrl(val url: String, val atMs: Long)
 
     init {
         initFromSavedCookies()
@@ -284,43 +293,60 @@ class QqMusicRepository @Inject constructor(
      * 解析歌曲直链，按 [qualityPreference]（来自用户音质设置，如 "flac"/"320k"/"128k"）
      * 优先返回高音质直链；账号无对应权限时逐级回退，最终兜底默认 m4a 直链。
      */
-    suspend fun getSongUrl(songMid: String, qualityPreference: String? = null): Result<String> {
-        val now = System.currentTimeMillis()
-        val lastAttempt = lastSongUrlAttemptAtMs[songMid]
-        if (lastAttempt != null && now - lastAttempt < songUrlRequestCooldownMs) {
-            Timber.d("Skip QQ song URL retry due to cooldown: songMid=$songMid")
-            return Result.failure(IllegalStateException("QQ song URL request throttled"))
+    suspend fun getSongUrl(
+        songMid: String,
+        qualityPreference: String? = null,
+        allowLegacyFallback: Boolean = true,
+    ): Result<String> {
+        val cacheKey = songUrlCacheKey(songMid, qualityPreference)
+        songUrlCache[cacheKey]?.let { cached ->
+            if (System.currentTimeMillis() - cached.atMs < songUrlCacheTtlMs) {
+                Timber.d("QQ Music: song URL cache hit songMid=$songMid quality=$qualityPreference")
+                return Result.success(cached.url)
+            }
+            songUrlCache.remove(cacheKey)
         }
-        lastSongUrlAttemptAtMs[songMid] = now
 
-        inFlightSongUrlRequests[songMid]?.let {
-            return it.await()
+        // 并发请求同一首歌时先复用进行中的请求（预解析 / 数据源回退可能同时触发）
+        inFlightSongUrlRequests[songMid]?.let { return it.await() }
+
+        val now = System.currentTimeMillis()
+        failedSongUrlAtMs[songMid]?.let { failedAt ->
+            if (now - failedAt < songUrlRequestFailureCooldownMs) {
+                return Result.failure(IllegalStateException("QQ song URL request failed recently"))
+            }
         }
 
         val requestDeferred = CompletableDeferred<Result<String>>()
         val existing = inFlightSongUrlRequests.putIfAbsent(songMid, requestDeferred)
-        if (existing != null) {
-            return existing.await()
-        }
+        if (existing != null) return existing.await()
 
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val candidates = qqQualityCandidates(qualityPreference)
 
-                // ⚡ Step 1（对齐 lx-music）：先取 media_mid —— QQ 直链文件名是
-                //    `${档位前缀}${media_mid}${后缀}`（如 M500{media_mid}.mp3 / F000{media_mid}.flac），
-                //    以前用 songmid 拼 → 绝大多数歌曲拿不到 purl，这是「QQ 全部报错」的主因。
-                val mediaMid = api.getSongMediaMid(songMid)?.takeIf { it.isNotBlank() } ?: songMid
+                // 先取 media_mid（内存缓存，命中后零网络请求）
+                val mediaMid = getMediaMid(songMid) ?: songMid
 
-                // ⚡ Step 2：一次请求探测整条候选链（免签名 vkey 优先，失败自动回退旧签名链路）
+                // 一次请求探测整条候选链（免签名 vkey；必要时才回退旧签名链路）
                 val filenames = candidates.map { "${it.code}$mediaMid${it.ext}" }
-                val hit = pickPurl(requestPurls(songMid, filenames, candidates.first().code), filenames)
+                val purls = requestPurls(
+                    songMid = songMid,
+                    filenames = filenames,
+                    quality = candidates.first().code,
+                    allowLegacyFallback = allowLegacyFallback,
+                )
+                val hit = pickPurl(purls, filenames)
                 if (hit != null) {
                     Timber.d("QQ Music: resolved ${purlCode(hit)} for songMid=$songMid (mediaMid=$mediaMid)")
                     return@runCatching normalizePurl(hit)
                 }
 
-                // ⚡ Step 3：候选链全空时回退旧链路（默认档 purl + 从中还原 media_mid 再试一次）
+                if (!allowLegacyFallback) {
+                    throw IllegalStateException("No unsigned playable URL for songMid=$songMid")
+                }
+
+                // 候选链全空时回退旧链路（默认档 purl + 从中还原 media_mid 再试一次）
                 val defaultPurl = requestPurlLegacy(songMid)
                 if (defaultPurl.isBlank()) {
                     throw IllegalStateException("No playable URL for songMid=$songMid (all qualities empty)")
@@ -329,7 +355,12 @@ class QqMusicRepository @Inject constructor(
                 if (fallbackMediaMid.isNotBlank() && fallbackMediaMid != mediaMid) {
                     val retryNames = candidates.map { "${it.code}$fallbackMediaMid${it.ext}" }
                     val retryHit = pickPurl(
-                        requestPurls(songMid, retryNames, candidates.first().code),
+                        requestPurls(
+                            songMid = songMid,
+                            filenames = retryNames,
+                            quality = candidates.first().code,
+                            allowLegacyFallback = allowLegacyFallback,
+                        ),
                         retryNames
                     )
                     if (retryHit != null) {
@@ -341,11 +372,19 @@ class QqMusicRepository @Inject constructor(
                 normalizePurl(defaultPurl)
             }
         }
-
+        result.onSuccess { url ->
+            failedSongUrlAtMs.remove(songMid)
+            songUrlCache[cacheKey] = CachedSongUrl(url, System.currentTimeMillis())
+        }.onFailure {
+            failedSongUrlAtMs[songMid] = System.currentTimeMillis()
+        }
         requestDeferred.complete(result)
         inFlightSongUrlRequests.remove(songMid, requestDeferred)
         return result
     }
+
+    private fun songUrlCacheKey(songMid: String, qualityPreference: String?): String =
+        "$songMid|${qualityPreference?.trim()?.lowercase().orEmpty()}"
 
     /** 在响应里挑出第一个「真实返回的非空 purl」（优先文件名精确匹配，其次按位置）。 */
     private fun pickPurl(purls: List<QqPurl>, filenames: List<String>): String? =
@@ -363,8 +402,23 @@ class QqMusicRepository @Inject constructor(
      *    lx 的 tx 源签名是 `musicUrl({ songmid, strMediaMid }, quality)`，
      *    缺了 strMediaMid 大多数歌曲会失败。
      */
-    suspend fun getMediaMid(songMid: String): String? =
-        runCatching { api.getSongMediaMid(songMid) }.getOrNull()
+    suspend fun getMediaMid(songMid: String): String? {
+        mediaMidCache[songMid]?.let { return it }
+        val now = System.currentTimeMillis()
+        mediaMidMissAtMs[songMid]?.let { missedAt ->
+            if (now - missedAt < mediaMidNegativeTtlMs) return null
+        }
+        val mid = runCatching { api.getSongMediaMid(songMid) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+        if (mid != null) {
+            mediaMidCache[songMid] = mid
+            mediaMidMissAtMs.remove(songMid)
+        } else {
+            mediaMidMissAtMs[songMid] = now
+        }
+        return mid
+    }
 
     /** 全局请求节流，避免高频 vkey 请求触发风控。 */
     private suspend fun throttleSongUrlRequest() {
@@ -405,10 +459,16 @@ class QqMusicRepository @Inject constructor(
      * 一次请求多个候选 filename：免签名 vkey 优先，全空时回退签名链路。
      * 无权限的档位在响应中表现为空 purl。
      */
-    private suspend fun requestPurls(songMid: String, filenames: List<String>, quality: String?): List<QqPurl> {
+    private suspend fun requestPurls(
+        songMid: String,
+        filenames: List<String>,
+        quality: String?,
+        allowLegacyFallback: Boolean = true,
+    ): List<QqPurl> {
         if (filenames.isEmpty()) return emptyList()
         val unsigned = requestPurlsUnsigned(songMid, filenames)
         if (unsigned.any { it.purl.isNotBlank() }) return unsigned
+        if (!allowLegacyFallback) return unsigned
         // ⚡ 匿名态跳过签名链路（同 requestPurlLegacy 的理由）
         if (!api.hasPlaybackCredential()) {
             Timber.d("QQ Music: 无播放凭据，跳过签名 vkey 链路 songMid=$songMid")

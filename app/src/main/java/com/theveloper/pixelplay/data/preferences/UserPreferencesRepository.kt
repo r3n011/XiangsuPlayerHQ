@@ -22,6 +22,7 @@ import com.theveloper.pixelplay.data.model.FolderSource
 import com.theveloper.pixelplay.data.model.LyricsSourcePreference
 import com.theveloper.pixelplay.data.model.PlaybackQueueSnapshot
 import com.theveloper.pixelplay.data.model.Playlist
+import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.model.SortOption
 import com.theveloper.pixelplay.data.model.StorageFilter
 import com.theveloper.pixelplay.data.model.TransitionSettings
@@ -263,6 +264,11 @@ class UserPreferencesRepository @Inject constructor(
         val HOME_CARD_ORDER = stringPreferencesKey("home_card_order")
         val HOME_CARD_HIDDEN = stringSetPreferencesKey("home_card_hidden")
         val HOME_PINNED_SONG_IDS = stringSetPreferencesKey("home_pinned_song_ids")
+        val HOME_PINNED_SONG_SNAPSHOTS = stringPreferencesKey("home_pinned_song_snapshots")
+        val HOME_PINS = stringSetPreferencesKey("home_pins")
+        val ARTIST_ALBUMS_COLLAPSED_BY_DEFAULT = booleanPreferencesKey("artist_albums_collapsed_by_default")
+        val GROUP_LOCAL_ALBUMS_BY_TITLE = booleanPreferencesKey("group_local_albums_by_title")
+        val PLAYLIST_SEARCH_ENABLED = booleanPreferencesKey("playlist_search_enabled")
         val HOME_TOP_STYLE = stringPreferencesKey("home_top_style")
         val PLAYER_COVER_STYLE = stringPreferencesKey("player_cover_style")
         val PLAYER_THEME_PREFERENCE = stringPreferencesKey("player_theme_preference_v2")
@@ -824,18 +830,132 @@ class UserPreferencesRepository @Inject constructor(
 
     // ─── 首页置顶歌曲（media pins）──────────────────────────────────────────
 
+    val playlistSearchEnabledFlow: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[PreferencesKeys.PLAYLIST_SEARCH_ENABLED] ?: true
+    }
+
+    suspend fun setPlaylistSearchEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.PLAYLIST_SEARCH_ENABLED] = enabled }
+    }
+
+    val homePinsFlow: Flow<Set<HomePin>> = dataStore.data.map { prefs ->
+        prefs[PreferencesKeys.HOME_PINS].orEmpty().mapNotNull { encoded ->
+            val sep = encoded.indexOf(':')
+            if (sep <= 0) return@mapNotNull null
+            val id = encoded.substring(sep + 1)
+            when (encoded.substring(0, sep)) {
+                "song" -> HomePin.Song(id)
+                "album" -> id.toLongOrNull()?.let(HomePin::Album)
+                "playlist" -> HomePin.Playlist(id)
+                else -> null
+            }
+        }.toSet()
+    }
+
+    suspend fun setHomePinned(pin: HomePin, pinned: Boolean) {
+        val encoded = when (pin) {
+            is HomePin.Song -> "song:" + pin.id
+            is HomePin.Album -> "album:" + pin.id
+            is HomePin.Playlist -> "playlist:" + pin.id
+        }
+        dataStore.edit { prefs ->
+            val current = prefs[PreferencesKeys.HOME_PINS].orEmpty().toMutableSet()
+            if (pinned) current.add(encoded) else current.remove(encoded)
+            if (current.isEmpty()) prefs.remove(PreferencesKeys.HOME_PINS)
+            else prefs[PreferencesKeys.HOME_PINS] = current
+
+            // Keep the legacy song-id pin store in sync when the unified HomePin API is used.
+            if (pin is HomePin.Song) {
+                val ids = prefs[PreferencesKeys.HOME_PINNED_SONG_IDS].orEmpty().toMutableSet()
+                if (pinned) ids.add(pin.id) else ids.remove(pin.id)
+                if (ids.isEmpty()) prefs.remove(PreferencesKeys.HOME_PINNED_SONG_IDS)
+                else prefs[PreferencesKeys.HOME_PINNED_SONG_IDS] = ids
+                if (!pinned) {
+                    val snapshots = decodeHomePinnedSnapshots(prefs[PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS])
+                        .filterNot { it.id == pin.id }
+                    if (snapshots.isEmpty()) prefs.remove(PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS)
+                    else prefs[PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS] = json.encodeToString(snapshots)
+                }
+            }
+        }
+    }
+
+    val artistAlbumsCollapsedByDefaultFlow: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[PreferencesKeys.ARTIST_ALBUMS_COLLAPSED_BY_DEFAULT] ?: false
+    }
+
+    suspend fun setArtistAlbumsCollapsedByDefault(collapsed: Boolean) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.ARTIST_ALBUMS_COLLAPSED_BY_DEFAULT] = collapsed }
+    }
+
+    val groupLocalAlbumsByTitleFlow: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[PreferencesKeys.GROUP_LOCAL_ALBUMS_BY_TITLE] ?: false
+    }
+
+    suspend fun setGroupLocalAlbumsByTitle(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.GROUP_LOCAL_ALBUMS_BY_TITLE] = enabled }
+    }
+
     val homePinnedSongIdsFlow: Flow<Set<String>> =
         pref { it[PreferencesKeys.HOME_PINNED_SONG_IDS] ?: emptySet() }
 
+    val homePinnedSongSnapshotsFlow: Flow<List<HomePinnedSongSnapshot>> =
+        pref { it[PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS]?.let(::decodeHomePinnedSnapshots).orEmpty() }
+
+    private fun decodeHomePinnedSnapshots(raw: String?): List<HomePinnedSongSnapshot> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString<List<HomePinnedSongSnapshot>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
     suspend fun setHomePinnedSongIds(ids: Set<String>) {
-        dataStore.edit { it[PreferencesKeys.HOME_PINNED_SONG_IDS] = ids }
+        dataStore.edit { preferences ->
+            if (ids.isEmpty()) {
+                preferences.remove(PreferencesKeys.HOME_PINNED_SONG_IDS)
+                preferences.remove(PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS)
+            } else {
+                preferences[PreferencesKeys.HOME_PINNED_SONG_IDS] = ids
+                val snapshots = decodeHomePinnedSnapshots(preferences[PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS])
+                    .filter { it.id in ids }
+                if (snapshots.isEmpty()) preferences.remove(PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS)
+                else preferences[PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS] = json.encodeToString(snapshots)
+            }
+        }
+    }
+
+    suspend fun toggleHomePinnedSong(song: Song) {
+        dataStore.edit { preferences ->
+            val currentIds = preferences[PreferencesKeys.HOME_PINNED_SONG_IDS] ?: emptySet()
+            val currentSnapshots = decodeHomePinnedSnapshots(
+                preferences[PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS]
+            )
+            val isRemoving = song.id in currentIds
+            val newIds = if (isRemoving) currentIds - song.id else currentIds + song.id
+            val newSnapshots = if (isRemoving) {
+                currentSnapshots.filterNot { it.id == song.id }
+            } else {
+                currentSnapshots.filterNot { it.id == song.id } + song.toHomePinnedSnapshot()
+            }
+            if (newIds.isEmpty()) preferences.remove(PreferencesKeys.HOME_PINNED_SONG_IDS)
+            else preferences[PreferencesKeys.HOME_PINNED_SONG_IDS] = newIds
+            if (newSnapshots.isEmpty()) preferences.remove(PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS)
+            else preferences[PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS] = json.encodeToString(newSnapshots)
+        }
     }
 
     suspend fun toggleHomePinnedSong(songId: String) {
         dataStore.edit { preferences ->
             val current = preferences[PreferencesKeys.HOME_PINNED_SONG_IDS] ?: emptySet()
+            val isRemoving = songId in current
             preferences[PreferencesKeys.HOME_PINNED_SONG_IDS] =
-                if (songId in current) current - songId else current + songId
+                if (isRemoving) current - songId else current + songId
+            if (isRemoving) {
+                val snapshots = decodeHomePinnedSnapshots(
+                    preferences[PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS]
+                ).filterNot { it.id == songId }
+                if (snapshots.isEmpty()) preferences.remove(PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS)
+                else preferences[PreferencesKeys.HOME_PINNED_SONG_SNAPSHOTS] = json.encodeToString(snapshots)
+            }
         }
     }
 

@@ -115,7 +115,7 @@ fun AnnualReportScreen(
             payload != null && payload.totalPlays > 0 -> {
                 AnnualReportWebView(
                     json = state.json,
-                    year = year,
+                    year = payload.year,
                     modifier = Modifier.fillMaxSize()
                 ) { reportWebViewHolder.value = it }
             }
@@ -129,14 +129,16 @@ fun AnnualReportScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = stringResource(R.string.annual_empty_title, year),
-                        color = ComposeColor(0xFFF4F1E8),
+                        text = state.error?.let { "年度报告加载失败" }
+                            ?: stringResource(R.string.annual_empty_title, year),
+                        color = ComposeColor(0xFF4A4038),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = stringResource(R.string.annual_empty_subtitle),
-                        color = ComposeColor(0xFF8E8E93),
+                        text = state.error?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.annual_empty_subtitle),
+                        color = ComposeColor(0xFF7A6A5E),
                         fontSize = 12.sp
                     )
                     Spacer(Modifier.height(6.dp))

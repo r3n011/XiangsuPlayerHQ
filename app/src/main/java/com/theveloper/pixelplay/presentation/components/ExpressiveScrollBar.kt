@@ -7,6 +7,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -242,6 +245,40 @@ private fun quickJumpPanelHeight(count: Int, maxHeight: Dp): Dp {
     val desired = Dp((26f * count.coerceAtLeast(1)).coerceIn(140f, 560f))
     val cap = (maxHeight - Dp(24f)).coerceAtLeast(Dp(120f))
     return desired.coerceAtMost(cap)
+}
+
+/** Less than the height of any row [rememberScrollbarInset] is used with. */
+private val ScrollbarInsetRowHeight = 48.dp
+
+/**
+ * More columns than any window gives the adaptive grids of playlists and folders. Dividing by it
+ * gives the least number of lines [rememberScrollbarInset] can count on.
+ */
+internal const val AdaptiveGridMaxColumns = 20
+
+/**
+ * Room at the end of a list for [ExpressiveScrollBar]. The bar only exists once the list can scroll,
+ * which is known a frame after the first layout. With so many rows that they cannot fit the window
+ * the room is there from the first frame; otherwise the rows slide when it turns out to be needed.
+ *
+ * @param rowCount the lines of a grid, or fewer when their number isn't known yet.
+ */
+@Composable
+fun rememberScrollbarInset(
+    listState: ScrollableState,
+    rowCount: Int,
+    shown: Dp,
+    hidden: Dp = 0.dp
+): PaddingValues {
+    val canScroll by remember(listState) {
+        derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+    }
+    val cannotFit = ScrollbarInsetRowHeight * rowCount > LocalWindowInfo.current.containerDpSize.height
+    val inset = animateDpAsState(
+        targetValue = if (LocalShowScrollbar.current && (cannotFit || canScroll)) shown else hidden,
+        label = "scrollbarInset"
+    )
+    return remember(inset) { DeferredPaddingValues(end = { inset.value }) }
 }
 
 @Composable

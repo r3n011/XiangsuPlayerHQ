@@ -104,11 +104,14 @@ fun MultiSelectionBottomSheet(
     onPlayAll: () -> Unit,
     onAddToQueue: () -> Unit,
     onPlayNext: () -> Unit,
+    onPlayLast: (() -> Unit)? = null,
     onAddToPlaylist: () -> Unit,
     onToggleLikeAll: (shouldLike: Boolean) -> Unit,
     onShareAll: () -> Unit,
-    onDeleteAll: (activity: Activity, onResult: (Boolean) -> Unit) -> Unit,
+    onDeleteAll: (activity: Activity) -> Unit,
+    onHideAll: (() -> Unit)? = null,
     onBatchEdit: () -> Unit,
+    onSelectBetween: (() -> Unit)? = null,
     /** 批量下载：仅当选中项里存在在线歌曲时由调用方传入，本地歌曲由调用方过滤 */
     onDownloadAll: (() -> Unit)? = null
 ) {
@@ -492,9 +495,8 @@ fun MultiSelectionBottomSheet(
                                 onClick = {
                                     val activity = (context as? Activity)
                                     if (activity != null) {
-                                        onDeleteAll(activity) { success ->
-                                            if (success) onDismiss()
-                                        }
+                                        onDeleteAll(activity)
+                                        onDismiss()
                                     }
                                 }
                             ) {

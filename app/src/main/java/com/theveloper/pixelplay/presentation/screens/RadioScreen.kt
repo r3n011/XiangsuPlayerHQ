@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,8 +32,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -76,6 +80,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -90,11 +95,14 @@ import com.theveloper.pixelplay.data.radio.RadioStation
 import com.theveloper.pixelplay.data.radio.RadioStationMedia
 import com.theveloper.pixelplay.presentation.components.ExpressiveScrollBar
 import com.theveloper.pixelplay.presentation.components.MiniPlayerHeight
+import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.RadioMode
 import com.theveloper.pixelplay.presentation.viewmodel.RadioViewModel
 import com.theveloper.pixelplay.ui.theme.LocalShowScrollbar
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * 网络广播页面（radio-browser.info）
@@ -108,6 +116,32 @@ fun RadioScreen(
     viewModel: RadioViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val favoriteStreamUrls = remember(favorites) {
+        favorites.map { it.streamUrl }.filter { it.isNotBlank() }.toSet()
+    }
+    val currentStationUuid by remember(playerViewModel) {
+        playerViewModel.stablePlayerState
+            .map { RadioStationMedia.stationUuid(it.currentSong?.id) }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = null)
+
+    val playStation: (RadioStation) -> Unit = remember(viewModel, playerViewModel) {
+        { station ->
+            viewModel.onStationStarted(station)
+            playerViewModel.playUrl(
+                url = station.streamUrl,
+                title = station.name,
+                artist = station.country.orEmpty().ifBlank { "Radio" },
+                cover = station.favicon.orEmpty(),
+                songId = RadioStationMedia.mediaId(station.uuid),
+                mimeType = if (station.isHls) {
+                    androidx.media3.common.MimeTypes.APPLICATION_M3U8
+                } else null
+            )
+        }
+    }
 
     var keyword by remember { mutableStateOf("") }
     var showCountrySheet by remember { mutableStateOf(false) }
@@ -270,6 +304,25 @@ fun RadioScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (favorites.isNotEmpty() && !isSearching) {
+                                    item(
+                                        key = "radio_favorites_header",
+                                        contentType = "radio_favorites_header"
+                                    ) {
+                                        RadioFavoritesHeader(count = favorites.size)
+                                    }
+                                    item(
+                                        key = "radio_favorites_row",
+                                        contentType = "radio_favorites_row"
+                                    ) {
+                                        RadioFavoritesRow(
+                                            favorites = favorites,
+                                            currentStationUuid = currentStationUuid,
+                                            onPlay = playStation,
+                                            onToggleFavorite = viewModel::toggleFavorite
+                                        )
+                                    }
+                                }
                                 items(
                                     items = uiState.stations,
                                     key = { it.uuid }
@@ -277,19 +330,10 @@ fun RadioScreen(
                                     RadioStationCard(
                                         station = station,
                                         playerViewModel = playerViewModel,
-                                        onClick = {
-                                            viewModel.reportClick(station.uuid)
-                                            playerViewModel.playUrl(
-                                                url = station.streamUrl,
-                                                title = station.name,
-                                                artist = station.country.orEmpty().ifBlank { "Radio" },
-                                                cover = station.favicon.orEmpty(),
-                                                songId = RadioStationMedia.mediaId(station.uuid),
-                                                mimeType = if (station.isHls) {
-                                                    androidx.media3.common.MimeTypes.APPLICATION_M3U8
-                                                } else null
-                                            )
-                                        }
+                                        isFavorite = station.uuid in favoriteIds ||
+                                            (station.streamUrl.isNotBlank() && station.streamUrl in favoriteStreamUrls),
+                                        onToggleFavorite = { viewModel.toggleFavorite(station) },
+                                        onClick = { playStation(station) }
                                     )
                                 }
                             }
@@ -673,19 +717,168 @@ private fun RadioStation.toSong(): Song = Song(
 private fun RadioStationCard(
     station: RadioStation,
     playerViewModel: PlayerViewModel,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onClick: () -> Unit
 ) {
     val song = remember(station) { station.toSong() }
 
-    // 与媒体库歌曲标签一致的显示效果：不显示电台图标和收藏按钮
+    // 与媒体库歌曲标签一致的显示效果：不显示电台图标，保留收藏红心（写入电台收藏而非媒体库）
     // 未选中时用 surfaceContainerHigh 背景，在 surfaceContainerLow 容器上清晰可见
     LibraryPlaybackAwareSongItem(
         song = song,
         playerViewModel = playerViewModel,
         containerColorOverride = MaterialTheme.colorScheme.surfaceContainerHigh,
         showMoreOptionsButton = false,
+        showFavoriteButton = true,
+        isFavorite = isFavorite,
+        onFavoriteClick = onToggleFavorite,
         onClick = onClick
     )
+}
+
+@Composable
+private fun RadioFavoritesHeader(count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Favorite,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = stringResource(R.string.radio_favorites_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun RadioFavoritesRow(
+    favorites: List<RadioStation>,
+    currentStationUuid: String?,
+    onPlay: (RadioStation) -> Unit,
+    onToggleFavorite: (RadioStation) -> Unit
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp)
+    ) {
+        items(favorites, key = { it.uuid }) { station ->
+            RadioFavoriteTile(
+                station = station,
+                isCurrent = station.uuid == currentStationUuid,
+                onClick = { onPlay(station) },
+                onToggleFavorite = { onToggleFavorite(station) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun RadioFavoriteTile(
+    station: RadioStation,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = if (isCurrent) colors.secondaryContainer else colors.surfaceContainerHigh,
+        contentColor = if (isCurrent) colors.onSecondaryContainer else colors.onSurface,
+        modifier = Modifier.width(112.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        if (isCurrent) colors.primaryContainer else colors.surfaceContainerHighest
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Radio,
+                    contentDescription = null,
+                    tint = if (isCurrent) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    modifier = Modifier.size(34.dp)
+                )
+                if (!station.favicon.isNullOrBlank()) {
+                    SmartImage(
+                        model = station.favicon,
+                        contentDescription = station.name,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceContainerLow.copy(alpha = 0.9f))
+                        .clickable(onClick = onToggleFavorite),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = stringResource(R.string.radio_unfavorite),
+                        tint = colors.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                if (isCurrent) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.primary)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.radio_live_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onPrimary
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = station.name,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
 
 @Composable

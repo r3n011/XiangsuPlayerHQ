@@ -62,6 +62,9 @@ internal fun Lyrics.toLyricKSong(durationMs: Long): LyricSong {
                     begin = tokenBegin,
                     end = maxOf(tokenBegin + 1L, tokenEnd.coerceAtMost(end)),
                     text = word.word,
+                    // Preserve the word boundary spaces that the LRC/YRC parser stores on
+                    // startsNewWord instead of keeping whitespace inside each word token.
+                    spaceAfter = words.getOrNull(wi + 1)?.startsNewWord == true,
                 )
             }
             LyricLine(

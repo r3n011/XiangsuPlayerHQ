@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_eq_title">设备 EQ</string>
+    <string name="device_eq_entry_subtitle">自动记录连接过的设备，并为每个设备自动切换 EQ 预设</string>
+    <string name="device_eq_screen_subtitle">连接过的音频设备会自动记录。为每个设备选择需要的 EQ 预设，连接时自动切换并弹出通知。</string>
+    <string name="device_eq_current_device">当前输出：%1$s</string>
+    <string name="device_eq_no_device">未连接设备</string>
+    <string name="device_eq_no_device_desc">未连接外部音频设备时使用（手机扬声器 / 听筒）</string>
+    <string name="device_eq_connected_now">当前已连接</string>
+    <string name="device_eq_last_connected">上次连接：%1$s</string>
+    <string name="device_eq_recorded_devices">已记录的设备</string>
+    <string name="device_eq_preset_none">未配置 EQ 预设</string>
+    <string name="device_eq_preset_assigned">自动切换预设：%1$s</string>
+    <string name="device_eq_auto_switch_cd">连接时自动切换</string>
+    <string name="device_eq_picker_title">选择 EQ 预设</string>
+    <string name="device_eq_picker_hint">连接该设备并成为当前输出时，会自动应用所选预设。</string>
+    <string name="device_eq_picker_none">不自动切换</string>
+    <string name="device_eq_type_bluetooth">蓝牙音频设备</string>
+    <string name="device_eq_type_wired">有线耳机</string>
+    <string name="device_eq_type_usb">USB 音频设备</string>
+    <string name="device_eq_type_hearing_aid">助听设备</string>
+    <string name="device_eq_type_digital">HDMI / 数字音频</string>
+    <string name="device_eq_type_other">音频设备</string>
+    <string name="device_eq_notification_channel">设备 EQ 自动切换</string>
+    <string name="device_eq_notification_channel_desc">连接到已绑定 EQ 预设的设备时显示通知。</string>
+    <string name="device_eq_notification_title">已连接 %1$s</string>
+    <string name="device_eq_notification_title_no_device">音频设备已断开</string>
+    <string name="device_eq_notification_text">已自动切换 EQ 预设：%1$s</string>
+</resources>

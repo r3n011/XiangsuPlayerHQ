@@ -1,31 +1,42 @@
-@file:OptIn(
-    androidx.compose.foundation.ExperimentalFoundationApi::class,
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
-    androidx.compose.foundation.layout.ExperimentalLayoutApi::class
-)
+@file:OptIn(ExperimentalFoundationApi::class)
 
 package com.theveloper.pixelplay.presentation.screens
 
+import com.theveloper.pixelplay.presentation.components.AppAlertDialog
+import com.theveloper.pixelplay.ui.theme.rememberDisplayFont
+
 import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,9 +45,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -44,16 +58,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Sort
@@ -61,950 +75,1660 @@ import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.size.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.navigation.NavController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.database.AudioBookmarkEntity
 import com.theveloper.pixelplay.data.model.Song
-import com.theveloper.pixelplay.presentation.components.PixelAlertDialog
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.theveloper.pixelplay.presentation.components.AppModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.CollapsibleCommonTopBar
+import com.theveloper.pixelplay.presentation.components.ExpressiveBackButton
+import com.theveloper.pixelplay.presentation.components.CollapsibleTopBarState
+import com.theveloper.pixelplay.presentation.components.CollapsingCoverBackdrop
+import com.theveloper.pixelplay.presentation.components.CoverStatusBarScrim
+import com.theveloper.pixelplay.presentation.components.rememberCollapsibleTopBarState
+import com.theveloper.pixelplay.presentation.components.rememberLastShown
+import com.theveloper.pixelplay.presentation.components.screenContentPadding
+import com.theveloper.pixelplay.presentation.components.MiniPlayerHeight
+import com.theveloper.pixelplay.presentation.components.PlayerSheetAwareBackHandler
+import com.theveloper.pixelplay.presentation.components.ReportPageColor
+import com.theveloper.pixelplay.presentation.components.ScreenWrapper
+import com.theveloper.pixelplay.presentation.components.SheetTitle
 import com.theveloper.pixelplay.presentation.components.SmartImage
-import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
+import com.theveloper.pixelplay.presentation.components.rememberArtworkTargetSize
+import com.theveloper.pixelplay.presentation.components.rememberModalSheetState
+import com.theveloper.pixelplay.presentation.components.rememberSheetCloser
+import com.theveloper.pixelplay.presentation.navigation.Screen
+import com.theveloper.pixelplay.presentation.navigation.navigateSafely
+import com.theveloper.pixelplay.presentation.navigation.rememberBackAction
 import com.theveloper.pixelplay.presentation.viewmodel.AudioBookmarksViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
-import com.theveloper.pixelplay.presentation.viewmodel.formatBookmarkTime
+import com.theveloper.pixelplay.ui.theme.GenreThemeUtils
+import com.theveloper.pixelplay.ui.theme.LocalPixelPlayerDarkTheme
+import com.theveloper.pixelplay.ui.theme.RoundedSans
+import com.theveloper.pixelplay.ui.theme.withPresetSurfaces
+import com.theveloper.pixelplay.ui.theme.appCornerShape
+import com.theveloper.pixelplay.utils.albumLabel
+import com.theveloper.pixelplay.utils.artistLabel
+import com.theveloper.pixelplay.utils.foldedNameOrder
+import com.theveloper.pixelplay.utils.titleLabel
+import coil.size.Size
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlinx.coroutines.launch
 
-private enum class BookmarkSortMode(val labelRes: Int) {
-    MOST_MOMENTS(R.string.audio_bookmarks_sort_most_moments),
-    RECENT(R.string.audio_bookmarks_sort_recent),
-    TITLE(R.string.audio_bookmarks_sort_title),
-}
-
-private data class BookmarkFolder(
-    val song: Song,
-    val bookmarks: List<AudioBookmarkEntity>,
-)
-
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun AudioBookmarksScreen(
-    bookmarksViewModel: AudioBookmarksViewModel,
+    navController: NavController,
     playerViewModel: PlayerViewModel,
-    onDismiss: () -> Unit,
+    onOpenSidebar: () -> Unit,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    bookmarksViewModel: AudioBookmarksViewModel = hiltViewModel()
 ) {
     val bookmarks by bookmarksViewModel.allBookmarks.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
     val songIds = remember(bookmarks) { bookmarks.map { it.songId }.distinct() }
     val loadedSongs by remember(songIds) { bookmarksViewModel.observeSongs(songIds) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val allFolders = remember(bookmarks, loadedSongs) {
-        buildBookmarkFolders(bookmarks, loadedSongs)
+    val bookmarkSongs = remember(bookmarks, loadedSongs) {
+        buildBookmarkSongList(bookmarks, loadedSongs)
     }
-    var query by rememberSaveable { mutableStateOf("") }
-    var sortMode by rememberSaveable { mutableStateOf(BookmarkSortMode.MOST_MOMENTS) }
-    var openFolderSongId by rememberSaveable { mutableStateOf<String?>(null) }
-
-    val folders = remember(allFolders, query, sortMode) {
-        val normalized = query.trim().lowercase(Locale.getDefault())
-        val filtered = if (normalized.isEmpty()) allFolders else allFolders.filter { folder ->
-            folder.song.title.lowercase().contains(normalized) ||
-                folder.song.displayArtist.lowercase().contains(normalized) ||
-                folder.song.album.lowercase().contains(normalized) ||
-                folder.bookmarks.any {
-                    it.title.lowercase().contains(normalized) ||
-                        it.songTitle.lowercase().contains(normalized) ||
-                        it.artistName.lowercase().contains(normalized) ||
-                        formatBookmarkTime(it.timestampMs).lowercase().contains(normalized)
-                }
-        }
-        when (sortMode) {
-            BookmarkSortMode.MOST_MOMENTS -> filtered.sortedWith(
-                compareByDescending<BookmarkFolder> { it.bookmarks.size }
-                    .thenByDescending { it.bookmarks.maxOfOrNull { b -> b.createdTime } ?: 0L }
-                    .thenBy { it.song.title.lowercase() }
-            )
-            BookmarkSortMode.RECENT -> filtered.sortedWith(
-                compareByDescending<BookmarkFolder> { it.bookmarks.maxOfOrNull { b -> b.createdTime } ?: 0L }
-                    .thenByDescending { it.bookmarks.size }
-                    .thenBy { it.song.title.lowercase() }
-            )
-            BookmarkSortMode.TITLE -> filtered.sortedBy { it.song.title.lowercase() }
-        }
+    val rawFolders = remember(bookmarks, bookmarkSongs, query) {
+        buildAudioBookmarkFolders(bookmarks, bookmarkSongs, query)
     }
+    var sortMode by rememberSaveable { mutableStateOf(BookmarkFolderSortMode.MostMoments) }
+    val folders = remember(rawFolders, sortMode) {
+        sortAudioBookmarkFolders(rawFolders, sortMode)
+    }
+    // A bookmark loses its song when the file is re-indexed under a new id, or when a backup is
+    // restored before the library was scanned; move those onto the song's current id.
+    LaunchedEffect(Unit) { bookmarksViewModel.relinkOrphanedBookmarks() }
+    val isMiniplayerVisible by playerViewModel.hasCurrentSongState.collectAsStateWithLifecycle()
 
-    val openFolder = openFolderSongId?.let { id -> allFolders.firstOrNull { it.song.id == id } }
-    if (openFolder != null) {
-        BackHandler(onBack = { openFolderSongId = null })
-        AudioBookmarkFolderView(
-            folder = openFolder,
-            playerViewModel = playerViewModel,
-            onBack = { openFolderSongId = null },
-            onRename = bookmarksViewModel::renameBookmark,
-            onDelete = bookmarksViewModel::deleteBookmark,
-            onDeleteMany = bookmarksViewModel::deleteBookmarks,
+    ScreenWrapper(
+        navController = navController,
+        playerViewModel = playerViewModel,
+        animatedVisibilityScope = animatedVisibilityScope
+    ) {
+        val listState = rememberLazyListState()
+        val coroutineScope = rememberCoroutineScope()
+        val motionScheme = remember { MotionScheme.expressive() }
+        var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
+        val floatingControlsLift = animateDpAsState(
+            targetValue = if (isMiniplayerVisible) MiniPlayerHeight else 0.dp,
+            animationSpec = motionScheme.defaultSpatialSpec(),
+            label = "BookmarkFloatingControlsLift"
         )
-        return
-    }
+        val statusBarTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val topBarHeight = statusBarTopInset + 78.dp
+        val isListScrolled by remember(listState) {
+            derivedStateOf {
+                listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+            }
+        }
 
-    BackHandler(onBack = onDismiss)
+        // Only jump to the top when the query or sort actually changes. A plain
+        // LaunchedEffect(query, sortMode) also runs when the screen re-enters composition after
+        // returning from a bookmark folder, which wiped the restored scroll position.
+        var appliedQuery by rememberSaveable { mutableStateOf(query) }
+        var appliedSortMode by rememberSaveable { mutableStateOf(sortMode) }
+        LaunchedEffect(query, sortMode) {
+            if (query == appliedQuery && sortMode == appliedSortMode) return@LaunchedEffect
+            appliedQuery = query
+            appliedSortMode = sortMode
+            if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+                listState.scrollToItem(0)
+            }
+        }
+
+        // Long-press a folder to start selecting; while any is selected, taps toggle instead
+        // of opening. Selected ids that a search or deletion hides are dropped.
+        val haptics = LocalHapticFeedback.current
+        var selectedSongIds by remember { mutableStateOf(emptySet<String>()) }
+        val selection = remember(selectedSongIds, folders) {
+            val visibleIds = folders.mapTo(HashSet()) { it.song.id }
+            selectedSongIds.filterTo(LinkedHashSet()) { it in visibleIds }
+        }
+        val isSelecting = selection.isNotEmpty()
+        var confirmDeleteSelection by remember { mutableStateOf(false) }
+        // Nothing to sort, filter or scroll while there are no bookmarks at all.
+        val showActionMenu = !isSelecting && bookmarks.isNotEmpty()
+
+        // Back collapses the FAB menu before leaving the screen. Registered before the
+        // selection handler so clearing a selection still wins when both could apply.
+        PlayerSheetAwareBackHandler(
+            coordinator = playerViewModel.playerSheetBackCoordinator,
+            enabled = fabMenuExpanded && showActionMenu
+        ) {
+            fabMenuExpanded = false
+        }
+
+        PlayerSheetAwareBackHandler(
+            coordinator = playerViewModel.playerSheetBackCoordinator,
+            enabled = isSelecting
+        ) {
+            selectedSongIds = emptySet()
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = topBarHeight + 12.dp,
+                    bottom = 176.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (folders.isEmpty()) {
+                    item {
+                        BookmarksEmptyState(
+                            title = stringResource(
+                                if (query.isBlank()) {
+                                    R.string.audio_bookmarks_empty_title
+                                } else {
+                                    R.string.audio_bookmarks_no_results_title
+                                }
+                            ),
+                            subtitle = stringResource(
+                                if (query.isBlank()) {
+                                    R.string.audio_bookmarks_empty_subtitle
+                                } else {
+                                    R.string.audio_bookmarks_no_results_subtitle
+                                }
+                            )
+                        )
+                    }
+                } else {
+                    itemsIndexed(
+                        items = folders,
+                        key = { _, folder -> folder.song.id },
+                        contentType = { _, _ -> "bookmark_folder" }
+                    ) { index, folder ->
+                        val folderId = folder.song.id
+                        BookmarkFolderCard(
+                            folder = folder,
+                            visualIndex = index,
+                            playerViewModel = playerViewModel,
+                            selected = folderId in selection,
+                            onClick = {
+                                if (isSelecting) {
+                                    selectedSongIds = selection.toggled(folderId)
+                                } else {
+                                    navController.navigateSafely(Screen.AudioBookmarkFolder.createRoute(folderId))
+                                }
+                            },
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                selectedSongIds = selection.toggled(folderId)
+                            },
+                            modifier = Modifier
+                                .animateItem(
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null,
+                                    placementSpec = motionScheme.fastSpatialSpec()
+                                )
+                                .padding(horizontal = 18.dp)
+                        )
+                    }
+                }
+                item {
+                    Spacer(Modifier.height(30.dp))
+                }
+            }
+
+            val shownSelectionSize = rememberLastShown(selection.size.takeIf { isSelecting }) ?: 0
+            AnimatedContent(
+                targetState = isSelecting,
+                transitionSpec = {
+                    fadeIn(motionScheme.fastEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec())
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .height(topBarHeight),
+                label = "BookmarkTopBar"
+            ) { showsSelection ->
+                if (showsSelection) {
+                    BookmarkSelectionTopBar(
+                        selectedCount = shownSelectionSize,
+                        allSelected = shownSelectionSize == folders.size,
+                        onClose = { selectedSongIds = emptySet() },
+                        onToggleSelectAll = {
+                            selectedSongIds = if (selection.size == folders.size) {
+                                emptySet()
+                            } else {
+                                folders.mapTo(LinkedHashSet()) { it.song.id }
+                            }
+                        },
+                        onDelete = { confirmDeleteSelection = true }
+                    )
+                } else {
+                    BookmarkKeepSearchTopBar(
+                        query = query,
+                        onQueryChange = { query = it },
+                        isRaised = isListScrolled || query.isNotBlank(),
+                        onNavigationClick = rememberBackAction(navController, onRoot = onOpenSidebar),
+                        onClearQuery = { query = "" }
+                    )
+                }
+            }
+
+            if (fabMenuExpanded && showActionMenu) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(10f)
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            fabMenuExpanded = false
+                        }
+                )
+            }
+
+            if (showActionMenu) {
+                BookmarkActionFabMenu(
+                    expanded = fabMenuExpanded,
+                    sortMode = sortMode,
+                    hasQuery = query.isNotBlank(),
+                    canScrollToTop = isListScrolled,
+                    onExpandedChange = { fabMenuExpanded = it },
+                    onSortModeChange = { selectedMode ->
+                        sortMode = selectedMode
+                        fabMenuExpanded = false
+                    },
+                    onClearFilter = {
+                        query = ""
+                        fabMenuExpanded = false
+                    },
+                    onScrollToTop = {
+                        fabMenuExpanded = false
+                        coroutineScope.launch { listState.animateScrollToItem(0) }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .zIndex(11f)
+                        .navigationBarsPadding()
+                        .offset { IntOffset(0, -floatingControlsLift.value.roundToPx()) }
+                        .padding(end = 20.dp, bottom = 14.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .height(48.dp)
+                    .background(
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.surface
+                            )
+//                            colorStops = arrayOf(
+//                                0.0f to Color.Transparent,
+//                                0.2f to Color.Transparent,
+//                                0.8f to MaterialTheme.colorScheme.surfaceContainerLowest,
+//                                1.0f to MaterialTheme.colorScheme.surfaceContainerLowest
+//                            )
+                        )
+                    )
+            ) {
+
+            }
+        }
+
+        if (confirmDeleteSelection && isSelecting) {
+            val doomedFolders = folders.filter { it.song.id in selection }
+            val doomedIds = doomedFolders.flatMap { folder -> folder.bookmarks.map { it.id } }
+            ConfirmDeleteBookmarksDialog(
+                title = pluralStringResource(
+                    R.plurals.audio_bookmarks_delete_folders_title,
+                    doomedFolders.size,
+                    doomedFolders.size
+                ),
+                message = pluralStringResource(
+                    R.plurals.audio_bookmarks_delete_folders_message,
+                    doomedIds.size,
+                    doomedIds.size
+                ),
+                onDismiss = { confirmDeleteSelection = false },
+                onConfirm = {
+                    confirmDeleteSelection = false
+                    selectedSongIds = emptySet()
+                    bookmarksViewModel.deleteBookmarks(doomedIds)
+                }
+            )
+        }
+    }
+}
+
+private fun <T> Set<T>.toggled(id: T): Set<T> =
+    if (id in this) this - id else this + id
+
+@Composable
+fun AudioBookmarkFolderScreen(
+    songId: String,
+    navController: NavController,
+    playerViewModel: PlayerViewModel,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    bookmarksViewModel: AudioBookmarksViewModel = hiltViewModel()
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
+    val bookmarks by bookmarksViewModel.allBookmarks.collectAsStateWithLifecycle()
+    val songBookmarks = remember(bookmarks, songId) {
+        bookmarks.filter { it.songId == songId }.sortedByDescending { it.createdTime }
+    }
+    val loadedSongs by remember(songId) { bookmarksViewModel.observeSongs(listOf(songId)) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val song = remember(songBookmarks, loadedSongs, songId) {
+        loadedSongs.firstOrNull() ?: songBookmarks.firstOrNull()?.toFallbackSong() ?: Song.emptySong().copy(id = songId)
+    }
+    var actionsBookmark by remember { mutableStateOf<AudioBookmarkEntity?>(null) }
+    var renamingBookmark by remember { mutableStateOf<AudioBookmarkEntity?>(null) }
+    val cueCopiedMessage = stringResource(R.string.audio_bookmarks_cue_copied)
+
+    // Same gesture as the folder list: long-press a moment to select, then taps toggle.
     val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    var selectedSongIds by remember { mutableStateOf(emptySet<String>()) }
-    val selection = remember(selectedSongIds, folders) {
-        val visible = folders.mapTo(HashSet()) { it.song.id }
-        selectedSongIds.filterTo(LinkedHashSet()) { it in visible }
+    var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
+    val selection = remember(selectedIds, songBookmarks) {
+        val existingIds = songBookmarks.mapTo(HashSet()) { it.id }
+        selectedIds.filterTo(LinkedHashSet()) { it in existingIds }
     }
     val isSelecting = selection.isNotEmpty()
-    var confirmDelete by remember { mutableStateOf(false) }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
-    var fabMenuExpanded by remember { mutableStateOf(false) }
-    val isScrolled by remember {
-        androidx.compose.runtime.derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-        }
-    }
+    var confirmDeleteSelection by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+    ScreenWrapper(
+        navController = navController,
+        playerViewModel = playerViewModel,
+        animatedVisibilityScope = animatedVisibilityScope
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = statusBarHeight + 132.dp,
-                bottom = 176.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PlayerSheetAwareBackHandler(
+            coordinator = playerViewModel.playerSheetBackCoordinator,
+            enabled = isSelecting
         ) {
-            if (folders.isEmpty()) {
-                item {
-                    BookmarkEmptyState(
-                        title = stringResource(
-                            if (query.isBlank()) R.string.audio_bookmarks_empty_title
-                            else R.string.audio_bookmarks_no_results_title
-                        ),
-                        subtitle = stringResource(
-                            if (query.isBlank()) R.string.audio_bookmarks_empty_subtitle
-                            else R.string.audio_bookmarks_no_results_subtitle
-                        ),
-                    )
-                }
-            } else {
-                itemsIndexed(folders, key = { _, f -> f.song.id }) { index, folder ->
-                    BookmarkFolderCard(
-                        folder = folder,
-                        index = index,
-                        selected = folder.song.id in selection,
-                        onClick = {
-                            if (isSelecting) {
-                                selectedSongIds = if (folder.song.id in selection) selection - folder.song.id else selection + folder.song.id
-                            } else {
-                                openFolderSongId = folder.song.id
-                            }
-                        },
-                        onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedSongIds = if (folder.song.id in selection) selection - folder.song.id else selection + folder.song.id
-                        },
-                        modifier = Modifier.padding(horizontal = 18.dp),
-                    )
-                }
-            }
+            selectedIds = emptySet()
         }
 
-        // Top bar (normal or selection)
-        Box(modifier = Modifier.fillMaxWidth()) {
-            if (isSelecting) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .statusBarsPadding()
-                            .fillMaxWidth()
-                            .height(72.dp)
-                            .padding(horizontal = 8.dp),
-                    ) {
-                        IconButton(onClick = { selectedSongIds = emptySet() }) {
-                            Icon(Icons.Rounded.Close, stringResource(R.string.audio_bookmarks_cd_close_actions))
-                        }
-                        Text(
-                            text = stringResource(R.string.audio_bookmarks_selected_count, selection.size),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = {
-                            selectedSongIds = if (selection.size == folders.size) emptySet()
-                            else folders.mapTo(LinkedHashSet()) { it.song.id }
-                        }) {
-                            Icon(Icons.Rounded.SelectAll, null)
-                        }
-                        IconButton(onClick = { confirmDelete = true }) {
-                            Icon(
-                                Icons.Rounded.Delete,
-                                stringResource(R.string.audio_bookmarks_cd_delete_selected),
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
-                        .statusBarsPadding()
-                        .padding(top = 8.dp, bottom = 8.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .padding(horizontal = 8.dp),
-                    ) {
-                        FilledIconButton(
-                            onClick = onDismiss,
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.auth_cd_back))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.audio_bookmarks_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box {
-                            IconButton(onClick = { sortMenuExpanded = true }) {
-                                Icon(Icons.Rounded.Sort, stringResource(R.string.audio_bookmarks_sort_title_label))
-                            }
-                            DropdownMenu(
-                                expanded = sortMenuExpanded,
-                                onDismissRequest = { sortMenuExpanded = false },
-                            ) {
-                                BookmarkSortMode.entries.forEach { mode ->
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(mode.labelRes)) },
-                                        leadingIcon = {
-                                            Icon(
-                                                if (mode == sortMode) Icons.Rounded.Check
-                                                else when (mode) {
-                                                    BookmarkSortMode.MOST_MOMENTS -> Icons.Rounded.Bookmark
-                                                    BookmarkSortMode.RECENT -> Icons.Rounded.AccessTime
-                                                    BookmarkSortMode.TITLE -> Icons.Rounded.SortByAlpha
-                                                },
-                                                null,
-                                            )
-                                        },
-                                        onClick = {
-                                            sortMode = mode
-                                            sortMenuExpanded = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text(stringResource(R.string.audio_bookmarks_search_placeholder)) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        trailingIcon = {
-                            if (query.isNotBlank()) {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Rounded.Close, null)
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(26.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .height(52.dp),
-                    )
-                }
-            }
+        val lazyListState = rememberLazyListState()
+        val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val topBarState = rememberCollapsibleTopBarState(
+            lazyListState = lazyListState,
+            minHeight = 64.dp + statusBarHeight,
+            maxHeight = 300.dp
+        )
+        val density = LocalDensity.current
+        val windowWidth = LocalWindowInfo.current.containerDpSize.width
+        val headerImageRequestSize = remember(windowWidth, density.density) {
+            Size(
+                width = with(density) { windowWidth.roundToPx() },
+                height = with(density) { 300.dp.roundToPx() }
+            )
         }
+        val songScheme = rememberBookmarkCardColorScheme(song, playerViewModel).withPresetSurfaces()
 
-        if (fabMenuExpanded) {
+        MaterialTheme(colorScheme = songScheme) {
+            ReportPageColor(MaterialTheme.colorScheme.surface)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f))
-                    .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        indication = null,
-                    ) { fabMenuExpanded = false }
-            )
-        }
-        if (!isSelecting && bookmarks.isNotEmpty()) {
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = 20.dp),
+                    .nestedScroll(topBarState.nestedScrollConnection)
+                    .background(MaterialTheme.colorScheme.surface)
             ) {
-                if (fabMenuExpanded) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = 4.dp,
-                    ) {
-                        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            BookmarkSortMode.entries.forEach { mode ->
-                                BookmarkFabAction(
-                                    label = stringResource(mode.labelRes),
-                                    icon = when (mode) {
-                                        BookmarkSortMode.MOST_MOMENTS -> Icons.Rounded.Bookmark
-                                        BookmarkSortMode.RECENT -> Icons.Rounded.AccessTime
-                                        BookmarkSortMode.TITLE -> Icons.Rounded.SortByAlpha
-                                    },
-                                    selected = mode == sortMode,
-                                    onClick = {
-                                        sortMode = mode
-                                        fabMenuExpanded = false
-                                    },
-                                )
-                            }
-                            if (query.isNotBlank()) {
-                                BookmarkFabAction(
-                                    label = stringResource(R.string.audio_bookmarks_clear_filter),
-                                    icon = Icons.Rounded.Close,
-                                    selected = false,
-                                    onClick = { query = ""; fabMenuExpanded = false },
-                                )
-                            }
-                            if (isScrolled) {
-                                BookmarkFabAction(
-                                    label = stringResource(R.string.audio_bookmarks_back_to_top),
-                                    icon = Icons.Rounded.KeyboardArrowUp,
-                                    selected = false,
-                                    onClick = {
-                                        fabMenuExpanded = false
-                                        scope.launch { listState.animateScrollToItem(0) }
-                                    },
-                                )
-                            }
+                LazyColumn(
+                    state = lazyListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = screenContentPadding(topBar = topBarState, top = 14.dp, bottom = 128.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (songBookmarks.isEmpty()) {
+                        item(key = "empty_bookmark_folder") {
+                            BookmarksEmptyState(
+                                title = stringResource(R.string.audio_bookmarks_folder_empty_title),
+                                subtitle = stringResource(R.string.audio_bookmarks_folder_empty_subtitle)
+                            )
                         }
-                    }
-                }
-                FilledIconButton(
-                    onClick = { fabMenuExpanded = !fabMenuExpanded },
-                    modifier = Modifier.size(56.dp),
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Icon(Icons.Rounded.Tune, stringResource(R.string.audio_bookmarks_cd_open_actions))
-                }
-            }
-        }
-    }
+                    } else {
+                        item(key = "bookmark_folder_count") {
+                            BookmarkFolderSectionHeader(
+                                bookmarkCount = songBookmarks.size,
+                                modifier = Modifier
+                                    .animateItem(fadeInSpec = null, fadeOutSpec = null)
+                                    .padding(horizontal = 20.dp, vertical = 2.dp)
+                            )
+                        }
 
-    if (confirmDelete && isSelecting) {
-        val doomedFolders = folders.filter { it.song.id in selection }
-        val doomedIds = doomedFolders.flatMap { f -> f.bookmarks.map { it.id } }
-        PixelAlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = {
-                Text(
-                    pluralStringResource(
-                        R.plurals.audio_bookmarks_delete_folders_title,
-                        doomedFolders.size,
-                        doomedFolders.size,
-                    )
-                )
-            },
-            text = {
-                Text(
-                    pluralStringResource(
-                        R.plurals.audio_bookmarks_delete_folders_message,
-                        doomedIds.size,
-                        doomedIds.size,
-                    )
-                )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    confirmDelete = false
-                    selectedSongIds = emptySet()
-                    bookmarksViewModel.deleteBookmarks(doomedIds)
-                }) { Text(stringResource(R.string.audio_bookmarks_delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
-}
-
-@Composable
-private fun BookmarkEmptyState(title: String, subtitle: String) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 72.dp),
-    ) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(72.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Bookmark, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun BookmarkFolderCard(
-    folder: BookmarkFolder,
-    index: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val cardShape = RoundedCornerShape(30.dp)
-    val gradient = remember(colors) {
-        Brush.linearGradient(listOf(colors.primaryContainer, colors.surfaceContainerLow, colors.tertiaryContainer))
-    }
-    Surface(
-        modifier = modifier.fillMaxWidth().heightIn(min = 154.dp),
-        shape = cardShape,
-        color = colors.surfaceContainerLow,
-        contentColor = colors.onSurface,
-        tonalElevation = 1.dp,
-        border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, colors.primary)
-        else androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(cardShape)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .background(gradient),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Column(
-                    modifier = Modifier.width(96.dp).heightIn(min = 128.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    SmartImage(
-                        model = folder.song.albumArtUriString,
-                        contentDescription = null,
-                        targetSize = Size(240, 240),
-                        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 6.dp, bottomStart = 6.dp),
-                        modifier = Modifier.fillMaxWidth().height(86.dp),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
-                        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomEnd = 18.dp, bottomStart = 18.dp),
-                        color = colors.primary,
-                        contentColor = colors.onPrimary,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(Icons.Rounded.Bookmark, null, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = folder.bookmarks.size.toString(),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
+                        items(
+                            items = songBookmarks,
+                            key = { it.id },
+                            contentType = { "bookmark_moment" }
+                        ) { bookmark ->
+                            BookmarkMomentCard(
+                                bookmark = bookmark,
+                                selectionMode = isSelecting,
+                                selected = bookmark.id in selection,
+                                onPlay = {
+                                    if (isSelecting) {
+                                        selectedIds = selection.toggled(bookmark.id)
+                                    } else {
+                                        playerViewModel.playSongAtPosition(songId, bookmark.timestampMs)
+                                    }
+                                },
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selectedIds = selection.toggled(bookmark.id)
+                                },
+                                onMoreClick = { actionsBookmark = bookmark },
+                                modifier = Modifier
+                                    .animateItem(fadeInSpec = null, fadeOutSpec = null)
+                                    .padding(horizontal = 20.dp)
                             )
                         }
                     }
                 }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+
+                BookmarkFolderTopBar(
+                    song = song,
+                    bookmarkCount = songBookmarks.size,
+                    state = topBarState,
+                    headerImageRequestSize = headerImageRequestSize,
+                    onBackClick = rememberBackAction(navController)
+                )
+
+                val shownSelectionSize = rememberLastShown(selection.size.takeIf { isSelecting }) ?: 0
+                AnimatedVisibility(
+                    visible = isSelecting,
+                    enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .zIndex(12f)
+                        .height(statusBarHeight + 78.dp)
                 ) {
-                    Text(
-                        text = folder.song.title.ifBlank { stringResource(R.string.unknown_song_title) },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val artist = folder.song.displayArtist.ifBlank { stringResource(R.string.unknown_artist) }
-                    val album = folder.song.album
-                    Text(
-                        text = listOf(artist, album).filter { it.isNotBlank() }.joinToString(" - "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        folder.bookmarks.take(3).forEach { bookmark ->
-                            Surface(
-                                shape = CircleShape,
-                                color = colors.surface.copy(alpha = 0.72f),
-                                contentColor = colors.onSurface,
-                            ) {
-                                Text(
-                                    text = formatBookmarkTime(bookmark.timestampMs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    maxLines = 1,
-                                )
+                    BookmarkSelectionTopBar(
+                        selectedCount = shownSelectionSize,
+                        allSelected = shownSelectionSize == songBookmarks.size,
+                        onClose = { selectedIds = emptySet() },
+                        onToggleSelectAll = {
+                            selectedIds = if (selection.size == songBookmarks.size) {
+                                emptySet()
+                            } else {
+                                songBookmarks.mapTo(LinkedHashSet()) { it.id }
                             }
-                        }
-                    }
+                        },
+                        onDelete = { confirmDeleteSelection = true }
+                    )
                 }
             }
-            if (selected) {
-                Box(
-                    modifier = Modifier.matchParentSize().background(colors.primary.copy(alpha = 0.12f))
+
+            if (confirmDeleteSelection && isSelecting) {
+                ConfirmDeleteBookmarksDialog(
+                    title = pluralStringResource(
+                        R.plurals.audio_bookmarks_delete_moments_title,
+                        selection.size,
+                        selection.size
+                    ),
+                    message = stringResource(R.string.audio_bookmarks_delete_moments_message),
+                    onDismiss = { confirmDeleteSelection = false },
+                    onConfirm = {
+                        confirmDeleteSelection = false
+                        val doomedIds = selection.toList()
+                        selectedIds = emptySet()
+                        bookmarksViewModel.deleteBookmarks(doomedIds)
+                    }
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 20.dp, top = 20.dp)
-                        .size(28.dp)
-                        .background(colors.primary, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.Check,
-                        stringResource(R.string.audio_bookmarks_cd_selected),
-                        tint = colors.onPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+            }
+
+            actionsBookmark?.let { bookmark ->
+                BookmarkMomentActionsBottomSheet(
+                    bookmark = bookmark,
+                    onDismiss = { actionsBookmark = null },
+                    onRename = { renamingBookmark = bookmark },
+                    onCopyCue = {
+                        val cueText = "${bookmark.title} - ${formatBookmarkTime(bookmark.timestampMs)}"
+                        coroutineScope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Bookmark cue", cueText)))
+                        }
+                        Toast.makeText(context, cueCopiedMessage, Toast.LENGTH_SHORT).show()
+                    },
+                    onDelete = { bookmarksViewModel.deleteBookmark(bookmark.id) }
+                )
+            }
+
+            renamingBookmark?.let { bookmark ->
+                RenameBookmarkDialog(
+                    bookmark = bookmark,
+                    onDismiss = { renamingBookmark = null },
+                    onRename = { title ->
+                        renamingBookmark = null
+                        bookmarksViewModel.renameBookmark(bookmark.id, title)
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BookmarkFabAction(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun BookmarkFolderTopBar(
+    song: Song,
+    bookmarkCount: Int,
+    state: CollapsibleTopBarState,
+    headerImageRequestSize: Size,
+    onBackClick: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Icon(icon, null, modifier = Modifier.size(20.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        }
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val artistName = artistLabel(song.displayArtist).ifBlank { stringResource(R.string.unknown_artist) }
+    val subtitle = "$artistName - ${bookmarkMomentCount(bookmarkCount)}"
+
+    CollapsingCoverBackdrop(state) {
+        SmartImage(
+            model = song.albumArtUriString,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            targetSize = headerImageRequestSize,
+            allowHardware = true,
+            crossfadeDurationMillis = 0,
+            placeHolderBackgroundColor = MaterialTheme.colorScheme.primaryContainer
+        )
     }
+    CoverStatusBarScrim()
+    CollapsibleCommonTopBar(
+        title = song.title.ifBlank { stringResource(R.string.audio_bookmarks_title) },
+        state = state,
+        subtitle = subtitle,
+        onBackClick = onBackClick,
+        containerColor = surfaceColor,
+        expandedTitleStartPadding = 24.dp,
+        expandedTitleEndPadding = 28.dp,
+        expandedTitleHeight = 116.dp,
+        titleStyle = MaterialTheme.typography.headlineMedium.copy(
+            fontFamily = RoundedSans,
+            fontWeight = FontWeight.SemiBold,
+            textGeometricTransform = TextGeometricTransform(scaleX = 1.04f)
+        ),
+        titleFontSizeRange = 30.sp to 18.sp,
+        maxLines = 2,
+        collapsedMaxLines = 1,
+        expandedSubtitleMaxLines = 2,
+        subtitleAlpha = { 1f },
+        syncStatusBarWithContainer = false
+    )
 }
 
-private fun buildBookmarkFolders(
-    bookmarks: List<AudioBookmarkEntity>,
-    songs: List<Song>,
-): List<BookmarkFolder> {
-    if (bookmarks.isEmpty()) return emptyList()
-    val bySong = bookmarks.groupBy { it.songId }.mapValues { (_, list) -> list.sortedByDescending { it.createdTime } }
-    val songMap = songs.associateBy { it.id }
-    return bySong.map { (songId, values) ->
-        val song = songMap[songId] ?: run {
-            val sample = values.first()
-            Song.emptySong().copy(
-                id = songId,
-                title = sample.songTitle,
-                artist = sample.artistName,
-                albumArtUriString = sample.albumArtUri,
+@Composable
+private fun BookmarkFolderSectionHeader(
+    bookmarkCount: Int,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.audio_bookmarks_saved_moments),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = bookmarkMomentCount(bookmarkCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        BookmarkFolder(song, values)
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ) {
+            Text(
+                text = bookmarkCount.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            )
+        }
     }
 }
 
 @Composable
-private fun AudioBookmarkFolderView(
-    folder: BookmarkFolder,
-    playerViewModel: PlayerViewModel,
-    onBack: () -> Unit,
-    onRename: (Long, String) -> Unit,
-    onDelete: (Long) -> Unit,
-    onDeleteMany: (Collection<Long>) -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
-    val song = folder.song
-    val bookmarks = folder.bookmarks
-    var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
-    val selection = remember(selectedIds, bookmarks) {
-        val existing = bookmarks.mapTo(HashSet()) { it.id }
-        selectedIds.filterTo(LinkedHashSet()) { it in existing }
-    }
-    val isSelecting = selection.isNotEmpty()
-    var confirmDelete by remember { mutableStateOf(false) }
-    var actionBookmark by remember { mutableStateOf<AudioBookmarkEntity?>(null) }
-    var renamingBookmark by remember { mutableStateOf<AudioBookmarkEntity?>(null) }
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+private fun bookmarkMomentCount(count: Int): String =
+    pluralStringResource(R.plurals.audio_bookmarks_moment_count, count, count)
 
-    BackHandler(onBack = onBack)
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = statusBarHeight + 188.dp, bottom = 80.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+private enum class BookmarkFolderSortMode(
+    @StringRes val labelRes: Int,
+    val icon: ImageVector
+) {
+    MostMoments(
+        labelRes = R.string.audio_bookmarks_sort_most_moments,
+        icon = Icons.Rounded.Bookmark
+    ),
+    Recent(
+        labelRes = R.string.audio_bookmarks_sort_recent,
+        icon = Icons.Rounded.AccessTime
+    ),
+    Title(
+        labelRes = R.string.audio_bookmarks_sort_title,
+        icon = Icons.Rounded.SortByAlpha
+    );
+
+    fun next(): BookmarkFolderSortMode =
+        entries[(ordinal + 1) % entries.size]
+}
+
+private fun sortAudioBookmarkFolders(
+    folders: List<AudioBookmarkFolder>,
+    sortMode: BookmarkFolderSortMode
+): List<AudioBookmarkFolder> {
+    val titleOrder = foldedNameOrder()
+    return when (sortMode) {
+        BookmarkFolderSortMode.MostMoments -> folders.sortedWith(
+            compareByDescending<AudioBookmarkFolder> { it.bookmarkCount }
+                .thenByDescending { it.latestBookmarkCreatedTime }
+                .thenBy(titleOrder) { it.song.title }
+        )
+
+        BookmarkFolderSortMode.Recent -> folders.sortedWith(
+            compareByDescending<AudioBookmarkFolder> { it.latestBookmarkCreatedTime }
+                .thenByDescending { it.bookmarkCount }
+                .thenBy(titleOrder) { it.song.title }
+        )
+
+        BookmarkFolderSortMode.Title -> folders.sortedWith(
+            compareBy<AudioBookmarkFolder, String>(titleOrder) { it.song.title }
+                .thenByDescending { it.bookmarkCount }
+                .thenByDescending { it.latestBookmarkCreatedTime }
+        )
+    }
+}
+
+private data class BookmarkTitleTreatment(
+    val fontFamily: FontFamily,
+    val fontWeight: FontWeight,
+    val fontStyle: FontStyle,
+    val fontSizeSp: Int,
+    val lineHeightSp: Int,
+    val scaleX: Float,
+    val fontFeatureSettings: String? = null,
+    val drawStyle: DrawStyle? = null,
+    val colorAlpha: Float = 1f
+)
+
+@Composable
+private fun rememberBookmarkTitleTreatment(
+    visualIndex: Int
+): BookmarkTitleTreatment {
+    val density = LocalDensity.current
+    val outlineStroke = remember(density) {
+        Stroke(width = with(density) { 1.35.dp.toPx() })
+    }
+    val roundedFlexFont = rememberBookmarkFlexFont(
+        weight = 480,
+        width = 112f,
+        slant = 0f,
+        rond = 100f
+    )
+    val flexItalicFont = rememberBookmarkFlexFont(
+        weight = 800,
+        width = 132f,
+        slant = -9f,
+        rond = 78f
+    )
+    val outlineFont = rememberBookmarkGenreFont(
+        weight = 700,
+        width = 110f,
+        grade = 0
+    )
+    val condensedItalicFont = rememberBookmarkFlexFont(
+        weight = 700,
+        width = 96f,
+        slant = -7f,
+        rond = 24f
+    )
+    val variant = remember(visualIndex) { Math.floorMod(visualIndex, 4) }
+
+    return when (variant) {
+        0 -> BookmarkTitleTreatment(
+            fontFamily = roundedFlexFont,
+            fontWeight = FontWeight.Normal,
+            fontStyle = FontStyle.Normal,
+            fontSizeSp = 21,
+            lineHeightSp = 27,
+            scaleX = 1f,
+            fontFeatureSettings = "liga, calt"
+        )
+
+        1 -> BookmarkTitleTreatment(
+            fontFamily = flexItalicFont,
+            fontWeight = FontWeight.ExtraBold,
+            fontStyle = FontStyle.Italic,
+            fontSizeSp = 25,
+            lineHeightSp = 26,
+            scaleX = 1.04f
+        )
+
+        2 -> BookmarkTitleTreatment(
+            fontFamily = outlineFont,
+            fontWeight = FontWeight.Bold,
+            fontStyle = FontStyle.Normal,
+            fontSizeSp = 31,
+            lineHeightSp = 31,
+            scaleX = 1.08f,
+            drawStyle = outlineStroke,
+            colorAlpha = 0.82f
+        )
+
+        else -> BookmarkTitleTreatment(
+            fontFamily = condensedItalicFont,
+            fontWeight = FontWeight.Bold,
+            fontStyle = FontStyle.Italic,
+            fontSizeSp = 25,
+            lineHeightSp = 26,
+            scaleX = 0.98f
+        )
+    }
+}
+
+@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun rememberBookmarkFlexFont(
+    weight: Int,
+    width: Float,
+    slant: Float,
+    rond: Float
+): FontFamily =
+    rememberDisplayFont(weight, width, slant, rond) {
+        FontFamily(
+            Font(
+                resId = R.font.gflex_variable,
+                weight = FontWeight(weight),
+                variationSettings = FontVariation.Settings(
+                    FontVariation.weight(weight),
+                    FontVariation.width(width),
+                    FontVariation.slant(slant),
+                    FontVariation.Setting("ROND", rond),
+                    FontVariation.Setting("XTRA", 520f),
+                    FontVariation.Setting("YOPQ", 90f),
+                    FontVariation.Setting("YTLC", 505f)
+                )
+            )
+        )
+    }
+
+@Composable
+private fun rememberBookmarkGenreFont(
+    weight: Int,
+    width: Float,
+    grade: Int
+): FontFamily =
+    rememberDisplayFont(weight, width, grade) {
+        com.theveloper.pixelplay.ui.theme.cachedGenreFont(weight = weight, width = width, grade = grade)
+    }
+
+private fun bookmarkExpandedFolderKey(
+    listState: LazyListState,
+    focusableKeys: Set<Any>,
+    currentFocusedKey: Any?,
+    switchThresholdPx: Int,
+    collapsedFolderItemHeightPx: Int,
+    lastFocusableIndex: Int?,
+    endEdgeFocusThresholdPx: Int
+): Any? {
+    val layoutInfo = listState.layoutInfo
+    val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+    val visibleFolders = layoutInfo.visibleItemsInfo
+        .filter { itemInfo -> focusableKeys.contains(itemInfo.key) }
+        .map { itemInfo ->
+            BookmarkVisibleItemGeometry(
+                key = itemInfo.key,
+                index = itemInfo.index,
+                itemCenterPx = itemInfo.offset + itemInfo.size / 2,
+                itemSizePx = itemInfo.size,
+                itemEndPx = itemInfo.offset + itemInfo.size
+            )
+        }
+    val stableFocusFolders = bookmarkStableFocusGeometries(
+        visibleItems = visibleFolders,
+        collapsedItemSizePx = collapsedFolderItemHeightPx
+    )
+
+    return bookmarkFocusedItemKey(
+        visibleItems = stableFocusFolders,
+        totalItemsCount = layoutInfo.totalItemsCount,
+        viewportCenterPx = viewportCenter,
+        canScrollBackward = listState.canScrollBackward,
+        canScrollForward = listState.canScrollForward,
+        currentFocusedKey = currentFocusedKey,
+        switchThresholdPx = switchThresholdPx,
+        lastFocusableIndex = lastFocusableIndex,
+        viewportEndPx = layoutInfo.viewportEndOffset,
+        endEdgeFocusThresholdPx = endEdgeFocusThresholdPx
+    )
+}
+
+@Composable
+private fun BookmarkKeepSearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    isRaised: Boolean,
+    onNavigationClick: () -> Unit,
+    onClearQuery: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val focusManager = LocalFocusManager.current
+    val surfaceFraction by animateFloatAsState(
+        targetValue = if (isRaised) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "BookmarkKeepTopBarSurfaceFraction"
+    )
+    val containerColor = lerpColor(
+        MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+        MaterialTheme.colorScheme.surfaceContainerHigh,
+        surfaceFraction
+    )
+    val pillColor = lerpColor(
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f),
+        MaterialTheme.colorScheme.surfaceContainerHighest,
+        surfaceFraction
+    )
+    val contentColor = lerpColor(
+        MaterialTheme.colorScheme.onBackground,
+        MaterialTheme.colorScheme.onSurface,
+        surfaceFraction
+    )
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = containerColor,
+        contentColor = contentColor,
+        tonalElevation = lerp(0f, 4f, surfaceFraction).dp,
+        shadowElevation = lerp(0f, 2f, surfaceFraction).dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 14.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), end = 14.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (bookmarks.isEmpty()) {
-                item {
-                    BookmarkEmptyState(
-                        title = stringResource(R.string.audio_bookmarks_folder_empty_title),
-                        subtitle = stringResource(R.string.audio_bookmarks_folder_empty_subtitle),
+            ExpressiveBackButton(
+                onClick = onNavigationClick,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = contentColor
+            )
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp),
+                shape = appCornerShape(28.dp),
+                color = pillColor,
+                contentColor = contentColor,
+                tonalElevation = 0.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = RoundedSans,
+                            color = contentColor,
+                            lineHeight = 20.sp,
+                            letterSpacing = 0.sp
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { focusManager.clearFocus() }
+                        )
+                    ) { innerTextField ->
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (query.isBlank()) {
+                                Text(
+                                    text = stringResource(R.string.audio_bookmarks_search_placeholder),
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontFamily = RoundedSans,
+                                        lineHeight = 20.sp,
+                                        letterSpacing = 0.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
+
+                }
+            }
+
+            if (query.isNotBlank()) {
+                FilledIconButton(
+                    onClick = onClearQuery,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(42.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_clear_search_query),
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             } else {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column {
-                            Text(
-                                stringResource(R.string.audio_bookmarks_saved_moments),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                pluralStringResource(R.plurals.audio_bookmarks_moment_count, bookmarks.size, bookmarks.size),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                            Text(
-                                bookmarks.size.toString(),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            )
-                        }
-                    }
-                }
-                itemsIndexed(bookmarks, key = { _, b -> b.id }) { _, bookmark ->
-                    BookmarkMomentCard(
-                        bookmark = bookmark,
-                        selectionMode = isSelecting,
-                        selected = bookmark.id in selection,
-                        onPlay = {
-                            if (isSelecting) {
-                                selectedIds = if (bookmark.id in selection) selection - bookmark.id else selection + bookmark.id
-                            } else {
-                                scope.launch {
-                                    playerViewModel.playSongs(listOf(song), song, "书签")
-                                    delay(350)
-                                    playerViewModel.seekTo(bookmark.timestampMs)
-                                }
-                            }
-                        },
-                        onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedIds = if (bookmark.id in selection) selection - bookmark.id else selection + bookmark.id
-                        },
-                        onMoreClick = { actionBookmark = bookmark },
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-                }
-            }
-        }
-
-        // Collapsing cover header
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(statusBarHeight + 188.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            SmartImage(
-                model = song.albumArtUriString,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                targetSize = Size(900, 900),
-                modifier = Modifier.matchParentSize(),
-            )
-            Box(
-                modifier = Modifier.matchParentSize().background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.15f),
-                            Color.Black.copy(alpha = 0.72f),
-                        )
-                    )
-                )
-            )
-            Column(
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-            ) {
-                Text(
-                    text = song.title.ifBlank { stringResource(R.string.audio_bookmarks_title) },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${song.displayArtist.ifBlank { stringResource(R.string.unknown_artist) }} - " +
-                        pluralStringResource(R.plurals.audio_bookmarks_moment_count, bookmarks.size, bookmarks.size),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FilledIconButton(
-                onClick = onBack,
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.35f),
-                    contentColor = Color.White,
-                ),
-                modifier = Modifier.statusBarsPadding().padding(start = 12.dp, top = 8.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.auth_cd_back))
-            }
-            if (isSelecting) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .align(Alignment.TopEnd)
-                        .padding(top = 8.dp, end = 8.dp),
+                Surface(
+                    modifier = Modifier.size(42.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 ) {
-                    IconButton(onClick = {
-                        selectedIds = if (selection.size == bookmarks.size) emptySet()
-                        else bookmarks.mapTo(LinkedHashSet()) { it.id }
-                    }) {
-                        Icon(Icons.Rounded.SelectAll, null, tint = Color.White)
-                    }
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Rounded.Delete, null, tint = Color.White)
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bookmark,
+                            contentDescription = stringResource(R.string.audio_bookmarks_title),
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
         }
-    }
-
-    if (confirmDelete && isSelecting) {
-        PixelAlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = {
-                Text(pluralStringResource(R.plurals.audio_bookmarks_delete_moments_title, selection.size, selection.size))
-            },
-            text = { Text(stringResource(R.string.audio_bookmarks_delete_moments_message)) },
-            confirmButton = {
-                Button(onClick = {
-                    confirmDelete = false
-                    val ids = selection.toList()
-                    selectedIds = emptySet()
-                    onDeleteMany(ids)
-                }) { Text(stringResource(R.string.audio_bookmarks_delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
-
-    actionBookmark?.let { bookmark ->
-        AppBottomSheet(onDismissRequest = { actionBookmark = null }) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                Text(
-                    text = bookmark.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(vertical = 12.dp),
-                )
-                BookmarkActionRow(
-                    label = stringResource(R.string.audio_bookmarks_edit),
-                    icon = Icons.Rounded.Edit,
-                    onClick = {
-                        actionBookmark = null
-                        renamingBookmark = bookmark
-                    },
-                )
-                BookmarkActionRow(
-                    label = stringResource(R.string.audio_bookmarks_copy_cue),
-                    icon = Icons.Rounded.ContentCopy,
-                    onClick = {
-                        val cueText = "${bookmark.title} - ${formatBookmarkTime(bookmark.timestampMs)}"
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Bookmark cue", cueText))
-                        Toast.makeText(context, context.getString(R.string.audio_bookmarks_cue_copied), Toast.LENGTH_SHORT).show()
-                        actionBookmark = null
-                    },
-                )
-                BookmarkActionRow(
-                    label = stringResource(R.string.audio_bookmarks_delete),
-                    icon = Icons.Rounded.Delete,
-                    tint = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        actionBookmark = null
-                        onDelete(bookmark.id)
-                    },
-                )
-            }
-        }
-    }
-
-    renamingBookmark?.let { bookmark ->
-        var title by remember(bookmark.id) { mutableStateOf(bookmark.title) }
-        PixelAlertDialog(
-            onDismissRequest = { renamingBookmark = null },
-            title = { Text(stringResource(R.string.audio_bookmarks_rename_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.audio_bookmarks_rename_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text(stringResource(R.string.audio_bookmarks_name_label)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val value = title.trim()
-                        if (value.isNotEmpty()) {
-                            onRename(bookmark.id, value)
-                            renamingBookmark = null
-                        }
-                    },
-                    enabled = title.isNotBlank(),
-                ) { Text(stringResource(R.string.action_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { renamingBookmark = null }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
     }
 }
 
 @Composable
-private fun BookmarkActionRow(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
-    onClick: () -> Unit,
+private fun BookmarkActionFabMenu(
+    expanded: Boolean,
+    sortMode: BookmarkFolderSortMode,
+    hasQuery: Boolean,
+    canScrollToTop: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSortModeChange: (BookmarkFolderSortMode) -> Unit,
+    onClearFilter: () -> Unit,
+    onScrollToTop: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val fabClosedContainer = MaterialTheme.colorScheme.primary
+    val fabOpenContainer = MaterialTheme.colorScheme.primaryContainer
+    val fabClosedContent = MaterialTheme.colorScheme.onPrimary
+    val fabOpenContent = MaterialTheme.colorScheme.onPrimaryContainer
+    val disabledActionContainer = MaterialTheme.colorScheme.surfaceContainerHigh
+    val disabledActionContent = MaterialTheme.colorScheme.onSurfaceVariant
+
+    FloatingActionButtonMenu(
+        modifier = modifier,
+        expanded = expanded,
+        horizontalAlignment = Alignment.End,
+        button = {
+            ToggleFloatingActionButton(
+                checked = expanded,
+                onCheckedChange = onExpandedChange,
+                containerSize = ToggleFloatingActionButtonDefaults.containerSize(86.dp),
+                containerColor = { progress ->
+                    lerpColor(fabClosedContainer, fabOpenContainer, progress)
+                },
+                modifier = Modifier.animateFloatingActionButton(
+                    visible = true,
+                    alignment = Alignment.BottomEnd
+                )
+            ) {
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.Close else Icons.Rounded.Sort,
+                    contentDescription = stringResource(
+                        if (expanded) {
+                            R.string.audio_bookmarks_cd_close_actions
+                        } else {
+                            R.string.audio_bookmarks_cd_open_actions
+                        }
+                    ),
+                    tint = lerpColor(fabClosedContent, fabOpenContent, checkedProgress)
+                )
+            }
+        }
+    ) {
+        FloatingActionButtonMenuItem(
+            onClick = { onSortModeChange(BookmarkFolderSortMode.MostMoments) },
+            icon = {
+                Icon(
+                    imageVector = if (sortMode == BookmarkFolderSortMode.MostMoments) {
+                        Icons.Rounded.Check
+                    } else {
+                        BookmarkFolderSortMode.MostMoments.icon
+                    },
+                    contentDescription = null
+                )
+            },
+            text = { Text(stringResource(BookmarkFolderSortMode.MostMoments.labelRes)) },
+            containerColor = if (sortMode == BookmarkFolderSortMode.MostMoments) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (sortMode == BookmarkFolderSortMode.MostMoments) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+        )
+        FloatingActionButtonMenuItem(
+            onClick = { onSortModeChange(BookmarkFolderSortMode.Recent) },
+            icon = {
+                Icon(
+                    imageVector = if (sortMode == BookmarkFolderSortMode.Recent) {
+                        Icons.Rounded.Check
+                    } else {
+                        BookmarkFolderSortMode.Recent.icon
+                    },
+                    contentDescription = null
+                )
+            },
+            text = { Text(stringResource(BookmarkFolderSortMode.Recent.labelRes)) },
+            containerColor = if (sortMode == BookmarkFolderSortMode.Recent) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (sortMode == BookmarkFolderSortMode.Recent) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+        )
+        FloatingActionButtonMenuItem(
+            onClick = { onSortModeChange(BookmarkFolderSortMode.Title) },
+            icon = {
+                Icon(
+                    imageVector = if (sortMode == BookmarkFolderSortMode.Title) {
+                        Icons.Rounded.Check
+                    } else {
+                        BookmarkFolderSortMode.Title.icon
+                    },
+                    contentDescription = null
+                )
+            },
+            text = { Text(stringResource(BookmarkFolderSortMode.Title.labelRes)) },
+            containerColor = if (sortMode == BookmarkFolderSortMode.Title) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (sortMode == BookmarkFolderSortMode.Title) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+        )
+        FloatingActionButtonMenuItem(
+            onClick = {
+                if (hasQuery) {
+                    onClearFilter()
+                }
+            },
+            icon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+            text = { Text(stringResource(R.string.audio_bookmarks_clear_filter)) },
+            containerColor = if (hasQuery) {
+                MaterialTheme.colorScheme.tertiaryContainer
+            } else {
+                disabledActionContainer
+            },
+            contentColor = if (hasQuery) {
+                MaterialTheme.colorScheme.onTertiaryContainer
+            } else {
+                disabledActionContent
+            }
+        )
+        FloatingActionButtonMenuItem(
+            onClick = {
+                if (canScrollToTop) {
+                    onScrollToTop()
+                }
+            },
+            icon = { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = null) },
+            text = { Text(stringResource(R.string.audio_bookmarks_back_to_top)) },
+            containerColor = if (canScrollToTop) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                disabledActionContainer
+            },
+            contentColor = if (canScrollToTop) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                disabledActionContent
+            }
+        )
+    }
+}
+
+/** Replaces the search bar while bookmarks are selected: close, count, select all, delete. */
+@Composable
+private fun BookmarkSelectionTopBar(
+    selectedCount: Int,
+    allSelected: Boolean,
+    onClose: () -> Unit,
+    onToggleSelectAll: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = tint,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .zIndex(12f),
+        color = colors.surfaceContainerHigh,
+        contentColor = colors.onSurface,
+        tonalElevation = 4.dp,
+        shadowElevation = 2.dp
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = 14.dp,
+                    top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                    end = 14.dp,
+                    bottom = 10.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(icon, null, modifier = Modifier.size(22.dp))
-            Text(label, style = MaterialTheme.typography.titleMedium)
+            FilledIconButton(
+                onClick = onClose,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(42.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.surfaceContainerLow,
+                    contentColor = colors.onSurface
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.cd_clear_selection)
+                )
+            }
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp),
+                shape = appCornerShape(28.dp),
+                color = colors.surfaceContainerHighest,
+                contentColor = colors.onSurface
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = stringResource(R.string.audio_bookmarks_selected_count, selectedCount),
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = RoundedSans),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            FilledIconButton(
+                onClick = onToggleSelectAll,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(42.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = if (allSelected) colors.primaryContainer else colors.surfaceContainerLow,
+                    contentColor = if (allSelected) colors.onPrimaryContainer else colors.onSurface
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SelectAll,
+                    contentDescription = stringResource(
+                        if (allSelected) R.string.presentation_batch_e_deselect_all else R.string.cd_select_all
+                    )
+                )
+            }
+
+            FilledIconButton(
+                onClick = onDelete,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(42.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.errorContainer,
+                    contentColor = colors.onErrorContainer
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = stringResource(R.string.audio_bookmarks_cd_delete_selected)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDeleteBookmarksDialog(
+    title: String,
+    message: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Text(
+                text = title,
+                fontFamily = RoundedSans,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text(stringResource(R.string.delete_action))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    )
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun BookmarkFolderCard(
+    folder: AudioBookmarkFolder,
+    visualIndex: Int,
+    playerViewModel: PlayerViewModel,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onLongClick: () -> Unit = {}
+) {
+    val songScheme = rememberBookmarkCardColorScheme(folder.song, playerViewModel)
+    val cardHeight = 154.dp
+    val containerShape = appCornerShape(30.dp)
+    val songTitle = titleLabel(folder.song.title).ifBlank { stringResource(R.string.unknown_song_title) }
+    val titleTreatment = rememberBookmarkTitleTreatment(
+        visualIndex = visualIndex
+    )
+    val artistName = artistLabel(folder.song.displayArtist).ifBlank { stringResource(R.string.unknown_artist) }
+    val albumName = albumLabel(folder.song.album)
+    val artistAlbum = remember(artistName, albumName) {
+        listOf(artistName, albumName).filter { it.isNotBlank() }.joinToString(" - ")
+    }
+    val supportingFont = rememberBookmarkFlexFont(
+        weight = 560,
+        width = 106f,
+        slant = 0f,
+        rond = 100f
+    )
+    val monoFont = rememberBookmarkGenreFont(
+        weight = 680,
+        width = 94f,
+        grade = 30
+    )
+    val backgroundBrush = remember(songScheme) {
+        Brush.linearGradient(
+            listOf(
+                songScheme.primaryContainer,
+                songScheme.surfaceContainerLow,
+                songScheme.tertiaryContainer
+            )
+        )
+    }
+
+    MaterialTheme(colorScheme = songScheme) {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = cardHeight),
+            shape = containerShape,
+            color = songScheme.surfaceContainerLow,
+            contentColor = songScheme.onSurface,
+            tonalElevation = 1.dp,
+            border = if (selected) {
+                BorderStroke(3.dp, songScheme.primary)
+            } else {
+                BorderStroke(1.dp, songScheme.outlineVariant.copy(alpha = 0.28f))
+            }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(containerShape)
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    .background(backgroundBrush),
+                contentAlignment = Alignment.CenterStart
+            ) {
+//                Text(
+//                    text = folder.bookmarkCount.toString().padStart(2, '0'),
+//                    style = TextStyle(
+//                        fontFamily = monoFont,
+//                        fontWeight = FontWeight.Bold,
+//                        fontSize = 56.sp,
+//                        lineHeight = 52.sp,
+//                        letterSpacing = 0.sp
+//                    ),
+//                    color = songScheme.onSurface.copy(alpha = 0.11f),
+//                    modifier = Modifier
+//                        .align(Alignment.TopEnd)
+//                        .padding(horizontal = 16.dp, vertical = 10.dp)
+//                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    BookmarkFolderArtworkBlock(
+                        folder = folder,
+                        songScheme = songScheme,
+                        monoFont = monoFont
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+//                        Text(
+//                            text = "CUE FOLDER",
+//                            style = MaterialTheme.typography.labelSmall.copy(
+//                                fontFamily = monoFont,
+//                                fontWeight = FontWeight.Bold,
+//                                lineHeight = 13.sp,
+//                                letterSpacing = 0.sp
+//                            ),
+//                            color = songScheme.primary,
+//                            maxLines = 1
+//                        )
+                        Text(
+                            text = songTitle,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontSize = titleTreatment.fontSizeSp.sp,
+                                lineHeight = titleTreatment.lineHeightSp.sp,
+                                fontStyle = titleTreatment.fontStyle,
+                                letterSpacing = 0.sp,
+                                textGeometricTransform = TextGeometricTransform(scaleX = titleTreatment.scaleX),
+                                fontFeatureSettings = titleTreatment.fontFeatureSettings,
+                                drawStyle = titleTreatment.drawStyle
+                            ),
+                            fontFamily = titleTreatment.fontFamily,
+                            fontWeight = titleTreatment.fontWeight,
+                            color = songScheme.onSurface.copy(alpha = titleTreatment.colorAlpha),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = artistAlbum,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 16.sp, letterSpacing = 0.sp),
+                            fontFamily = supportingFont,
+                            fontWeight = FontWeight.Medium,
+                            color = songScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        BookmarkFolderCueChips(
+                            bookmarks = folder.bookmarks,
+                            songScheme = songScheme,
+                            monoFont = monoFont,
+                            horizontalAlignment = Alignment.Start
+                        )
+                    }
+                }
+
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(songScheme.primary.copy(alpha = 0.12f))
+                    )
+                    // Over the artwork's corner, clear of the title however long it runs.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 20.dp, top = 20.dp)
+                            .size(28.dp)
+                            .background(songScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = stringResource(R.string.audio_bookmarks_cd_selected),
+                            tint = songScheme.onPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookmarkFolderArtworkBlock(
+    folder: AudioBookmarkFolder,
+    songScheme: ColorScheme,
+    monoFont: FontFamily
+) {
+    val artworkShape = appCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 6.dp, bottomStart = 6.dp)
+    val counterShape = appCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
+    Column(
+        modifier = Modifier
+            .width(96.dp)
+            .heightIn(min = 128.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        SmartImage(
+            model = folder.song.albumArtUriString,
+            contentDescription = null,
+            targetSize = rememberArtworkTargetSize(96.dp),
+            shape = artworkShape,
+            placeHolderBackgroundColor = songScheme.secondaryContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(86.dp)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 38.dp),
+            shape = counterShape,
+            color = songScheme.primary,
+            contentColor = songScheme.onPrimary
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Bookmark,
+                    tint = songScheme.onPrimary,
+                    contentDescription = null
+                )
+                Text(
+                    text = folder.bookmarkCount.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        //fontFamily = monoFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (folder.bookmarkCount > 999) 14.sp else 17.sp,
+//                        lineHeight = 15.sp,
+//                        letterSpacing = 0.sp
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookmarkFolderCueChips(
+    bookmarks: List<AudioBookmarkEntity>,
+    songScheme: ColorScheme,
+    monoFont: FontFamily,
+    horizontalAlignment: Alignment.Horizontal
+) {
+    val cueLabels = remember(bookmarks) {
+        bookmarks
+            .take(3)
+            .map { formatBookmarkTime(it.timestampMs) }
+    }
+    if (cueLabels.isEmpty()) return
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (horizontalAlignment == Alignment.End) {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+        cueLabels.forEach { cueLabel ->
+            Surface(
+                shape = CircleShape,
+                color = songScheme.surface.copy(alpha = 0.72f),
+                contentColor = songScheme.onSurface
+            ) {
+                Text(
+                    text = cueLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = monoFont,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 14.sp,
+                        letterSpacing = 0.sp
+                    ),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    maxLines = 1
+                )
+            }
+        }
+        if (horizontalAlignment == Alignment.Start) {
+            Spacer(modifier = Modifier.weight(1f))
         }
     }
 }
@@ -1012,14 +1736,17 @@ private fun BookmarkActionRow(
 @Composable
 private fun BookmarkMomentCard(
     bookmark: AudioBookmarkEntity,
-    selectionMode: Boolean,
-    selected: Boolean,
     onPlay: () -> Unit,
-    onLongClick: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onLongClick: () -> Unit = {}
 ) {
+    val formattedTime = remember(bookmark.timestampMs) { formatBookmarkTime(bookmark.timestampMs) }
+    val cueLabel = remember(formattedTime) { formattedTime }
     val cardShape = RoundedCornerShape(26.dp)
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -1028,111 +1755,541 @@ private fun BookmarkMomentCard(
                 else Modifier
             ),
         shape = cardShape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-        else MaterialTheme.colorScheme.onSurface,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
     ) {
         Row(
             modifier = Modifier
                 .combinedClickable(onClick = onPlay, onLongClick = onLongClick)
-                .padding(start = 18.dp, top = 14.dp, end = 12.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(start = 14.dp, top = 14.dp, end = 8.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+
+            Spacer(modifier = Modifier.width(4.dp))
+
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Text(
                     text = bookmark.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Ellipsis
                 )
-                val cueColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.primary
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = cueColor.copy(alpha = 0.12f),
-                    contentColor = cueColor,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = formatBookmarkTime(bookmark.timestampMs),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-            }
-            if (selectionMode) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .then(
-                            if (selected) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)
-                            else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) {
-                        Icon(
-                            Icons.Rounded.Check,
-                            stringResource(R.string.audio_bookmarks_cd_selected),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp),
+                    val cueColor = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = cueColor.copy(alpha = 0.12f),
+                        contentColor = cueColor
+                    ) {
+                        Text(
+                            text = cueLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
+            }
+
+            if (selectionMode) {
+                // Same footprint as the actions button, so rows don't shift when selecting.
+                Box(
+                    modifier = Modifier
+                        .width(30.dp)
+                        .height(44.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .then(
+                                if (selected) {
+                                    Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)
+                                } else {
+                                    Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = stringResource(R.string.audio_bookmarks_cd_selected),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
             } else {
-                IconButton(
+                FilledIconButton(
                     onClick = onMoreClick,
                     shapes = IconButtonDefaults.shapes(),
-                    colors = IconButtonDefaults.iconButtonColors(
+                    modifier = Modifier
+                        .width(30.dp)
+                        .height(44.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    modifier = Modifier.size(40.dp),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 ) {
-                    Icon(Icons.Rounded.MoreVert, stringResource(R.string.audio_bookmarks_actions))
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.audio_bookmarks_actions)
+                    )
                 }
             }
+
+            Spacer(modifier = Modifier.width(4.dp))
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BookmarkMomentActionsBottomSheet(
+    bookmark: AudioBookmarkEntity,
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onCopyCue: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetCloser = rememberSheetCloser(sheetState, onDismiss)
+    val formattedTime = remember(bookmark.timestampMs) { formatBookmarkTime(bookmark.timestampMs) }
+
+    AppModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+        ) {
+            SheetTitle(
+                text = bookmark.title,
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                maxLines = 2
+            )
+            Text(
+                text = stringResource(R.string.audio_bookmarks_cue_at, formattedTime),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
+            )
+
+            BookmarkMomentPrimaryActions(
+                onRename = { sheetCloser.close(onRename) },
+                onCopyCue = { sheetCloser.close(onCopyCue) }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            BookmarkMomentDeleteAction(onDelete = { sheetCloser.close(onDelete) })
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+}
 
 @Composable
-fun AudioBookmarksDialog(
-    bookmarksViewModel: AudioBookmarksViewModel,
-    playerViewModel: PlayerViewModel,
-    onDismiss: () -> Unit,
+private fun BookmarkMomentPrimaryActions(
+    onRename: () -> Unit,
+    onCopyCue: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnClickOutside = false,
-        ),
+    val coroutineScope = rememberCoroutineScope()
+    var clickPending by remember { mutableStateOf(false) }
+
+    val renameInteractionSource = remember { MutableInteractionSource() }
+    val isRenamePressed by renameInteractionSource.collectIsPressedAsState()
+    var renameVisualPressed by remember { mutableStateOf(false) }
+    LaunchedEffect(isRenamePressed) {
+        if (isRenamePressed) {
+            renameVisualPressed = true
+        } else {
+            delay(180)
+            renameVisualPressed = false
+        }
+    }
+
+    val copyInteractionSource = remember { MutableInteractionSource() }
+    val isCopyPressed by copyInteractionSource.collectIsPressedAsState()
+    var copyVisualPressed by remember { mutableStateOf(false) }
+    LaunchedEffect(isCopyPressed) {
+        if (isCopyPressed) {
+            copyVisualPressed = true
+        } else {
+            delay(180)
+            copyVisualPressed = false
+        }
+    }
+
+    val pressSpec = spring<Float>(
+        dampingRatio = 0.8f,
+        stiffness = 300f
+    )
+    val renamePressFraction by animateFloatAsState(
+        targetValue = if (renameVisualPressed) 1f else 0f,
+        animationSpec = pressSpec,
+        label = "BookmarkRenamePressFraction"
+    )
+    val copyPressFraction by animateFloatAsState(
+        targetValue = if (copyVisualPressed) 1f else 0f,
+        animationSpec = pressSpec,
+        label = "BookmarkCopyPressFraction"
+    )
+
+    val renameWeight = (0.5f + 0.08f * renamePressFraction - 0.08f * copyPressFraction).coerceAtLeast(0.1f)
+    val copyWeight = (0.5f + 0.08f * copyPressFraction - 0.08f * renamePressFraction).coerceAtLeast(0.1f)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        val view = LocalView.current
-        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-        LaunchedEffect(dialogWindow) {
-            dialogWindow?.let { window ->
-                window.setLayout(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-                WindowCompat.setDecorFitsSystemWindows(window, false)
-                window.setDimAmount(0f)
-                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        BookmarkMomentExpressiveActionButton(
+            modifier = Modifier
+                .weight(renameWeight)
+                .fillMaxHeight(),
+            icon = Icons.Rounded.Edit,
+            label = stringResource(R.string.action_rename),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            interactionSource = renameInteractionSource,
+            onClick = {
+                if (clickPending) return@BookmarkMomentExpressiveActionButton
+                clickPending = true
+                renameVisualPressed = true
+                coroutineScope.launch {
+                    delay(180)
+                    renameVisualPressed = false
+                    clickPending = false
+                    onRename()
+                }
+            }
+        )
+        BookmarkMomentExpressiveActionButton(
+            modifier = Modifier
+                .weight(copyWeight)
+                .fillMaxHeight(),
+            icon = Icons.Rounded.ContentCopy,
+            label = stringResource(R.string.audio_bookmarks_copy_cue),
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            interactionSource = copyInteractionSource,
+            onClick = {
+                if (clickPending) return@BookmarkMomentExpressiveActionButton
+                clickPending = true
+                copyVisualPressed = true
+                coroutineScope.launch {
+                    delay(180)
+                    copyVisualPressed = false
+                    clickPending = false
+                    onCopyCue()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun BookmarkMomentDeleteAction(
+    onDelete: () -> Unit
+) {
+    val coroutineScope = rememberCoroutineScope()
+    var clickPending by remember { mutableStateOf(false) }
+    val deleteInteractionSource = remember { MutableInteractionSource() }
+    val isDeletePressed by deleteInteractionSource.collectIsPressedAsState()
+    var deleteVisualPressed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isDeletePressed) {
+        if (isDeletePressed) {
+            deleteVisualPressed = true
+        } else {
+            delay(180)
+            deleteVisualPressed = false
+        }
+    }
+    val deletePressFraction by animateFloatAsState(
+        targetValue = if (deleteVisualPressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 300f),
+        label = "BookmarkDeletePressFraction"
+    )
+    val deleteContainerColor = lerpColor(
+        MaterialTheme.colorScheme.errorContainer,
+        MaterialTheme.colorScheme.error,
+        deletePressFraction * 0.18f
+    )
+
+    FilledTonalButton(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 66.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = deleteContainerColor,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        shape = CircleShape,
+        interactionSource = deleteInteractionSource,
+        onClick = {
+            if (clickPending) return@FilledTonalButton
+            clickPending = true
+            deleteVisualPressed = true
+            coroutineScope.launch {
+                delay(180)
+                deleteVisualPressed = false
+                clickPending = false
+                onDelete()
             }
         }
-        AudioBookmarksScreen(
-            bookmarksViewModel = bookmarksViewModel,
-            playerViewModel = playerViewModel,
-            onDismiss = onDismiss,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Delete,
+            contentDescription = stringResource(R.string.audio_bookmarks_cd_delete)
         )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.delete_action),
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = RoundedSans,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun BookmarkMomentExpressiveActionButton(
+    modifier: Modifier,
+    icon: ImageVector,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    interactionSource: MutableInteractionSource,
+    onClick: () -> Unit
+) {
+    FilledTonalButton(
+        modifier = modifier.heightIn(min = 92.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+        shape = CircleShape,
+        interactionSource = interactionSource,
+        onClick = onClick
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                modifier = Modifier.size(30.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = RoundedSans,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun RenameBookmarkDialog(
+    bookmark: AudioBookmarkEntity,
+    onDismiss: () -> Unit,
+    onRename: (String) -> Unit
+) {
+    var title by remember(bookmark.id) { mutableStateOf(bookmark.title) }
+    val trimmedTitle = title.trim()
+    val canRename = trimmedTitle.isNotEmpty() && trimmedTitle != bookmark.title
+
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Text(
+                text = stringResource(R.string.audio_bookmarks_rename_title),
+                fontFamily = RoundedSans,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.audio_bookmarks_rename_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.audio_bookmarks_name_label)) },
+                    isError = title.isNotEmpty() && trimmedTitle.isEmpty(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary
+                    )
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onRename(trimmedTitle) },
+                enabled = canRename
+            ) {
+                Text(stringResource(R.string.action_rename))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    )
+}
+
+@Composable
+private fun BookmarksEmptyState(
+    title: String,
+    subtitle: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 56.dp)
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Bookmark,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(18.dp)
+                    .size(32.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun rememberSongColorScheme(song: Song): ColorScheme {
+    val isDark = LocalPixelPlayerDarkTheme.current
+    val paletteKey = song.genre ?: song.album.ifBlank { song.id }
+    return remember(paletteKey, isDark) {
+        GenreThemeUtils.getGenreColorScheme(
+            genreId = paletteKey,
+            isDark = isDark
+        )
+    }
+}
+
+@Composable
+private fun rememberBookmarkCardColorScheme(
+    song: Song,
+    playerViewModel: PlayerViewModel
+): ColorScheme {
+    val fallbackScheme = rememberSongColorScheme(song)
+    val albumArtUri = song.albumArtUriString?.takeIf { it.isNotBlank() }.orEmpty()
+    val albumColorSchemeFlow = remember(albumArtUri) {
+        playerViewModel.themeStateHolder.getAlbumColorSchemeFlow(albumArtUri)
+    }
+    val albumColorSchemePair by albumColorSchemeFlow.collectAsStateWithLifecycle()
+    val isDark = LocalPixelPlayerDarkTheme.current
+
+    return remember(albumColorSchemePair, isDark, fallbackScheme) {
+        albumColorSchemePair?.let { pair ->
+            if (isDark) pair.dark else pair.light
+        } ?: fallbackScheme
+    }
+}
+
+private fun buildBookmarkSongList(
+    bookmarks: List<AudioBookmarkEntity>,
+    loadedSongs: List<Song>
+): List<Song> {
+    val loadedById = loadedSongs.associateBy { it.id }
+    val fallbackSongs = bookmarks
+        .distinctBy { it.songId }
+        .mapNotNull { bookmark ->
+            if (loadedById.containsKey(bookmark.songId)) {
+                null
+            } else {
+                bookmark.toFallbackSong()
+            }
+        }
+
+    return loadedSongs + fallbackSongs
+}
+
+private fun AudioBookmarkEntity.toFallbackSong(): Song =
+    Song.emptySong().copy(
+        id = songId,
+        title = songTitle,
+        artist = artistName,
+        albumArtUriString = albumArtUri
+    )
+
+internal fun formatBookmarkTime(timestampMs: Long): String {
+    val totalSeconds = timestampMs / 1000
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 }

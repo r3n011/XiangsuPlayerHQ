@@ -194,7 +194,8 @@ fun SwitchSettingItem(
         leadingIcon: @Composable (() -> Unit)? = null,
         enabled: Boolean = true,
         onClick: (() -> Unit)? = null,
-        highlight: Boolean = false
+        highlight: Boolean = false,
+        modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
     val appHapticsConfig = LocalAppHapticsConfig.current
@@ -220,7 +221,7 @@ fun SwitchSettingItem(
             } else {
                 baseColor
             },
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .then(
@@ -816,11 +817,12 @@ fun SliderSettingsItem(
         steps: Int,
         onValueChange: (Float) -> Unit,
         onValueChangeFinished: (() -> Unit)? = null,
-        valueText: (Float) -> String
+        valueText: (Float) -> String,
+        modifier: Modifier = Modifier
 ) {
     Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(

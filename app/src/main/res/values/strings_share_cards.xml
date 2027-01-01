@@ -7,7 +7,7 @@
     <string name="share_card_cd_save">Save to gallery</string>
     <string name="share_card_cd_share">Share image</string>
     <string name="share_card_chooser_title">Share card</string>
-    <string name="share_card_saved">Saved to Pictures/PixelPlayer</string>
+    <string name="share_card_saved">Saved to Pictures/XiangsuPlayer</string>
     <string name="share_card_save_failed">Couldn\'t save the image</string>
     <string name="share_card_share_failed">Couldn\'t share the image</string>
     <string name="share_card_preview_description">Preview of the card to share</string>
@@ -24,7 +24,7 @@
     <string name="share_card_theme_polaroid">Polaroid</string>
     <string name="share_card_theme_block">Color block</string>
     <string name="share_card_theme_receipt">Receipt</string>
-    <string name="share_card_brand" translatable="false">PixelPlayer</string>
+    <string name="share_card_brand" translatable="false">XiangsuPlayer</string>
     <string name="share_card_now_playing">Now playing</string>
     <string name="share_card_song_pick">Listen to this</string>
     <string name="share_card_my_listening">My listening</string>
@@ -55,4 +55,7 @@
     <string name="lyrics_share_cd_exit_selection">Stop selecting lines</string>
     <string name="song_share_card_action">Share as image</string>
     <string name="stats_share_card_cd">Share listening receipt</string>
+
+    <string name="lyrics_share_select_all">Select all</string>
+    <string name="lyrics_share_deselect_all">Deselect all</string>
 </resources>

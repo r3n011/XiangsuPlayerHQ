@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.theveloper.pixelplay.data.equalizer.AudioDeviceEqProfile
 import com.theveloper.pixelplay.data.equalizer.EqualizerPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -41,6 +42,8 @@ class EqualizerPreferencesRepository @Inject constructor(
         val USER_AUDIO_DEVICES = stringPreferencesKey("user_audio_devices")
         val ACTIVE_AUDIO_DEVICE_ID = stringPreferencesKey("active_audio_device_id")
         val DISMISSED_AUTO_EQ_SUGGESTIONS = stringPreferencesKey("dismissed_autoeq_suggestions")
+        val PLAYLIST_EQ_ASSIGNMENTS = stringPreferencesKey("playlist_eq_assignments_json")
+        val DEVICE_EQ_PROFILES = stringPreferencesKey("device_eq_profiles_json")
     }
 
     val autoEQProfileFlow: Flow<String> = dataStore.data.map { preferences ->
@@ -145,6 +148,105 @@ class EqualizerPreferencesRepository @Inject constructor(
             }
         } else {
             emptyList()
+        }
+    }
+
+    val presetOptionsFlow: Flow<List<EqualizerPreset>> = customPresetsFlow.map { custom ->
+        EqualizerPreset.ALL_PRESETS + custom
+    }
+
+    val playlistEqAssignmentsFlow: Flow<Map<String, String>> = dataStore.data.map { preferences ->
+        val stored = preferences[Keys.PLAYLIST_EQ_ASSIGNMENTS]
+        if (stored.isNullOrBlank()) emptyMap() else try {
+            json.decodeFromString<Map<String, String>>(stored)
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    /** Automatically recorded audio devices and their per-device EQ preset assignments. */
+    val deviceEqProfilesFlow: Flow<List<AudioDeviceEqProfile>> = dataStore.data.map { preferences ->
+        decodeDeviceEqProfiles(preferences[Keys.DEVICE_EQ_PROFILES])
+    }
+
+    private fun decodeDeviceEqProfiles(raw: String?): List<AudioDeviceEqProfile> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString<List<AudioDeviceEqProfile>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    /**
+     * Records the given connected devices, preserving existing preset assignments and
+     * auto-switch toggles. The no-device pseudo profile is never touched here.
+     */
+    suspend fun recordConnectedAudioDevices(devices: List<AudioDeviceEqProfile>) {
+        if (devices.isEmpty()) return
+        dataStore.edit { preferences ->
+            val current = decodeDeviceEqProfiles(preferences[Keys.DEVICE_EQ_PROFILES])
+                .associateBy { it.key }
+                .toMutableMap()
+            val now = System.currentTimeMillis()
+            devices.forEach { incoming ->
+                if (incoming.isNoDevice || incoming.key.isBlank()) return@forEach
+                val existing = current[incoming.key]
+                current[incoming.key] = (existing ?: AudioDeviceEqProfile(key = incoming.key)).copy(
+                    name = incoming.name.ifBlank { existing?.name.orEmpty() },
+                    type = incoming.type,
+                    address = incoming.address.ifBlank { existing?.address.orEmpty() },
+                    lastConnectedAt = incoming.lastConnectedAt.takeIf { it > 0L } ?: now,
+                )
+            }
+            preferences[Keys.DEVICE_EQ_PROFILES] = json.encodeToString(current.values.toList())
+        }
+    }
+
+    /** Assigns (or clears, when [presetName] is null) the EQ preset for a recorded device. */
+    suspend fun setDeviceEqPreset(profile: AudioDeviceEqProfile, presetName: String?) {
+        dataStore.edit { preferences ->
+            val current = decodeDeviceEqProfiles(preferences[Keys.DEVICE_EQ_PROFILES])
+                .associateBy { it.key }
+                .toMutableMap()
+            val existing = current[profile.key]
+            val base = existing ?: profile
+            current[profile.key] = base.copy(
+                name = base.name.ifBlank { profile.name },
+                type = if (base.type == AudioDeviceEqProfile.NO_DEVICE_TYPE) profile.type else base.type,
+                address = base.address.ifBlank { profile.address },
+                presetName = presetName?.takeIf { it.isNotBlank() },
+            )
+            preferences[Keys.DEVICE_EQ_PROFILES] = json.encodeToString(current.values.toList())
+        }
+    }
+
+    suspend fun setDeviceEqAutoSwitch(deviceKey: String, enabled: Boolean) {
+        dataStore.edit { preferences ->
+            val current = decodeDeviceEqProfiles(preferences[Keys.DEVICE_EQ_PROFILES])
+                .toMutableList()
+            val index = current.indexOfFirst { it.key == deviceKey }
+            if (index >= 0) {
+                current[index] = current[index].copy(autoSwitchEnabled = enabled)
+            } else if (deviceKey == AudioDeviceEqProfile.NO_DEVICE_KEY) {
+                current.add(AudioDeviceEqProfile.noDevice().copy(autoSwitchEnabled = enabled))
+            }
+            preferences[Keys.DEVICE_EQ_PROFILES] = json.encodeToString(current.toList())
+        }
+    }
+
+    suspend fun deleteDeviceEqProfile(deviceKey: String) {
+        dataStore.edit { preferences ->
+            val current = decodeDeviceEqProfiles(preferences[Keys.DEVICE_EQ_PROFILES])
+                .filterNot { it.key == deviceKey }
+            preferences[Keys.DEVICE_EQ_PROFILES] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun setPlaylistEqPreset(playlistId: String, presetName: String?) {
+        dataStore.edit { preferences ->
+            val current = preferences[Keys.PLAYLIST_EQ_ASSIGNMENTS]
+                ?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }
+                ?.toMutableMap() ?: mutableMapOf()
+            if (presetName == null) current.remove(playlistId) else current[playlistId] = presetName
+            preferences[Keys.PLAYLIST_EQ_ASSIGNMENTS] = json.encodeToString(current.toMap())
         }
     }
 

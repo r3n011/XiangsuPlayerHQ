@@ -31,6 +31,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import coil.size.Size
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Song
@@ -112,13 +113,17 @@ fun AlbumArtCollage(
         (songs.take(6) + List(6 - songs.size.coerceAtMost(6)) { null }).toImmutableList()
     }
 
-    Box(modifier) {
+    BoxWithConstraints(modifier) {
+        // Constrained cards (tablet home tile, car mode) pass Dp.Unspecified and fill the parent.
+        val resolvedHeight = if (height.isSpecified) height else {
+            if (constraints.hasBoundedHeight) maxHeight else 400.dp
+        }
         // An empty slot is simply not tappable; its tonal shape keeps the pattern whole.
         CollageContent(
             pattern = pattern,
             motion = motion,
             spacing = spacing,
-            height = height,
+            height = resolvedHeight,
             padding = padding,
             animate = animate,
             animateEntrance = animateEntrance,

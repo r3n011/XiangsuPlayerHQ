@@ -6,6 +6,7 @@ import com.theveloper.pixelplay.data.database.AudioBookmarkEntity
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.AudioBookmarkRepositoryImpl
 import com.theveloper.pixelplay.data.repository.MusicRepository
+import com.theveloper.pixelplay.presentation.components.player.BookmarkDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -42,6 +43,21 @@ class AudioBookmarksViewModel @Inject constructor(
                     albumArtUri = song.albumArtUriString,
                     title = cleanTitle,
                     timestampMs = timestampMs.coerceAtLeast(0L),
+                )
+            )
+        }
+    }
+
+    fun addBookmark(draft: BookmarkDraft, title: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            bookmarkRepository.insertBookmark(
+                AudioBookmarkEntity(
+                    songId = draft.songId,
+                    songTitle = draft.songTitle,
+                    artistName = draft.artistName,
+                    albumArtUri = draft.albumArtUri,
+                    title = title.trim().ifEmpty { "书签 ${formatBookmarkTime(draft.timestampMs)}" },
+                    timestampMs = draft.timestampMs.coerceAtLeast(0L),
                 )
             )
         }

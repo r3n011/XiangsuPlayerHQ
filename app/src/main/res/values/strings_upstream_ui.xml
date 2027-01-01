@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artist_page_collapse_all_albums">Collapse all</string>
+    <string name="artist_page_expand_all_albums">Expand all</string>
+    <string name="cloud_album_remove_downloads">Remove downloads</string>
+    <string name="cloud_playlist_download">Download playlist</string>
+    <string name="detail_hero_add_to_playlist">Add to playlist</string>
+    <string name="detail_hero_add_to_queue">Add to queue</string>
+    <string name="detail_hero_duration_hours">%1$d h %2$d min</string>
+    <string name="detail_hero_duration_minutes">%1$d min</string>
+    <string name="detail_hero_pause">Pause</string>
+    <string name="detail_hero_play">Play</string>
+    <string name="detail_hero_play_next">Play next</string>
+    <string name="detail_hero_resume">Resume</string>
+    <string name="detail_hero_shuffle">Shuffle</string>
+    <string name="download_artist">Download artist</string>
+    <string name="home_pin">Pin to Home</string>
+    <string name="jellyfin_playlist_delete_confirm_body">“%1$s” will also be deleted from your Jellyfin server.</string>
+    <string name="library_m3e_play_options">More play options</string>
+    <string name="no_app_to_pick_files">No app on this device can open the file picker</string>
+    <string name="playlist_action_eq_preset">Equalizer preset</string>
+    <string name="playlist_eq_hint">Plays instead of your equalizer settings while this playlist is playing.</string>
+    <string name="playlist_eq_none">None</string>
+    <string name="playlist_search_close_cd">Close search</string>
+    <string name="playlist_search_no_results">No songs match “%1$s”</string>
+    <string name="playlist_search_open_cd">Search songs in this playlist</string>
+    <string name="playlist_search_placeholder">Search in this playlist</string>
+    <string name="playlist_search_toggle_label">Search button</string>
+    <string name="playlist_unavailable_hint">Deleted, or on a memory card or server that is away.</string>
+    <string name="playlist_unavailable_remove_body">They are only taken out of this playlist. Songs on a memory card or server that is away won’t return to it by themselves.</string>
+    <string name="playlist_unavailable_remove_title">Remove unavailable songs?</string>
+    <string name="presentation_batch_b_playlist_empty_smart_body">No songs match this smart rule yet.</string>
+    <string name="presentation_batch_d_cd_open_album_title">Open album %1$s</string>
+    <string name="song_info_open_source_failed" ignore="MissingTranslation">No app could open this link</string>
+    <string name="subsonic_playlist_delete_confirm_body">“%1$s” will also be deleted from your Navidrome / Subsonic server.</string>
+    <plurals name="cloud_download_selected_started">
+        <item quantity="one">Preparing %1$d cloud track for offline playback</item>
+        <item quantity="other">Preparing %1$d cloud tracks for offline playback</item>
+    </plurals>
+    <plurals name="detail_hero_album_count">
+        <item quantity="one">%d Album</item>
+        <item quantity="other">%d Albums</item>
+    </plurals>
+    <plurals name="download_queued_while_paused">
+        <item quantity="one">Downloads are paused. %1$d track was added to the queue.</item>
+        <item quantity="other">Downloads are paused. %1$d tracks were added to the queue.</item>
+    </plurals>
+    <plurals name="playlist_unavailable_songs">
+        <item quantity="one">%d song unavailable</item>
+        <item quantity="other">%d songs unavailable</item>
+    </plurals>
+    <string name="cloud_download_already_queued">These tracks are already downloaded or queued.</string>
+    <string name="cloud_download_nothing_to_queue">All synced cloud tracks are already downloaded or queued.</string>
+    <string name="cloud_download_batch_failed">Could not queue all cloud downloads. Check Downloads for any tracks already queued.</string>
+</resources>

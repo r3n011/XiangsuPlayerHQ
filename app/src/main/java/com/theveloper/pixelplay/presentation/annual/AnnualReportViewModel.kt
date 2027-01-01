@@ -87,8 +87,18 @@ class AnnualReportViewModel @Inject constructor(
                             completed = completed
                         )
                     }
-                    val payload = AnnualReportEngine.build(records, year, ZoneId.systemDefault())
-                    val songRefs = buildSongRefs(records, year)
+                    val zone = ZoneId.systemDefault()
+                    // If the banner asks for a year without any history (e.g. Jan 1 with a stale
+                    // default year), fall back to the most recent year that actually has records.
+                    val yearsWithRecords = records.mapNotNull { record ->
+                        Instant.ofEpochMilli(record.playedAtMillis).atZone(zone).year
+                    }.toSet()
+                    val effectiveYear = when {
+                        year in yearsWithRecords -> year
+                        else -> yearsWithRecords.maxOrNull() ?: year
+                    }
+                    val payload = AnnualReportEngine.build(records, effectiveYear, zone)
+                    val songRefs = buildSongRefs(records, effectiveYear)
                     Triple(payload, json.encodeToString(AnnualReportPayload.serializer(), payload), songRefs)
                 }
             }

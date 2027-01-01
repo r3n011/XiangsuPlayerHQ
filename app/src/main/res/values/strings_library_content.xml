@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_m3e_scan_library">Scan library</string>
+    <string name="album_card_style_title">Album cards</string>
+    <string name="album_card_style_subtitle">How albums look in the Library grid.</string>
+    <string name="album_card_style_fade">Fade</string>
+    <string name="album_card_style_fade_desc">The cover fades into the color of the card.</string>
+    <string name="album_card_style_clean">Full cover</string>
+    <string name="album_card_style_clean_desc">The whole cover, with the title below it.</string>
+    <string name="album_card_style_cover_only">Cover only</string>
+    <string name="album_card_style_cover_only_desc">Only the cover, without text.</string>
+</resources>

@@ -125,6 +125,9 @@ fun EqualizerScreen(
     var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAutoEQSelector by remember { mutableStateOf(false) }
     var showDeviceConfiguration by remember { mutableStateOf(false) }
+    var showAdvancedAudio by rememberSaveable { mutableStateOf(false) }
+    var showHeadphoneCorrection by rememberSaveable { mutableStateOf(false) }
+    var showDeviceEq by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(equalizerViewModel) {
         onPauseOrDispose {
@@ -211,6 +214,8 @@ fun EqualizerScreen(
                     active = state.sound.advanced,
                     onClick = { openSheet = OpenSheet.ADVANCED },
                 )
+                Spacer(Modifier.height(SegmentedRowGap))
+                DeviceEqRow(onClick = { showDeviceEq = true })
             }
         }
     }
@@ -232,25 +237,6 @@ fun EqualizerScreen(
             onDismiss = { openSheet = null },
         )
         OpenSheet.ADVANCED, null -> Unit
-    }
-    if (openSheet == OpenSheet.ADVANCED) {
-        com.theveloper.pixelplay.presentation.equalizer.AdvancedAudioScreen(
-            vmState = vmState,
-            autoEqProfile = currentAutoEQProfile,
-            crossfeedEnabled = crossfeedEnabled,
-            crossfeedLevel = crossfeedLevel,
-            systemVolume = systemVolume,
-            onCrossfeedEnabledChange = equalizerViewModel::setCrossfeedEnabled,
-            onCrossfeedLevelChange = equalizerViewModel::setCrossfeedLevel,
-            onSystemVolumeChange = equalizerViewModel::setSystemVolume,
-            onVirtualizerEnabledChange = equalizerViewModel::setVirtualizerEnabled,
-            onVirtualizerStrengthChange = { equalizerViewModel.setVirtualizerStrength(it.roundToInt()) },
-            onLoudnessEnabledChange = equalizerViewModel::setLoudnessEnhancerEnabled,
-            onLoudnessStrengthChange = { equalizerViewModel.setLoudnessEnhancerStrength(it.roundToInt()) },
-            onOpenAutoEQ = { showAutoEQSelector = true },
-            onOpenDeviceConfig = { showDeviceConfiguration = true },
-            onBack = { openSheet = null },
-        )
     }
     }
 
@@ -295,6 +281,21 @@ fun EqualizerScreen(
             onDelete = { equalizerViewModel.deletePreset(preset.name) },
         )
     }
+    if (showAdvancedAudio) {
+        com.theveloper.pixelplay.presentation.equalizer.AdvancedAudioScreen(
+            onBack = { showAdvancedAudio = false },
+            onOpenHeadphoneCorrection = { showHeadphoneCorrection = true },
+        )
+    }
+    if (showHeadphoneCorrection) {
+        com.theveloper.pixelplay.presentation.equalizer.HeadphoneCorrectionScreen(
+            onBack = { showHeadphoneCorrection = false },
+        )
+    }
+    if (showDeviceEq) {
+        DeviceEqScreen(onBack = { showDeviceEq = false })
+    }
+
 }
 
 private fun VmEqualizerUiState.toScreenState(crossfeedEnabled: Boolean, autoEqActive: Boolean): EqualizerUiState {
@@ -443,6 +444,47 @@ private fun AdvancedAudioRow(
                 Text(text = stringResource(R.string.advanced_audio_title), style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeviceEqRow(onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressMorphClip(interactionSource),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Headphones,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.device_eq_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = stringResource(R.string.device_eq_entry_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

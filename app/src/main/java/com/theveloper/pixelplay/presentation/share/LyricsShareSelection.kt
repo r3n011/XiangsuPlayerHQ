@@ -19,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -87,6 +88,20 @@ class LyricsShareSelectionState internal constructor() {
         selected = emptySet()
     }
 
+    /** Selects every selectable line, or clears the selection when all are already selected. */
+    fun toggleSelectAll(indices: Collection<Int>) {
+        val selectable = indices.toSet()
+        selected = if (selectable.isNotEmpty() && selected.containsAll(selectable)) {
+            emptySet()
+        } else {
+            selectable
+        }
+    }
+
+    fun clear() {
+        selected = emptySet()
+    }
+
     internal fun toggle(index: Int, selectable: Boolean): LyricLineToggle =
         toggleLyricLine(selected, index, selectable).also { result ->
             if (result is LyricLineToggle.Updated) selected = result.selection
@@ -132,9 +147,12 @@ fun LyricsShareSelectionBar(
     accentColor: Color,
     onAccentColor: Color,
     modifier: Modifier = Modifier,
+    selectableIndices: Collection<Int> = emptyList(),
+    onToggleSelectAll: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val emptyHint = stringResource(R.string.lyrics_share_selection_empty)
+    val allSelected = selectableIndices.isNotEmpty() && state.selected.containsAll(selectableIndices)
     BackHandler(enabled = state.isActive && !isEditorOpen) { state.exit() }
     Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         HorizontalFloatingToolbar(
@@ -173,8 +191,24 @@ fun LyricsShareSelectionBar(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 16.dp),
+                modifier = Modifier.padding(end = 4.dp),
             )
+            if (onToggleSelectAll != null) {
+                TextButton(
+                    onClick = onToggleSelectAll,
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = accentColor),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (allSelected) R.string.lyrics_share_deselect_all
+                            else R.string.lyrics_share_select_all
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

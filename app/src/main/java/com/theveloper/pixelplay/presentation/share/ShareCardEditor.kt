@@ -232,6 +232,7 @@ private fun ShareCardPreview(
             ShareCardFrame(
                 aspect = options.aspect,
                 layer = layer,
+                heightPx = shareCardHeightPx(content, options),
                 modifier = Modifier
                     .shadow(12.dp, PreviewShape)
                     .clip(PreviewShape)

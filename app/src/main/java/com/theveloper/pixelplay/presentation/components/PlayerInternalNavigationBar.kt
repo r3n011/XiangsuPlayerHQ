@@ -266,6 +266,9 @@ private fun PlayerInternalNavigationItemsRow(
                     }
 
                     if (isSearchTab) {
+                        com.theveloper.pixelplay.presentation.bit.BitEntryControllerBus.perform(
+                            com.theveloper.pixelplay.ui.components.BitAction.SEARCH
+                        )
                         val now = SystemClock.elapsedRealtime()
                         val isDoubleTap = now - lastSearchTapTimestamp <= 350L
                         lastSearchTapTimestamp = now

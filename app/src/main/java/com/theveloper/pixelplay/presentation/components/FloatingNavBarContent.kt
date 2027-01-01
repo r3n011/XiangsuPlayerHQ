@@ -121,6 +121,11 @@ fun FloatingNavBarContent(
         val itemRoute = item.screen.route
         val isCenterActionTab = itemRoute == Screen.Roaming.route
         val isAlreadySelected = latestCurrentRoute == itemRoute
+        if (itemRoute == Screen.Search.route) {
+            com.theveloper.pixelplay.presentation.bit.BitEntryControllerBus.perform(
+                com.theveloper.pixelplay.ui.components.BitAction.SEARCH
+            )
+        }
 
         if (isCenterActionTab) {
             onCenterNavClick()
@@ -213,6 +218,9 @@ fun FloatingNavBarContent(
                     dpiScale = dpiScale,
                     blurEnabled = blurEnabled,
                     onClick = {
+                        com.theveloper.pixelplay.presentation.bit.BitEntryControllerBus.perform(
+                            com.theveloper.pixelplay.ui.components.BitAction.SEARCH
+                        )
                         val itemRoute = Screen.Search.route
                         val isAlreadySelected = latestCurrentRoute == itemRoute
 

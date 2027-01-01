@@ -19,6 +19,15 @@ sealed class Screen(val route: String) {
     object PlayerProgressStyle : Screen("player_progress_style_settings")
     /** 播器与歌词外观：顶部固定实时预览 + 下方可滚动选项 */
     object PlayerLyricsAppearance : Screen("player_lyrics_appearance")
+    /** 可视化设置与全屏可视化 */
+    object VisualizerSettings : Screen("visualizer_settings")
+    object Visualizer : Screen("visualizer")
+    /** 音乐书签（上游全屏文件夹列表 / 文件夹详情） */
+    object AudioBookmarks : Screen("audio_bookmarks")
+    object AudioBookmarkFolder : Screen("audio_bookmarks/{songId}") {
+        fun createRoute(songId: String) =
+            "audio_bookmarks/${android.net.Uri.encode(songId)}"
+    }
     /** 下载管理（下载队列 / 进行中 / 已完成） */
     object DownloadManager : Screen("download_manager")
     /** 插件中心：已安装 / 商店 / 插件详情 */

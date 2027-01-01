@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.presentation.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +15,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,23 +38,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.res.stringResource
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.presentation.share.LyricsShareSelectionBar
 import com.theveloper.pixelplay.presentation.share.ShareCardContent
 import com.theveloper.pixelplay.presentation.share.ShareCardEditorDialog
 import com.theveloper.pixelplay.presentation.share.ShareCardSubject
 import com.theveloper.pixelplay.presentation.share.ShareCardText
-import com.theveloper.pixelplay.presentation.share.lyricsShareHighlight
 import com.theveloper.pixelplay.presentation.share.rememberLyricLineToggler
 import com.theveloper.pixelplay.presentation.share.rememberLyricsShareSelectionState
-import androidx.compose.ui.res.stringResource
 
-/** 歌词长按分享：上游样式逐行多选 + 分享卡片编辑器（不限制选择行数）。 */
+/** 歌词长按分享：逐行多选 + 全选 + 分享卡片编辑器（不限制选择行数，图片高度自适应）。 */
 @Composable
 internal fun LyricShareDialog(
     title: String,
@@ -65,6 +69,11 @@ internal fun LyricShareDialog(
     val toggler = rememberLyricLineToggler(selection)
     var editorContent by remember { mutableStateOf<ShareCardContent?>(null) }
     val listState = rememberLazyListState()
+    val selectableIndices = remember(lines) {
+        lines.mapIndexedNotNull { index, line -> index.takeIf { line.isNotBlank() } }
+    }
+    val allSelected = selectableIndices.isNotEmpty() &&
+        selectableIndices.all { it in selection.selected }
 
     LaunchedEffect(lines) {
         if (!selection.isActive) selection.start(initialIndex.coerceIn(0, (lines.size - 1).coerceAtLeast(0)))
@@ -79,13 +88,20 @@ internal fun LyricShareDialog(
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Column(Modifier.fillMaxSize()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_cancel))
                         }
-                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
                             Text(
                                 text = stringResource(R.string.lyric_share_title),
                                 style = MaterialTheme.typography.titleLarge,
@@ -95,7 +111,7 @@ internal fun LyricShareDialog(
                             )
                             Text(
                                 text = "$title · $artist",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -103,30 +119,60 @@ internal fun LyricShareDialog(
                         }
                     }
 
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 12.dp)
+                            .clip(RoundedCornerShape(28.dp)),
+                        color = colors.surfaceContainerLow,
+                        shape = RoundedCornerShape(28.dp),
                     ) {
-                        itemsIndexed(lines) { index, line ->
-                            val trimmed = line.trim()
-                            if (trimmed.isEmpty()) {
-                                Spacer(Modifier.height(6.dp))
-                            } else {
-                                val selected = index in selection.selected
-                                Box(
-                                    Modifier.fillMaxWidth()
-                                        .lyricsShareHighlight(selected, colors.primaryContainer.copy(alpha = 0.7f))
-                                        .clickable { toggler(index, true) }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                                ) {
-                                    Text(
-                                        text = trimmed,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = if (selected) colors.onPrimaryContainer else colors.onSurface,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            itemsIndexed(lines) { index, line ->
+                                val trimmed = line.trim()
+                                if (trimmed.isEmpty()) {
+                                    Spacer(Modifier.height(6.dp))
+                                } else {
+                                    val selected = index in selection.selected
+                                    val containerColor by animateColorAsState(
+                                        targetValue = if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+                                        label = "lyricShareRowColor",
                                     )
+                                    val contentColor by animateColorAsState(
+                                        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                                        label = "lyricShareRowContent",
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(containerColor)
+                                            .clickable { toggler(index, true) }
+                                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) Icons.Rounded.CheckCircle
+                                            else Icons.Rounded.RadioButtonUnchecked,
+                                            contentDescription = null,
+                                            tint = if (selected) colors.primary else colors.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = trimmed,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = contentColor,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -160,6 +206,8 @@ internal fun LyricShareDialog(
                         contentColor = colors.onSurface,
                         accentColor = colors.primary,
                         onAccentColor = colors.onPrimary,
+                        selectableIndices = selectableIndices,
+                        onToggleSelectAll = { selection.toggleSelectAll(selectableIndices) },
                         modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }

@@ -153,6 +153,19 @@ class PlaylistPreferencesRepository @Inject constructor(
         return removedPlaylistIds
     }
 
+    suspend fun updateSongsInPlaylist(playlistId: String, added: List<String>, removed: Set<String>) {
+        editMutex.withLock {
+            ensureMigratedIfNeeded()
+            val existing = userPlaylistsFlow.first().find { it.id == playlistId } ?: return
+            val kept = existing.songIds.filterNot { it in removed }
+            updatePlaylistLocked(existing.copy(songIds = (kept + added).distinct()))
+        }
+    }
+
+    val playlistSearchEnabledFlow: Flow<Boolean> = userPreferencesRepository.playlistSearchEnabledFlow
+
+    suspend fun setPlaylistSearchEnabled(enabled: Boolean) = userPreferencesRepository.setPlaylistSearchEnabled(enabled)
+
     suspend fun removeSongFromPlaylist(playlistId: String, songIdToRemove: String) {
         editMutex.withLock {
             ensureMigratedIfNeeded()

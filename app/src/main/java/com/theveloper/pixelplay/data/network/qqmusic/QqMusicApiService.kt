@@ -52,6 +52,16 @@ class QqMusicApiService @Inject constructor(
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
+    /**
+     * 取链专用客户端：复用同一连接池/CookieJar，但把超时收紧到几秒。
+     * vkey / media_mid 都是小请求；网络抖动时快速失败交给后续链路，避免卡十几秒。
+     */
+    private val fastHttpClient: OkHttpClient = okHttpClient.newBuilder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
+        .build()
+
     fun hasLogin(): Boolean {
         return !persistedCookies["uin"].isNullOrBlank() ||
             !persistedCookies["qqmusic_key"].isNullOrBlank() ||
@@ -221,7 +231,7 @@ class QqMusicApiService @Inject constructor(
         )
 
         // Keep host aligned with validated reverse-engineering pipeline.
-        makePostRequest("https://u6.y.qq.com/cgi-bin/musics.fcg", payload)
+        makePostRequest("https://u6.y.qq.com/cgi-bin/musics.fcg", payload, fastHttpClient)
     }
 
     /**
@@ -242,7 +252,7 @@ class QqMusicApiService @Inject constructor(
                     )
                 )
             )
-            val raw = makePostRequest("https://u.y.qq.com/cgi-bin/musicu.fcg", payload)
+            val raw = makePostRequest("https://u.y.qq.com/cgi-bin/musicu.fcg", payload, fastHttpClient)
             JSONObject(raw)
                 .optJSONObject("req")
                 ?.optJSONObject("data")
@@ -305,7 +315,7 @@ class QqMusicApiService @Inject constructor(
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             )
         buildPersistedCookieHeader()?.let { builder.header("Cookie", it) }
-        okHttpClient.newCall(builder.get().build()).execute().use { response ->
+        fastHttpClient.newCall(builder.get().build()).execute().use { response ->
             val bodyBytes = response.body.bytes()
             if (!response.isSuccessful) {
                 Timber.w("QqMusicApiService unsigned vkey GET failed: HTTP ${response.code}")
@@ -377,7 +387,11 @@ class QqMusicApiService @Inject constructor(
         }
     }
 
-    private fun makePostRequest(url: String, payload: JSONObject): String {
+    private fun makePostRequest(
+        url: String,
+        payload: JSONObject,
+        client: OkHttpClient = okHttpClient,
+    ): String {
         logCookieKeyDiagnostics("makePostRequest")
 
         val requestBuilder = Request.Builder()
@@ -396,7 +410,7 @@ class QqMusicApiService @Inject constructor(
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 
-        return okHttpClient.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             val bodyBytes = response.body.bytes()
             if (!response.isSuccessful) {
                 Timber.w("QqMusicApiService POST request failed: HTTP ${response.code}")

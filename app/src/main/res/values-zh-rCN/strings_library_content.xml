@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_m3e_scan_library">扫描曲库</string>
+    <string name="album_card_style_title">专辑卡片</string>
+    <string name="album_card_style_subtitle">专辑在音乐库网格中的显示方式。</string>
+    <string name="album_card_style_fade">渐隐</string>
+    <string name="album_card_style_fade_desc">封面逐渐融入卡片颜色。</string>
+    <string name="album_card_style_clean">完整封面</string>
+    <string name="album_card_style_clean_desc">显示整张封面，标题位于下方。</string>
+    <string name="album_card_style_cover_only">仅封面</string>
+    <string name="album_card_style_cover_only_desc">只显示封面，不显示文字。</string>
+</resources>

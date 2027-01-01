@@ -5,7 +5,7 @@
     <string name="setcat_storage_diagnostics">Storage &amp; diagnostics</string>
 
     <string name="cache_management_title">Cache management</string>
-    <string name="cache_management_entry_subtitle">Manage depth cache, separation files, image / lyrics cache and logs</string>
+    <string name="cache_management_entry_subtitle">Manage depth cache, separation files and image / lyrics cache</string>
     <string name="cache_management_total">Total %1$s</string>
 
     <string name="cache_depth_title">Cover depth cache</string>

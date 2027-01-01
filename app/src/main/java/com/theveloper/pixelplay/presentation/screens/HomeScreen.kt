@@ -176,8 +176,13 @@ import com.theveloper.pixelplay.presentation.model.mapRecentlyPlayedSongs
 import com.theveloper.pixelplay.presentation.components.subcomps.PlayingEqIcon
 import com.theveloper.pixelplay.presentation.navigation.Screen
 import com.theveloper.pixelplay.data.bit.BitConsentState
-import com.theveloper.pixelplay.presentation.bit.BitHomeCard
+import com.theveloper.pixelplay.presentation.bit.BitEntryControllerBus
+import com.theveloper.pixelplay.presentation.bit.BitPromptRelay
 import com.theveloper.pixelplay.presentation.bit.rememberBitHost
+import com.theveloper.pixelplay.ui.components.BitAction
+import com.theveloper.pixelplay.ui.components.BitEntryCard
+import com.theveloper.pixelplay.ui.components.BitMood
+import com.theveloper.pixelplay.ui.components.rememberBitController
 import com.theveloper.pixelplay.presentation.components.StreamingProviderSheet
 import com.theveloper.pixelplay.presentation.telegram.auth.TelegramLoginActivity
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
@@ -492,6 +497,15 @@ fun HomeScreen(
 
     // 首页内容卡片顺序（默认顺序；用户自定义顺序里缺失的卡片按默认顺序追加尾部）
     val bitHost = rememberBitHost()
+    val bitController = rememberBitController()
+    DisposableEffect(bitController) {
+        BitEntryControllerBus.controller = bitController
+        onDispose {
+            if (BitEntryControllerBus.controller === bitController) {
+                BitEntryControllerBus.controller = null
+            }
+        }
+    }
     val bitConsent by bitHost.consentStore.state.collectAsStateWithLifecycle(
         initialValue = BitConsentState()
     )
@@ -606,6 +620,34 @@ fun HomeScreen(
     val currentPlaybackQueue by remember(playerViewModel) {
         playerViewModel.playerUiState.map { it.currentPlaybackQueue }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    // Bit 首页入口联动：播放/暂停与切歌驱动软体表情动作。
+    var previousBitPlaying by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(isPlaying) {
+        val previous = previousBitPlaying
+        if (previous != null && previous != isPlaying) {
+            bitController.perform(if (isPlaying) BitAction.CELEBRATE else BitAction.NOD)
+        }
+        previousBitPlaying = isPlaying
+    }
+    var previousBitSongId by remember { mutableStateOf<String?>(null) }
+    var previousBitSongIndex by remember { mutableStateOf(-1) }
+    val currentBitSongIndex = currentPlaybackQueue.indexOfFirst { it.id == currentSong?.id }
+    LaunchedEffect(currentSong?.id, currentBitSongIndex) {
+        val songId = currentSong?.id
+        if (songId != null && previousBitSongId != null && songId != previousBitSongId) {
+            val action = if (previousBitSongIndex >= 0 && currentBitSongIndex >= 0 &&
+                currentBitSongIndex < previousBitSongIndex
+            ) {
+                BitAction.SWIPE_LEFT
+            } else {
+                BitAction.SWIPE_RIGHT
+            }
+            bitController.perform(action)
+        }
+        previousBitSongId = songId
+        if (currentBitSongIndex >= 0) previousBitSongIndex = currentBitSongIndex
+    }
     // 只收最近添加的 20 首（LibraryStateHolder 在 Default 线程算好）：
     // 原先订阅整库并在主线程 remember 里 sortedByDescending，songs 表每次写入都让首页根节点重组
     val recentlyAddedSongs by playerViewModel.recentlyAddedSongsFlow
@@ -710,10 +752,14 @@ fun HomeScreen(
                 viewModel = bannerViewModel
             )
 
-            "bit" -> BitHomeCard(
-                session = bitHost.session,
-                consent = bitConsent,
-                onClick = { navController.navigateSafely(Screen.Bit.route) },
+            "bit" -> BitEntryCard(
+                mood = if (isPlaying) BitMood.GROOVE else BitMood.IDLE,
+                controller = bitController,
+                onOpenDialog = { navController.navigateSafely(Screen.Bit.route) },
+                onQuickPrompt = { prompt ->
+                    BitPromptRelay.request(prompt)
+                    navController.navigateSafely(Screen.Bit.route)
+                },
                 modifier = cardModifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
@@ -1417,6 +1463,22 @@ fun HomeScreen(
                                                         navController.navigateSafely(Screen.Accounts.route)
                                                     }
                                                 }
+                                            )
+                                        }
+                                    }
+
+                                    "pinned" -> if (pinnedSongs.isNotEmpty() && !isCarModeEnabled) {
+                                        item(key = "card_pinned", contentType = "card") {
+                                            HomePinnedCard(
+                                                modifier = Modifier
+                                                    .width(cardWidth)
+                                                    .fillMaxHeight(),
+                                                songs = pinnedSongs,
+                                                onPlay = { song ->
+                                                    playerViewModel.playSongs(pinnedSongs, song, "置顶歌曲")
+                                                },
+                                                onUnpin = { song -> homePinsViewModel.togglePin(song) },
+                                                onClear = { homePinsViewModel.clearPins() }
                                             )
                                         }
                                     }

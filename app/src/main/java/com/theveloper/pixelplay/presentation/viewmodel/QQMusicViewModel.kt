@@ -256,6 +256,26 @@ class QQMusicViewModel @Inject constructor(
             .filter { getStableSongId(it) != clickedSongId }
             .take((MAX_ENQUEUE_SONGS - 1).coerceAtLeast(0))
         if (targets.isEmpty()) return
+
+        // 官方 QQ 音源：直接把 qqmusic://songMid 占位加入队列，播到该曲时再解析。
+        // 不再点击时一次性联网解析接近 100 首（既慢又容易触发风控）；与 lx-music-desktop
+        // 的懒解析一致，同时配合播放器的下一曲预解析/持久化缓存。
+        if (_resultSource == ResultSource.OFFICIAL_TX) {
+            val lazySeeds = targets.mapNotNull { song ->
+                val mid = song.songmid.trim()
+                if (mid.isBlank()) return@mapNotNull null
+                LxMusicViewModel.CloudQueueSeed(
+                    url = "qqmusic://$mid",
+                    title = song.title,
+                    artist = song.singer,
+                    cover = song.cover,
+                    songId = getStableSongId(song)
+                )
+            }
+            if (lazySeeds.isNotEmpty()) onEnqueue(lazySeeds)
+            return
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             targets.chunked(ENQUEUE_BATCH_SIZE).forEach { batch ->
                 val seeds = ArrayList<LxMusicViewModel.CloudQueueSeed>(batch.size)

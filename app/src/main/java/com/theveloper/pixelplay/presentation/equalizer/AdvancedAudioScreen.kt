@@ -1,14 +1,6 @@
-@file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
-    androidx.compose.foundation.layout.ExperimentalLayoutApi::class
-)
-
 package com.theveloper.pixelplay.presentation.equalizer
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,40 +8,42 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,29 +56,52 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.R
+import com.theveloper.pixelplay.presentation.viewmodel.AdvancedAudioViewModel
+import com.theveloper.pixelplay.data.equalizer.CrossfeedLevel
+import com.theveloper.pixelplay.data.equalizer.HeadphoneCorrection
 import com.theveloper.pixelplay.data.equalizer.NightModePreset
 import com.theveloper.pixelplay.data.equalizer.ParametricEq
 import com.theveloper.pixelplay.data.equalizer.ParametricFilter
 import com.theveloper.pixelplay.data.equalizer.ParametricFilterType
 import com.theveloper.pixelplay.data.equalizer.parametricResponseDb
+import com.theveloper.pixelplay.presentation.components.AppAlertDialog
+import com.theveloper.pixelplay.presentation.components.AppModalBottomSheet
+import com.theveloper.pixelplay.presentation.components.CollapsibleTopBarScreen
 import com.theveloper.pixelplay.presentation.components.ConnectedToggleButtonRow
-import com.theveloper.pixelplay.presentation.components.PixelAlertDialog
-import com.theveloper.pixelplay.presentation.components.sheet.AppBottomSheet
-import com.theveloper.pixelplay.presentation.screens.SliderSettingsItem
-import com.theveloper.pixelplay.presentation.viewmodel.AdvancedAudioViewModel
-import com.theveloper.pixelplay.presentation.viewmodel.EqualizerUiState as VmEqualizerUiState
+import com.theveloper.pixelplay.presentation.components.MiniPlayerHeight
+import com.theveloper.pixelplay.presentation.components.SheetTitle
+import com.theveloper.pixelplay.presentation.components.pressMorphClip
+import com.theveloper.pixelplay.presentation.components.rememberModalSheetState
+import com.theveloper.pixelplay.presentation.components.rememberSheetCloser
+import com.theveloper.pixelplay.presentation.components.rememberSyncedSliderState
+import com.theveloper.pixelplay.presentation.components.screenContentPadding
+import com.theveloper.pixelplay.presentation.components.sliderSemantics
+import com.theveloper.pixelplay.presentation.screens.ExpressiveSettingsGroup
+import com.theveloper.pixelplay.presentation.screens.SettingsSection
+import com.theveloper.pixelplay.presentation.screens.SwitchSettingItem
+import com.theveloper.pixelplay.presentation.settings.search.ScrollToSettingsHighlight
+import com.theveloper.pixelplay.presentation.settings.search.settingHighlight
+import com.theveloper.pixelplay.presentation.utils.getSegmentedItemShape
+import com.theveloper.pixelplay.ui.theme.SegmentedGroupCorner
+import com.theveloper.pixelplay.ui.theme.SegmentedRowCorner
+import com.theveloper.pixelplay.ui.theme.SegmentedRowGap
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import com.theveloper.pixelplay.presentation.screens.SliderSettingsItem
 import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.ln
@@ -92,366 +109,321 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-private val CurveFrequencies = DoubleArray(128) { 20.0 * 1_000.0.pow(it / 127.0) }
+/** Settings search keys of the rows on the advanced audio and headphone correction screens. */
+object AdvancedAudioSettingKeys {
+    const val PARAMETRIC_EQ = "item_advanced_audio_parametric_eq"
+    const val HEADPHONE_CORRECTION = "item_advanced_audio_headphone_correction"
+    const val VIRTUALIZER = "item_advanced_audio_virtualizer"
+    const val LOUDNESS = "item_advanced_audio_loudness"
+    const val CROSSFEED = "item_advanced_audio_crossfeed"
+    const val NIGHT_MODE = "item_advanced_audio_night_mode"
+}
 
 @Composable
 fun AdvancedAudioScreen(
-    vmState: VmEqualizerUiState,
-    autoEqProfile: String,
-    crossfeedEnabled: Boolean,
-    crossfeedLevel: Float,
-    systemVolume: Float,
-    onCrossfeedEnabledChange: (Boolean) -> Unit,
-    onCrossfeedLevelChange: (Float) -> Unit,
-    onSystemVolumeChange: (Float) -> Unit,
-    onVirtualizerEnabledChange: (Boolean) -> Unit,
-    onVirtualizerStrengthChange: (Float) -> Unit,
-    onLoudnessEnabledChange: (Boolean) -> Unit,
-    onLoudnessStrengthChange: (Float) -> Unit,
-    onOpenAutoEQ: () -> Unit,
-    onOpenDeviceConfig: () -> Unit,
     onBack: () -> Unit,
+    onOpenHeadphoneCorrection: () -> Unit,
+    highlightKey: String? = null,
     viewModel: AdvancedAudioViewModel = hiltViewModel(),
 ) {
-    BackHandler(onBack = onBack)
-    val parametricEq by viewModel.parametricEq.collectAsStateWithLifecycle()
-    val nightModeEnabled by viewModel.nightModeEnabled.collectAsStateWithLifecycle()
-    val nightModePreset by viewModel.nightModePreset.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     var editingIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var isResetting by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.advanced_audio_title),
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                navigationIcon = {
-                    ExpressiveBackButton(onClick = onBack, modifier = Modifier.padding(horizontal = 12.dp))
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 32.dp),
+    LifecycleResumeEffect(viewModel) {
+        viewModel.beginEditing()
+        onPauseOrDispose {
+            viewModel.commitParametric()
+            viewModel.endEditing()
+        }
+    }
+
+    val lazyListState = rememberLazyListState()
+    ScrollToSettingsHighlight(lazyListState) { key ->
+        // Headphone correction, parametric EQ, its filters and their actions come before it.
+        val soundEffects = state.parametricEq.filters.size + 3
+        when (key) {
+            AdvancedAudioSettingKeys.HEADPHONE_CORRECTION -> 0
+            AdvancedAudioSettingKeys.PARAMETRIC_EQ -> 1
+            AdvancedAudioSettingKeys.VIRTUALIZER, AdvancedAudioSettingKeys.LOUDNESS -> soundEffects
+            AdvancedAudioSettingKeys.CROSSFEED -> soundEffects + 1
+            AdvancedAudioSettingKeys.NIGHT_MODE -> soundEffects + 2
+            else -> null
+        }
+    }
+
+    CollapsibleTopBarScreen(
+        title = stringResource(R.string.advanced_audio_title),
+        onBackClick = onBack,
+        lazyListState = lazyListState,
+    ) { topBar ->
+        LazyColumn(
+            state = lazyListState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = screenContentPadding(
+                topBar = topBar,
+                top = 8.dp,
+                bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
+            ),
         ) {
-            // Headphone correction
-            AdvancedSection(stringResource(R.string.headphone_correction_title)) {
-                Surface(
-                    onClick = onOpenAutoEQ,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(16.dp),
-                    ) {
-                        Icon(Icons.Rounded.Headphones, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = autoEqProfile.takeIf { it.isNotBlank() && it != "None" }
-                                    ?: stringResource(R.string.headphone_correction_none),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (autoEqProfile.isNotBlank() && autoEqProfile != "None") {
-                                    stringResource(R.string.headphone_correction_on)
-                                } else {
-                                    stringResource(R.string.headphone_correction_subtitle)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Icon(
-                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Item order matters: the search highlight above finds its item by index.
+            item(key = "headphone_correction") {
+                SettingsSection(title = stringResource(R.string.headphone_correction_title), icon = {}) {
+                    ExpressiveSettingsGroup {
+                        HeadphoneCorrectionRow(
+                            correction = state.headphoneCorrection,
+                            onClick = onOpenHeadphoneCorrection,
+                            onEnabledChange = viewModel::setHeadphoneCorrectionEnabled,
+                            modifier = Modifier.settingHighlight(
+                                itemKey = AdvancedAudioSettingKeys.HEADPHONE_CORRECTION,
+                                highlightKey = highlightKey,
+                            ),
                         )
                     }
                 }
-                Spacer(Modifier.height(2.dp))
-                Surface(
-                    onClick = onOpenDeviceConfig,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(16.dp),
-                    ) {
-                        Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(16.dp))
-                        Text(
-                            text = stringResource(R.string.eq_manage_device),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-                    }
-                }
             }
-
-            // Parametric EQ
-            AdvancedSection(stringResource(R.string.parametric_eq_title)) {
-                EqSwitchSettingItem(
-                    title = stringResource(R.string.parametric_eq_title),
-                    subtitle = stringResource(R.string.parametric_eq_subtitle),
-                    checked = parametricEq.enabled,
-                    onCheckedChange = viewModel::setParametricEnabled,
-                    leadingIcon = { Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.primary) },
-                )
-                Spacer(Modifier.height(2.dp))
-                ParametricResponseCurve(parametricEq)
-                Spacer(Modifier.height(2.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ValueSlider(
-                        label = stringResource(R.string.parametric_eq_preamp),
-                        valueText = formatDb(parametricEq.preampDb),
-                        value = parametricEq.preampDb.toFloat(),
-                        valueRange = -ParametricEq.MAX_PREAMP_DB.toFloat()..0f,
-                        onValueChange = { viewModel.setPreamp(roundTo(it.toDouble(), 0.5)) },
-                        onValueChangeFinished = viewModel::commitParametric,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-                if (parametricEq.filters.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.parametric_eq_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    )
-                }
-                parametricEq.filters.forEachIndexed { index, filter ->
-                    Spacer(Modifier.height(2.dp))
-                    FilterRow(
-                        index = index,
-                        count = parametricEq.filters.size,
-                        filter = filter,
-                        enabled = parametricEq.enabled,
-                        onClick = { editingIndex = index },
-                        onDelete = { viewModel.removeFilter(index) },
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = { viewModel.addFilter()?.let { editingIndex = it } },
-                        shapes = ButtonDefaults.shapes(),
-                        enabled = parametricEq.filters.size < ParametricEq.MAX_FILTERS,
-                    ) {
-                        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.parametric_eq_add_filter))
-                    }
-                    TextButton(
-                        onClick = { isResetting = true },
-                        shapes = ButtonDefaults.shapes(),
-                        enabled = parametricEq.filters.isNotEmpty() || parametricEq.preampDb != 0.0,
-                    ) {
-                        Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.parametric_eq_reset))
-                    }
-                }
-            }
-
-            // Sound effects
-            val offLabel = stringResource(R.string.label_off)
-            AdvancedSection(stringResource(R.string.eq_sound_effects)) {
-                SliderSettingsItem(
-                    label = stringResource(R.string.equalizer_virtualizer),
-                    value = vmState.virtualizerStrength,
-                    valueRange = 0f..1000f,
-                    steps = 0,
-                    onValueChange = { value ->
-                        if (value > 0f && !vmState.virtualizerEnabled) onVirtualizerEnabledChange(true)
-                        if (value <= 0f && vmState.virtualizerEnabled) onVirtualizerEnabledChange(false)
-                        onVirtualizerStrengthChange(value)
-                    },
-                    valueText = { value ->
-                        if (value <= 0f) offLabel
-                        else NumberFormat.getPercentInstance().format(value / 1000.0)
-                    },
-                )
-                Spacer(Modifier.height(2.dp))
-                SliderSettingsItem(
-                    label = stringResource(R.string.equalizer_loudness),
-                    value = vmState.loudnessEnhancerStrength,
-                    valueRange = 0f..1000f,
-                    steps = 0,
-                    onValueChange = { value ->
-                        if (value > 0f && !vmState.loudnessEnhancerEnabled) onLoudnessEnabledChange(true)
-                        if (value <= 0f && vmState.loudnessEnhancerEnabled) onLoudnessEnabledChange(false)
-                        onLoudnessStrengthChange(value)
-                    },
-                    valueText = { value ->
-                        if (value <= 0f) offLabel else "${signedDb((value / 100.0).roundToInt())} dB"
-                    },
+            item(key = "parametric_eq") {
+                ParametricEqSection(
+                    eq = state.parametricEq,
+                    highlightKey = highlightKey,
+                    onEnabledChange = viewModel::setParametricEnabled,
+                    onPreampChange = viewModel::setPreamp,
+                    onPreampChangeFinished = viewModel::commitParametric,
                 )
             }
-
-            // Crossfeed
-            val crossfeedIndex = when {
-                crossfeedLevel <= 0.3f -> 0
-                crossfeedLevel <= 0.65f -> 1
-                else -> 2
+            itemsIndexed(state.parametricEq.filters, key = { index, _ -> "filter_$index" }, contentType = { _, _ -> "peq_filter" }) { index, filter ->
+                FilterRow(
+                    index = index,
+                    count = state.parametricEq.filters.size,
+                    filter = filter,
+                    enabled = state.parametricEq.enabled,
+                    onClick = { editingIndex = index },
+                    onDelete = { viewModel.removeFilter(index) },
+                )
             }
-            AdvancedSection(stringResource(R.string.crossfeed_title)) {
-                EqSwitchSettingItem(
+            item(key = "parametric_actions") {
+                ParametricActions(
+                    canAdd = state.parametricEq.filters.size < ParametricEq.MAX_FILTERS,
+                    canReset = state.parametricEq.filters.isNotEmpty() || state.parametricEq.preampDb != 0.0,
+                    onAdd = { viewModel.addFilter()?.let { editingIndex = it } },
+                    onReset = { isResetting = true },
+                )
+            }
+            item(key = "sound_effects") {
+                SoundEffectsSection(
+                    virtualizerStrength = state.virtualizerStrength,
+                    loudnessGainMb = state.loudnessGainMb,
+                    keepsSurround = state.keepsSurround,
+                    highlightKey = highlightKey,
+                    onVirtualizerChange = viewModel::setVirtualizer,
+                    onVirtualizerChangeFinished = viewModel::commitVirtualizer,
+                    onLoudnessChange = viewModel::setLoudness,
+                    onLoudnessChangeFinished = viewModel::commitLoudness,
+                )
+            }
+            item(key = "crossfeed") {
+                ChoiceEffectSection(
                     title = stringResource(R.string.crossfeed_title),
                     subtitle = stringResource(R.string.crossfeed_subtitle),
-                    checked = crossfeedEnabled,
-                    onCheckedChange = onCrossfeedEnabledChange,
-                    leadingIcon = { Icon(Icons.Rounded.Radio, null, tint = MaterialTheme.colorScheme.primary) },
+                    icon = { Icon(Icons.Rounded.Hearing, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    checked = state.crossfeedEnabled,
+                    onCheckedChange = viewModel::setCrossfeedEnabled,
+                    labels = persistentListOf(
+                        stringResource(R.string.crossfeed_level_light),
+                        stringResource(R.string.crossfeed_level_medium),
+                        stringResource(R.string.crossfeed_level_strong),
+                    ),
+                    selectedIndex = state.crossfeedLevel.ordinal,
+                    onSelect = { viewModel.setCrossfeedLevel(CrossfeedLevel.entries[it]) },
+                    itemKey = AdvancedAudioSettingKeys.CROSSFEED,
+                    highlightKey = highlightKey,
+                    isStereoOnly = state.keepsSurround,
                 )
-                Spacer(Modifier.height(2.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ConnectedToggleButtonRow(
-                        labels = persistentListOf(
-                            stringResource(R.string.crossfeed_level_light),
-                            stringResource(R.string.crossfeed_level_medium),
-                            stringResource(R.string.crossfeed_level_strong),
-                        ),
-                        selectedIndex = if (crossfeedEnabled) crossfeedIndex else -1,
-                        onSelect = { index ->
-                            if (!crossfeedEnabled) onCrossfeedEnabledChange(true)
-                            onCrossfeedLevelChange(if (index == 0) 0.2f else if (index == 1) 0.5f else 0.8f)
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    )
-                }
             }
-
-            // Night mode
-            AdvancedSection(stringResource(R.string.night_mode_title)) {
-                EqSwitchSettingItem(
+            item(key = "night_mode") {
+                ChoiceEffectSection(
                     title = stringResource(R.string.night_mode_title),
                     subtitle = stringResource(R.string.night_mode_subtitle),
-                    checked = nightModeEnabled,
+                    icon = { Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    checked = state.nightModeEnabled,
                     onCheckedChange = viewModel::setNightModeEnabled,
-                    leadingIcon = { Icon(Icons.Rounded.Radio, null, tint = MaterialTheme.colorScheme.primary) },
-                )
-                Spacer(Modifier.height(2.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ConnectedToggleButtonRow(
-                        labels = persistentListOf(
-                            stringResource(R.string.night_mode_light),
-                            stringResource(R.string.night_mode_medium),
-                            stringResource(R.string.night_mode_strong),
-                        ),
-                        selectedIndex = if (nightModeEnabled) nightModePreset.ordinal else -1,
-                        onSelect = { index ->
-                            if (!nightModeEnabled) viewModel.setNightModeEnabled(true)
-                            viewModel.setNightModePreset(NightModePreset.entries[index])
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    )
-                }
-            }
-
-            // System volume (kept from local advanced panel)
-            AdvancedSection(stringResource(R.string.equalizer_volume)) {
-                SliderSettingsItem(
-                    label = stringResource(R.string.equalizer_volume),
-                    value = systemVolume,
-                    valueRange = 0f..1f,
-                    steps = 0,
-                    onValueChange = onSystemVolumeChange,
-                    valueText = { "${(it * 100).roundToInt()}%" },
+                    labels = persistentListOf(
+                        stringResource(R.string.night_mode_light),
+                        stringResource(R.string.night_mode_medium),
+                        stringResource(R.string.night_mode_strong),
+                    ),
+                    selectedIndex = state.nightModePreset.ordinal,
+                    onSelect = { viewModel.setNightModePreset(NightModePreset.entries[it]) },
+                    itemKey = AdvancedAudioSettingKeys.NIGHT_MODE,
+                    highlightKey = highlightKey,
                 )
             }
         }
     }
 
-    val editingFilter = editingIndex?.let { parametricEq.filters.getOrNull(it) }
-    if (editingIndex != null && editingFilter != null) {
+    val index = editingIndex
+    val filter = index?.let { state.parametricEq.filters.getOrNull(it) }
+    if (index != null && filter != null) {
         FilterEditorSheet(
-            index = editingIndex!!,
-            filter = editingFilter,
-            onChange = { viewModel.updateFilter(editingIndex!!, it) },
+            index = index,
+            filter = filter,
+            onChange = { viewModel.updateFilter(index, it) },
             onChangeFinished = viewModel::commitParametric,
-            onDelete = { viewModel.removeFilter(editingIndex!!); editingIndex = null },
+            onDelete = { viewModel.removeFilter(index) },
             onDismiss = { editingIndex = null },
         )
     }
+
     if (isResetting) {
-        PixelAlertDialog(
-            onDismissRequest = { isResetting = false },
-            title = { Text(stringResource(R.string.parametric_eq_reset_confirm_title)) },
-            text = { Text(stringResource(R.string.parametric_eq_reset_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    isResetting = false
-                    viewModel.resetParametric()
-                }) {
-                    Text(stringResource(R.string.parametric_eq_reset), color = MaterialTheme.colorScheme.error)
-                }
+        ResetParametricDialog(
+            onReset = {
+                isResetting = false
+                viewModel.resetParametric()
             },
-            dismissButton = {
-                TextButton(onClick = { isResetting = false }) { Text(stringResource(R.string.cancel)) }
-            },
+            onDismiss = { isResetting = false },
         )
     }
 }
 
 @Composable
-private fun AdvancedSection(title: String, content: @Composable () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 12.dp, top = 11.dp, bottom = 11.dp),
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
-        Spacer(Modifier.height(2.dp))
+private fun ResetParametricDialog(onReset: () -> Unit, onDismiss: () -> Unit) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.parametric_eq_reset_confirm_title)) },
+        text = { Text(stringResource(R.string.parametric_eq_reset_confirm_body)) },
+        confirmButton = {
+            TextButton(onClick = onReset) {
+                Text(stringResource(R.string.parametric_eq_reset), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun HeadphoneCorrectionRow(
+    correction: HeadphoneCorrection,
+    onClick: () -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val profile = correction.profile
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RectangleShape,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .pressMorphClip(interactionSource),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Icon(Icons.Rounded.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = profile?.name ?: stringResource(R.string.headphone_correction_none),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (profile != null) {
+                        stringResource(R.string.headphone_correction_profile_source, profile.source, profile.rig)
+                    } else {
+                        stringResource(R.string.headphone_correction_subtitle)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            if (profile != null) {
+                val description = stringResource(R.string.headphone_correction_toggle_cd)
+                Switch(
+                    checked = correction.enabled,
+                    onCheckedChange = onEnabledChange,
+                    modifier = Modifier.semantics { contentDescription = description },
+                )
+            } else {
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun ParametricResponseCurve(eq: ParametricEq) {
-    val response = remember(eq.filters, eq.preampDb) { parametricResponseDb(eq.filters, eq.preampDb, CurveFrequencies) }
+private fun ParametricEqSection(
+    eq: ParametricEq,
+    highlightKey: String?,
+    onEnabledChange: (Boolean) -> Unit,
+    onPreampChange: (Double) -> Unit,
+    onPreampChangeFinished: () -> Unit,
+) {
+    SettingsSection(title = stringResource(R.string.parametric_eq_title), icon = {}) {
+        ExpressiveSettingsGroup {
+            SwitchSettingItem(
+                title = stringResource(R.string.parametric_eq_title),
+                subtitle = stringResource(R.string.parametric_eq_subtitle),
+                checked = eq.enabled,
+                onCheckedChange = onEnabledChange,
+                leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.settingHighlight(
+                    itemKey = AdvancedAudioSettingKeys.PARAMETRIC_EQ,
+                    highlightKey = highlightKey,
+                ),
+            )
+            Spacer(Modifier.height(SegmentedRowGap))
+            ResponseCurve(filters = eq.filters, preampDb = eq.preampDb, active = eq.enabled)
+            Spacer(Modifier.height(SegmentedRowGap))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(SegmentedRowCorner),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ValueSlider(
+                    label = stringResource(R.string.parametric_eq_preamp),
+                    valueText = formatDb(eq.preampDb),
+                    value = eq.preampDb.toFloat(),
+                    valueRange = -ParametricEq.MAX_PREAMP_DB.toFloat()..0f,
+                    onValueChange = { onPreampChange(roundTo(it.toDouble(), 0.5)) },
+                    onValueChangeFinished = onPreampChangeFinished,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+        if (eq.filters.isEmpty()) {
+            Text(
+                text = stringResource(R.string.parametric_eq_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+            )
+        }
+    }
+}
+
+/** Response of the parametric layer from 20 Hz to 20 kHz; computed on change, drawn in the draw phase. */
+@Composable
+private fun ResponseCurve(filters: List<ParametricFilter>, preampDb: Double, active: Boolean) {
+    val response = remember(filters, preampDb) { parametricResponseDb(filters, preampDb, CurveFrequencies) }
     val rangeDb = remember(response) { max(12.0, response.maxOf { abs(it) } + 3.0).toFloat() }
-    val curveColor = if (eq.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val curveColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val description = stringResource(R.string.parametric_eq_curve_cd)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(SegmentedRowCorner),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Box(
@@ -480,6 +452,8 @@ private fun ParametricResponseCurve(eq: ParametricEq) {
     }
 }
 
+private val CurveFrequencies = DoubleArray(128) { 20.0 * 1_000.0.pow(it / 127.0) }
+
 @Composable
 private fun FilterRow(
     index: Int,
@@ -490,11 +464,18 @@ private fun FilterRow(
     onDelete: () -> Unit,
 ) {
     val contentAlpha = if (enabled) 1f else 0.6f
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth(),
+        shape = RectangleShape,
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = SegmentedRowGap)
+            // The first and last filter close the group; the rows inside it morph while pressed.
+            .clip(getSegmentedItemShape(index, count))
+            .pressMorphClip(interactionSource),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -525,6 +506,132 @@ private fun FilterRow(
 }
 
 @Composable
+private fun ParametricActions(canAdd: Boolean, canReset: Boolean, onAdd: () -> Unit, onReset: () -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        FilledTonalButton(onClick = onAdd, shapes = ButtonDefaults.shapes(), enabled = canAdd) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.parametric_eq_add_filter))
+        }
+        TextButton(onClick = onReset, shapes = ButtonDefaults.shapes(), enabled = canReset) {
+            Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.parametric_eq_reset))
+        }
+    }
+}
+
+/** Effects with a single strength; 0 is off, so they need no switch. */
+@Composable
+private fun SoundEffectsSection(
+    virtualizerStrength: Int,
+    loudnessGainMb: Int,
+    keepsSurround: Boolean,
+    highlightKey: String?,
+    onVirtualizerChange: (strength: Int) -> Unit,
+    onVirtualizerChangeFinished: () -> Unit,
+    onLoudnessChange: (gainMb: Int) -> Unit,
+    onLoudnessChangeFinished: () -> Unit,
+) {
+    val off = stringResource(R.string.label_off)
+    val percent = NumberFormat.getPercentInstance(LocalConfiguration.current.locales[0])
+        .format(virtualizerStrength / 1000.0)
+    val gain = formatDb(loudnessGainMb / 100.0)
+    SettingsSection(title = stringResource(R.string.eq_sound_effects), icon = {}) {
+        ExpressiveSettingsGroup {
+            SliderSettingsItem(
+                label = stringResource(R.string.presentation_batch_d_eq_virtualizer),
+                value = virtualizerStrength.toFloat(),
+                valueRange = 0f..1000f,
+                steps = 0,
+                onValueChange = { onVirtualizerChange(it.roundToInt()) },
+                onValueChangeFinished = onVirtualizerChangeFinished,
+                valueText = { if (it == 0f) off else percent },
+                modifier = Modifier.settingHighlight(AdvancedAudioSettingKeys.VIRTUALIZER, highlightKey),
+            )
+            Spacer(Modifier.height(SegmentedRowGap))
+            SliderSettingsItem(
+                label = stringResource(R.string.presentation_batch_d_eq_loudness),
+                value = loudnessGainMb.toFloat(),
+                valueRange = 0f..1000f,
+                steps = 0,
+                onValueChange = { onLoudnessChange(it.roundToInt()) },
+                onValueChangeFinished = onLoudnessChangeFinished,
+                valueText = { if (it == 0f) off else gain },
+                modifier = Modifier.settingHighlight(AdvancedAudioSettingKeys.LOUDNESS, highlightKey),
+            )
+        }
+        if (keepsSurround) StereoOnlyNote(stringResource(R.string.presentation_batch_d_eq_virtualizer))
+    }
+}
+
+/** For the output modes that hand surround tracks to Android without mixing them down. */
+@Composable
+private fun StereoOnlyNote(effect: String) {
+    Text(
+        text = stringResource(R.string.effect_stereo_only_note, effect),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+    )
+}
+
+@Composable
+private fun ChoiceEffectSection(
+    title: String,
+    subtitle: String,
+    icon: @Composable () -> Unit,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    labels: ImmutableList<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    itemKey: String,
+    highlightKey: String?,
+    isStereoOnly: Boolean = false,
+) {
+    SettingsSection(title = title, icon = {}) {
+        ExpressiveSettingsGroup(
+            modifier = Modifier.settingHighlight(
+                itemKey = itemKey,
+                highlightKey = highlightKey,
+                shape = RoundedCornerShape(SegmentedGroupCorner),
+            ),
+        ) {
+            SwitchSettingItem(
+                title = title,
+                subtitle = subtitle,
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                leadingIcon = icon,
+            )
+            Spacer(Modifier.height(SegmentedRowGap))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(SegmentedRowCorner),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ConnectedToggleButtonRow(
+                    labels = labels,
+                    selectedIndex = if (checked) selectedIndex else -1,
+                    onSelect = onSelect,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                )
+            }
+        }
+        if (isStereoOnly) StereoOnlyNote(title)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun FilterEditorSheet(
     index: Int,
     filter: ParametricFilter,
@@ -533,17 +640,18 @@ private fun FilterEditorSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AppBottomSheet(onDismissRequest = onDismiss) {
+    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetCloser = rememberSheetCloser(sheetState, onDismiss)
+    AppModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         ) {
-            Text(
+            SheetTitle(
                 text = stringResource(R.string.parametric_eq_filter_title, index + 1, filterTypeLabel(filter.type)),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(vertical = 8.dp),
+                contentPadding = PaddingValues(0.dp),
             )
             ConnectedToggleButtonRow(
                 labels = persistentListOf(
@@ -583,10 +691,10 @@ private fun FilterEditorSheet(
                 onValueChangeFinished = onChangeFinished,
             )
             FlowRow(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onDelete, shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = { sheetCloser.close(onDelete) }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.parametric_eq_delete_filter))
                 }
-                FilledTonalButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
+                FilledTonalButton(onClick = { sheetCloser.close() }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.parametric_eq_done))
                 }
             }
@@ -605,20 +713,22 @@ private fun ValueSlider(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        // The slider speaks both texts.
+        Row(modifier = Modifier.fillMaxWidth().clearAndSetSemantics {}) {
             Text(text = label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text(
                 text = valueText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
         Slider(
-            value = value,
+            state = rememberSyncedSliderState(value = value, valueRange = valueRange),
             onValueChange = onValueChange,
             onValueChangeFinished = onValueChangeFinished,
-            valueRange = valueRange,
+            modifier = Modifier.sliderSemantics(label, valueText),
         )
     }
 }
@@ -632,34 +742,41 @@ private fun filterTypeLabel(type: ParametricFilterType): String = stringResource
     }
 )
 
+/**
+ * "+4.0 dB" in a left-to-right isolate. The digits can be Arabic ones, which on their own would
+ * leave the sign and the unit to the direction of the sentence around them.
+ */
 @Composable
-private fun formatDb(db: Double): String =
-    stringResource(R.string.audio_value_db, signedDb(db.roundToInt()))
+internal fun formatDb(db: Double): String {
+    val value = "%+.1f".format(if (abs(db) < 0.05) 0.0 else db)
+    return "\u2066" + stringResource(R.string.audio_value_db, value) + "\u2069"
+}
 
 @Composable
 private fun formatFrequency(hz: Double): String = if (hz < 1_000) {
     stringResource(R.string.audio_value_hz, hz.roundToInt().toString())
 } else {
-    stringResource(R.string.audio_value_khz, "%.1f".format(hz / 1_000.0))
+    val khz = hz / 1_000
+    stringResource(R.string.audio_value_khz, if (khz < 10) "%.2f".format(khz) else "%.1f".format(khz))
 }
 
 private fun formatQ(q: Double): String = "%.2f".format(q)
 
 private fun roundTo(value: Double, step: Double): Double = (value / step).roundToInt() * step
 
-private const val MIN_FREQUENCY_HZ = 20.0
-private const val MAX_FREQUENCY_HZ = 20_000.0
-private val LogSpan = ln(MAX_FREQUENCY_HZ / MIN_FREQUENCY_HZ)
+private val FrequencyLogSpan = ln(ParametricFilter.MAX_FREQUENCY_HZ / ParametricFilter.MIN_FREQUENCY_HZ)
 private val QLogSpan = ln(ParametricFilter.MAX_Q / ParametricFilter.MIN_Q)
 
 private fun frequencyToPosition(hz: Double): Float =
-    (ln(hz.coerceIn(MIN_FREQUENCY_HZ, MAX_FREQUENCY_HZ) / MIN_FREQUENCY_HZ) / LogSpan).toFloat()
+    (ln(hz / ParametricFilter.MIN_FREQUENCY_HZ) / FrequencyLogSpan).toFloat().coerceIn(0f, 1f)
 
+/** Log scale, rounded to whole Hz. */
 private fun positionToFrequency(position: Float): Double =
-    MIN_FREQUENCY_HZ * kotlin.math.exp(position.coerceIn(0f, 1f) * LogSpan)
+    (ParametricFilter.MIN_FREQUENCY_HZ * (ParametricFilter.MAX_FREQUENCY_HZ / ParametricFilter.MIN_FREQUENCY_HZ).pow(position.toDouble()))
+        .roundToInt().toDouble()
 
-private fun qToPosition(q: Double): Float =
-    (ln(q.coerceIn(ParametricFilter.MIN_Q, ParametricFilter.MAX_Q) / ParametricFilter.MIN_Q) / QLogSpan).toFloat()
+private fun qToPosition(q: Double): Float = (ln(q / ParametricFilter.MIN_Q) / QLogSpan).toFloat().coerceIn(0f, 1f)
 
+/** Log scale, rounded to two decimals. */
 private fun positionToQ(position: Float): Double =
-    ParametricFilter.MIN_Q * kotlin.math.exp(position.coerceIn(0f, 1f) * QLogSpan)
+    roundTo(ParametricFilter.MIN_Q * (ParametricFilter.MAX_Q / ParametricFilter.MIN_Q).pow(position.toDouble()), 0.01)

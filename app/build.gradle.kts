@@ -123,7 +123,7 @@ android {
         targetSdk = 36
         multiDexEnabled = true
         versionCode = 93
-        versionName = "2.0.0"
+        versionName = "2.0.0dev"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

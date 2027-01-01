@@ -373,6 +373,8 @@ interface MusicRepository {
     ): Flow<List<com.theveloper.pixelplay.data.model.MusicFolder>>
 
     suspend fun deleteById(id: Long)
+    suspend fun getLegacyRadioLibrarySongs(): List<Song>
+    suspend fun removeLegacyRadioLibrarySongs(): List<Song>
     suspend fun saveTelegramSongs(songs: List<Song>)
 
     suspend fun replaceTelegramSongsForChannel(chatId: Long, songs: List<Song>)

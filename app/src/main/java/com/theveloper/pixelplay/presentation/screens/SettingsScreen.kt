@@ -609,7 +609,6 @@ internal fun getSettingsKeywordItems(): List<Pair<String, SettingsCategory>> {
         stringResource(R.string.settings_search_keyword_blur) to SettingsCategory.APPEARANCE,
         stringResource(R.string.settings_search_keyword_scroll) to SettingsCategory.APPEARANCE,
         // ⚡ 新增设置项补全搜索索引（复用设置项自身的文案作为关键词，避免重复定义字符串）
-        stringResource(R.string.setcat_appearance_startup_section) to SettingsCategory.APPEARANCE,
         stringResource(R.string.setcat_appearance_miniplayer_section) to SettingsCategory.APPEARANCE,
         stringResource(R.string.settings_category_api_title) to SettingsCategory.API_MANAGEMENT,
         stringResource(R.string.settings_category_research_title) to SettingsCategory.RESEARCH,

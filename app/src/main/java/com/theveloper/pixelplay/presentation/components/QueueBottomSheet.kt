@@ -1045,17 +1045,6 @@ fun QueueBottomSheet(
 
                         ExpressiveScrollBar(
                             listState = listState,
-                            quickJumpLabelProvider = { listIndex ->
-                                if (listIndex <= 0) {
-                                    null
-                                } else {
-                                    val displayIndex = queueShownDisplayIndexAt(listIndex - 1)
-                                    val queueIndex = activeQueueIndexAt(displayIndex)
-                                    val quickSong = activeSongSource.getOrNull(queueIndex)
-                                    fastScrollInitial(quickSong?.title)
-                                        ?: fastScrollInitial(quickSong?.displayArtist)
-                                }
-                            },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(
@@ -2014,6 +2003,7 @@ fun SaveQueueAsPlaylistSheet(
 fun QueuePlaylistSongItem(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     song: Song,
     isCurrentSong: Boolean,
     isPlaying: Boolean? = null,
@@ -2028,6 +2018,9 @@ fun QueuePlaylistSongItem(
     swipeStateIdentity: Long = 0L,
     onDismissSong: () -> Unit = {},
     isFromPlaylist: Boolean,
+    selectionChecked: Boolean? = null,
+    isFirst: Boolean = false,
+    isLast: Boolean = false,
     groupIndex: Int = 0,
     groupCount: Int = 1
 ) {

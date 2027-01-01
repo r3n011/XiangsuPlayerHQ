@@ -1,4 +1,8 @@
 <resources>
+    <string name="audio_bookmarks_cd_open">音频书签</string>
+    <string name="audio_bookmarks_cd_add">保存书签</string>
+    <string name="audio_bookmarks_file_not_found">未找到音频文件</string>
+    <string name="unknown_genre">未知曲风</string>
     <string name="audio_bookmarks_title">音乐书签</string>
     <string name="audio_bookmarks_search_placeholder">搜索歌曲、歌手、专辑或时间点</string>
     <string name="audio_bookmarks_saved_moments">已保存的片段</string>

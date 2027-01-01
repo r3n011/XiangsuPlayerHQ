@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### 2.0.0dev 测试包修复（2027-01-01）
+- **修复启动崩溃 `StateFlow.getValue()` on null**：`PlayerViewModel` 的 `init` 中会立即收集 `playbackExtrasPreferences.playbackSpeed`，但 `_playbackSpeed` / `_playbackPitch` 原先声明在类末尾，DataStore 首次同步发射时字段尚未初始化。已将两者及公开 `playbackSpeed` / `playbackPitch` 移到 `init` 之前，避免构造阶段 NPE。
+- **统一编译修复**：清理新手引导 `strings_onboarding_setup.xml` 与 `strings_screens.xml` 的重复字符串；修复 `LibLegacyFavorites` / `LibLegacyMedia` 文件注解语法与实验性 API OptIn；补齐 `LibraryCardItems` 动画和 `UnstableApi` import、`LibraryPlaylistsTab` 的 `UnstableApi` import、移植缺失的 `DragSelectionTracker`；修复 `DualPlayerEngine` 的 `lxUrl` 空安全类型和 `NcmModules` URL 检测辅助函数。
+- **新增打包进度脚本**：`scripts/package_progress.py`（终端进度）与 `scripts/package_progress_gui.py`（Tkinter 置顶进度窗口）。
+- 版本名 `2.0.0dev`，versionCode 保持 `93`。
+
+### 本轮新增与修复（2027-01-01 第二批）
+- **歌手页 / 歌单页直接替换为上游最新实现**：`ArtistDetailScreen`、`PlaylistDetailScreen` 与配套组件/工具（媒体详情 Hero、顶部栏、跑马灯、专辑折叠、歌单内搜索 `ExpandingSearchFab`/`PlaylistSongSearch`、排序/拖拽、下载与 EQ 预设面板等）1:1 对齐上游，并保留本地在线音源与下载/均衡器能力；歌单内搜索样式、文案与交互同步上游。
+- **高级调音器完整移植上游**：接入上游 `EqualizerDsp`（10 段图形 EQ、低音增强、参数均衡器、AutoEq 耳机校正、声场展宽、bs2b Crossfeed、响度、夜间模式压缩与限幅）、`AdvancedEffectsController`、`GraphicEqController`、`AdvancedAudioScreen` 与独立 `HeadphoneCorrectionScreen`（内置 9k+ 耳机库搜索）；参数 EQ / 耳机校正 / Crossfeed / 夜间模式已真正作用于 HiFi PCM 播放链路，并在开启高级效果时自动关闭音频 offload。
+- **歌词分享升级**：多选界面重做并新增「全选 / 取消全选」；生成图片高度按所选歌词行数自适应（长歌词不再被压缩或裁切）；默认歌词卡片不再遮住歌词；卡片品牌字样、保存目录与文件名统一改为 **XiangsuPlayer**。
+- **启动与设置修复**：启动页同步上游最新 `PixelPlayerSplash` 与 `splash_icon` / `splash_background`（含 v31 动态取色），修复启动中间闪现紫色 Logo；删除外观设置中的「启动动画 / 进入动画样式」入口与搜索索引；自定义图标预览圆角改为与实际生成图标一致的 22% 圆角/圆形。
+- **专注钟重做为 M3E**：改用主题色阶、Expressive 圆角卡片、分段药丸、胶囊进度点与弹性动画，并适配平板尺寸；不再使用硬编码薄荷绿配色。
+- **横屏沉浸式封面重做**：横屏/平板横向布局下清晰封面固定在左侧并向右溶解为模糊背景，右侧使用横向可读性渐变，不再铺满上半屏导致下方大块灰雾。
+- **媒体库下方内容显示 1:1 跟进上游**：歌曲 / 收藏 / 专辑 / 歌手页改用上游最新连体卡片列表、分段圆角、骨架加载、下拉刷新、滚动位置恢复与排序切换回顶；专辑页采用上游 3:2 渐隐卡片（2/3/4 列平板自适应）、专辑列表半圆角拼接与配色提取，歌手页采用上游卡片与本地网易云头像回退；空态升级为上游 `ExpressiveEmptyState` 并支持扫描曲库；本地自定义排序、历史 / 在线 / 文件夹、回到顶部按钮与拖拽选择兼容保留。
+- **按上游重做新手引导**：改为 M3E 分步向导（欢迎、媒体/通知权限、主题、音源与账号、外部服务、媒体库布局、导航栏样式、完成），并新增「音源与账号」步骤：可导入本地 JS 或通过链接导入落雪 JS 音源、删除已导入脚本，并一键打开网易云 / QQ 音乐 / 酷狗 / Navidrome / Jellyfin / Telegram 登录页；平板自动双栏显示音源与账号区。
+- **电台收藏独立于媒体库（参照上游）**：收藏电台改存 `RadioLibraryStore`（DataStore），不再写入媒体库 `songs/favorites` 表；播放器红心与电台卡片红心均直接切换电台收藏状态；电台首页顶部新增「收藏的电台」横向卡片区（沿用本地 M3E 圆角卡片语言），卡片可播放/取消收藏；旧版本误入库的电台条目启动后自动迁移为电台收藏并从媒体库清理。
+- **均衡器新增「设备 EQ」自动切换**：新增 `AudioDeviceEqManager`，启动与连接/断开音频输出时自动记录所有连接过的设备（蓝牙、有线、USB、HDMI、助听设备等），并提供「未连接设备」档；在均衡器页「设备 EQ」中可为每个设备绑定内置/自定义 EQ 预设，连接该设备（或断开回到无设备）时自动切换并启用对应 EQ，同时弹出与下载通知同风格的 Android 通知；「设备 EQ」支持平板/手机自适应布局。
+- **设置整理**：将「日志查看」从缓存管理/存储分类移到「开发者选项 → 诊断」，缓存管理页移除诊断日志清理行并去掉日志占用统计；缓存管理页内容区左右新增 16dp 边距。
+- **QQ 音源解析提速（严格仅通过落雪 JS 音源取链，参考 lx-music-desktop）**：保持所有在线播放链接只由用户导入的落雪 JS 脚本解析，不接入任何内置/官方取链 API；QQ 搜索整队改为 `qqmusic://songMid` 占位懒解析，不再点击时一次性联网解析近 100 首；增加 `media_mid` / 直链内存缓存与 10 分钟持久化直链缓存（`PlaybackUrlCache`），移除 1.1 秒人为全局请求间隔，修复并发解析去重被冷却挡掉的问题，并收紧 QQ 元数据请求超时；`qqmusic://` 解析优先命中 JS 结果缓存，未命中时走落雪 JS `tx` 源。
+- **播放器与交互**：播放器顶栏新增「播放来源」队列来源显示与粗略音频输出源显示（投放 / 蓝牙 / 有线 / USB / 本机，非 GMS 版本也显示）；保留本地滚动条字母预览与长按首字快速跳转样式（不跟进上游字母预览改版），并修复长按索引面板超出屏幕；广播断流由引擎静默重连且不再误弹「音频格式不支持」提示。
+- **修复搜索续播 / 下一曲「显示播放但无声」**：在线搜索队列中的 `cloud://lx` 占位歌曲在数据源层补齐解析分支（同时补齐 Navidrome / Jellyfin / GDrive），下一曲不再以未解析占位 URI 直接开播失败；切歌防闪烁锁定期不再把 `isPlaying` 反向强制为 `true`，锁定期结束后按播放器真实状态重新同步 UI；同时接入播放设置中的「从搜索结果连续播放」开关（开启时结果后追加去重曲库队列，关闭时仅播放搜索结果）。
+- **内置网易云 API 更新**：搜索优先使用 `cloudsearch/pc`（失败回退 `search/get`）；`song_url_v1` 增加 xeapi → eapi → weapi 多级回退；更新 Android 客户端 UA / appver。
+- **修复「置顶到主页」无效 / 首页不显示置顶歌曲**：置顶歌曲新增完整歌曲线索快照持久化（`HomePinnedSongSnapshot`），即使是在线/搜索/云歌曲未写入 `songs` 表也能在首页卡片正常显示、重启后保留并可直接播放；已有本地歌曲仍优先实时读取曲库最新信息；补齐横屏/车机横向卡片行中缺失的「置顶」卡片分支；统一 `HomePin.Song` 与旧置顶 ID 存储保持同步。
+- **年度回顾修复**：请求年份无记录时自动回退到最近有播放记录的年份；修复空状态/错误文案在浅色背景上不可见的问题并展示错误原因。
+- **其他继承自本轮的优化**：完整上游频谱可视化（PCM Tap / FFT / 全屏页与设置页）、上游音乐书签页、首页 BitEntryCard 与 Bit 联动、HiFi 引擎 OOM 修复（缓冲上限与精确 compact）、歌词单词间空格修复、平板首页唱片墙高度修复。
+
 ### 启动速度与开屏白闪
 - **修复开屏闪一下白色背景**：系统启动画面之后显示的品牌启动页 `PixelPlayerSplash` 用写死的浅色 `#FDF7FF`（没有深色变体）铺满全屏，60ms 后才渐变到主题底色——无论系统还是 App 是深色模式都会先白一下。起始色改为与系统启动画面同一个资源（`@color/pixelplay_background`，四套限定符各自解析），交棒零色差。
 - **App 深色模式在首帧前已知**：原先首帧按「跟随系统」渲染、DataStore 读到设置后再翻转，App 深色 + 系统浅色时先浅后深。现在把深色模式同步镜像到一个极小的 SharedPreferences，首帧和窗口底色都按 App 设置取色。

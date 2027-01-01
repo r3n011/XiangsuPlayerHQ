@@ -99,7 +99,7 @@ fun CustomIconSettingsSection(viewModel: CustomIconViewModel = hiltViewModel()) 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                IconPreview(preview = preview)
+                IconPreview(preview = preview, iconShape = settings.iconShape)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = stringResource(R.string.custom_icon_preview_title),
@@ -356,11 +356,13 @@ fun CustomIconSettingsSection(viewModel: CustomIconViewModel = hiltViewModel()) 
 private enum class ColorTarget { Solid, GradientStart, GradientEnd }
 
 @Composable
-private fun IconPreview(preview: ImageBitmap?) {
+private fun IconPreview(preview: ImageBitmap?, iconShape: String) {
+    // Must match CustomIconComposer: rounded uses a 22% corner radius, circle is a full circle.
+    val previewShape = if (iconShape == "circle") CircleShape else RoundedCornerShape(percent = 22)
     Box(
         modifier = Modifier
             .size(84.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(previewShape)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {

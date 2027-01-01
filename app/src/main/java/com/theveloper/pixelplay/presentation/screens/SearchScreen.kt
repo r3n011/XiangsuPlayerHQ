@@ -1693,7 +1693,7 @@ fun SearchResultsList(
             } else {
                 listOf(song)
             }
-            playerViewModel.showAndPlaySong(song, playbackQueue, searchQueueName)
+            playerViewModel.showAndPlaySearchSong(song, playbackQueue, searchQueueName)
             onItemSelected()
         }
     }

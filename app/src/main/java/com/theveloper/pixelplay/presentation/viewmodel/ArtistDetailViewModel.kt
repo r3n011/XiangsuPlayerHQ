@@ -10,36 +10,48 @@ import androidx.lifecycle.viewModelScope
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Artist
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.offline.CloudOfflineRepository
+import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
 import com.theveloper.pixelplay.data.repository.ArtistImageRepository
 import com.theveloper.pixelplay.data.repository.MusicRepository
+import com.theveloper.pixelplay.utils.GenreParser
+import com.theveloper.pixelplay.utils.LocalArtworkUri
+import com.theveloper.pixelplay.utils.foldedNameOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
-import com.theveloper.pixelplay.utils.PinyinSortKey
 
 /**
  * Holds the full UI state for ArtistDetailScreen.
- *
- * [effectiveImageUrl] is the resolved image to display (custom takes priority over Deezer).
- * It is updated after artist data loads and again whenever the user changes the custom image.
  */
 data class ArtistDetailUiState(
     val artist: Artist? = null,
     val songs: List<Song> = emptyList(),
     val albumSections: List<ArtistAlbumSection> = emptyList(),
+    val albumsCollapsedByDefault: Boolean = false,
     val effectiveImageUrl: String? = null,
     val isLoading: Boolean = false,
+    val isRemoved: Boolean = false,
     val error: String? = null
 )
 
@@ -49,14 +61,19 @@ data class ArtistAlbumSection(
     val title: String,
     val year: Int?,
     val albumArtUriString: String?,
-    val songs: List<Song>
-)
+    val songs: List<Song>,
+    val genre: String? = null
+) {
+    val hasTrackNumbers: Boolean get() = songs.any { it.trackNumber > 0 }
+}
 
 @HiltViewModel
 class ArtistDetailViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val musicRepository: MusicRepository,
     private val artistImageRepository: ArtistImageRepository,
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val cloudOfflineRepository: CloudOfflineRepository,
     val themeStateHolder: ThemeStateHolder,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -64,17 +81,28 @@ class ArtistDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ArtistDetailUiState())
     val uiState: StateFlow<ArtistDetailUiState> = _uiState.asStateFlow()
 
-    /**
-     * Pre-warmed color scheme for the current artist image.
-     * This is populated synchronously (from the processor's LRU/DB cache) before [uiState]
-     * marks [ArtistDetailUiState.isLoading] = false, so the screen has the correct palette
-     * on its very first composition — no flash from system colors.
-     *
-     * Consumers should read this directly instead of calling [ThemeStateHolder.getAlbumColorSchemeFlow]
-     * in order to avoid the initial-null-emission that causes the flash.
-     */
+    /** Offline status derived from the loaded songs' local file paths. */
+    val completedOfflineUris: StateFlow<Set<String>> = uiState
+        .map { state ->
+            state.songs.asSequence()
+                .filter { !it.localFilePath.isNullOrBlank() }
+                .map { it.contentUriString }
+                .toSet()
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     private val _artistColorScheme = MutableStateFlow<ColorSchemePair?>(null)
     val artistColorScheme: StateFlow<ColorSchemePair?> = _artistColorScheme.asStateFlow()
+
+    private val _albumExpansionOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val albumExpansionOverrides: StateFlow<Map<String, Boolean>> = _albumExpansionOverrides.asStateFlow()
+
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages: Flow<String> = _messages.receiveAsFlow()
+
+    private var currentLoadJob: Job? = null
+    private var loadedArtistId: Long? = null
 
     init {
         savedStateHandle.getStateFlow<String?>("artistId", null)
@@ -91,93 +119,59 @@ class ArtistDetailViewModel @Inject constructor(
                 }
             }
             .launchIn(viewModelScope)
+
+        viewModelScope.launch {
+            _uiState.map { it.artist }.distinctUntilChanged().collectLatest { artist ->
+                if (artist != null) completeImage(artist)
+            }
+        }
     }
 
-    private var currentLoadJob: Job? = null
-
     private fun loadArtistData(id: Long) {
+        loadedArtistId = id
         currentLoadJob?.cancel()
         currentLoadJob = viewModelScope.launch {
-            Log.d("ArtistDebug", "loadArtistData: id=$id")
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                val artistDetailsFlow = musicRepository.getArtistById(id)
-                val artistSongsFlow = musicRepository.getSongsForArtist(id)
+                val albumsCollapsedByDefault =
+                    userPreferencesRepository.artistAlbumsCollapsedByDefaultFlow.first()
 
-                combine(artistDetailsFlow, artistSongsFlow) { artist, songs ->
-                    Log.d("ArtistDebug", "loadArtistData: id=$id found=${artist != null} songs=${songs.size}")
-                    artist to songs
-                }
-                    .catch { e ->
+                combine(
+                    musicRepository.getArtistById(id),
+                    combine(
+                        musicRepository.getSongsForArtist(id).distinctUntilChanged(),
+                        userPreferencesRepository.groupLocalAlbumsByTitleFlow
+                    ) { songs, groupLocalAlbumsByTitle ->
+                        songs to buildAlbumSections(songs, groupLocalAlbumsByTitle)
+                    },
+                    ::Pair
+                ).collect { (artist, songsWithSections) ->
+                    val (songs, albumSections) = songsWithSections
+                    if (artist == null) {
                         _uiState.update {
-                            it.copy(
-                                error = context.getString(R.string.error_loading_artist, e.localizedMessage ?: ""),
-                                isLoading = false
-                            )
+                            it.copy(error = context.getString(R.string.could_not_find_artist), isLoading = false)
                         }
+                        return@collect
                     }
-                    .collect { (artist, songs) ->
-                        if (artist == null) {
-                            _uiState.update {
-                                it.copy(error = context.getString(R.string.could_not_find_artist), isLoading = false)
-                            }
-                            return@collect
-                        }
-
-                        val albumSections = buildAlbumSections(songs)
-                        val orderedSongs = albumSections.flatMap { it.songs }
-
-                        // ⚡ DB 数据就绪后立即结束 loading（页面先渲染数据）。
-                        //    头像解析/主题色预热移到后台补全：getEffectiveArtistImageUrl 无缓存时会
-                        //    请求 Deezer API（带网络重试），若阻塞 loading 会导致"打开歌手一直转圈"。
-                        _uiState.value = ArtistDetailUiState(
+                    val orderedSongs = albumSections.flatMap { it.songs }
+                    showCachedColors(artist)
+                    pruneAlbumExpansionOverrides(albumSections)
+                    _uiState.update { state ->
+                        ArtistDetailUiState(
                             artist = artist,
                             songs = orderedSongs,
                             albumSections = albumSections,
-                            effectiveImageUrl = artist.effectiveImageUrl,
+                            albumsCollapsedByDefault = albumsCollapsedByDefault,
+                            effectiveImageUrl = artist.effectiveImageUrl
+                                ?: state.effectiveImageUrl.takeIf { state.artist == artist },
                             isLoading = false
                         )
-
-                        // 后台补全头像 + 预热主题色（最多等 2.5s，避免网络慢拖住首屏）
-                        viewModelScope.launch {
-                            val effectiveUrl = try {
-                                withTimeoutOrNull(2_500L) {
-                                    artistImageRepository.getEffectiveArtistImageUrl(
-                                        artistId = artist.id,
-                                        artistName = artist.name
-                                    )
-                                } ?: artist.effectiveImageUrl
-                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Log.w("ArtistDebug", "Failed to resolve effective artist image: ${e.message}")
-                                artist.effectiveImageUrl
-                            }
-
-                            if (effectiveUrl.isNullOrBlank()) return@launch
-
-                            val newScheme = try {
-                                themeStateHolder.getOrGenerateColorScheme(effectiveUrl)
-                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Log.w("ArtistDebug", "Color scheme pre-warm failed: ${e.message}")
-                                _artistColorScheme.value
-                            }
-
-                            _artistColorScheme.value = newScheme
-                            _uiState.update { state ->
-                                state.copy(
-                                    effectiveImageUrl = effectiveUrl,
-                                    artist = state.artist?.copy(
-                                        imageUrl = if (state.artist?.customImageUri.isNullOrBlank()) effectiveUrl else state.artist.imageUrl
-                                    )
-                                )
-                            }
-                        }
                     }
-
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                Log.w("ArtistDebug", "Failed to load artist $id: ${e.message}")
                 _uiState.update {
                     it.copy(
                         error = context.getString(R.string.error_loading_artist, e.localizedMessage ?: ""),
@@ -188,19 +182,44 @@ class ArtistDetailViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Called from the UI when the user selects a custom image from the system photo picker.
-     * Copies the image to internal storage, persists the path to DB, and triggers palette regeneration.
-     */
+    private suspend fun showCachedColors(artist: Artist) {
+        val imageUrl = artist.effectiveImageUrl
+        if (imageUrl == _uiState.value.effectiveImageUrl) return
+        if (imageUrl == null) {
+            if (artist != _uiState.value.artist) _artistColorScheme.value = null
+        }
+    }
+
+    private suspend fun completeImage(artist: Artist) {
+        try {
+            val imageUrl = artist.effectiveImageUrl
+                ?: runCatching {
+                    artistImageRepository.getEffectiveArtistImageUrl(artist.id, artist.name)
+                }.getOrNull()
+                ?: return
+            _uiState.update { if (it.artist == artist) it.copy(effectiveImageUrl = imageUrl) else it }
+            val colorScheme = runCatching { themeStateHolder.getOrGenerateColorScheme(imageUrl) }.getOrNull()
+            if (_uiState.value.artist == artist && colorScheme != null) {
+                _artistColorScheme.value = colorScheme
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ArtistDebug", "Failed to load the image of artist ${artist.id}: ${e.message}")
+        }
+    }
+
+    fun retry() {
+        loadedArtistId?.let { loadArtistData(it) }
+    }
+
     fun setCustomImage(sourceUri: Uri) {
-        val artistId = _uiState.value.artist?.id ?: return
+        val artistId = loadedArtistId ?: _uiState.value.artist?.id ?: return
         viewModelScope.launch {
             try {
                 val internalPath = artistImageRepository.setCustomArtistImage(context, artistId, sourceUri)
                 if (!internalPath.isNullOrBlank()) {
                     val oldEffectiveUrl = _uiState.value.effectiveImageUrl
-
-                    // Regenerate palette from the new image url — invalidate old and warm-up new
                     if (!oldEffectiveUrl.isNullOrBlank() && oldEffectiveUrl != internalPath) {
                         themeStateHolder.forceRegenerateColorScheme(oldEffectiveUrl)
                     }
@@ -211,10 +230,8 @@ class ArtistDetailViewModel @Inject constructor(
                         Log.w("ArtistDebug", "Failed to regenerate color scheme for custom image: ${e.message}")
                         null
                     }
-
                     _artistColorScheme.value = newScheme
                     _uiState.update { state ->
-                        // Cache-busting: add timestamp to internalPath to force Coil to reload
                         val effectiveUrlWithBust = "$internalPath?t=${System.currentTimeMillis()}"
                         state.copy(
                             effectiveImageUrl = effectiveUrlWithBust,
@@ -228,50 +245,68 @@ class ArtistDetailViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Called when the user wants to revert to the Deezer-sourced image.
-     */
     fun clearCustomImage() {
         val artist = _uiState.value.artist ?: return
         viewModelScope.launch {
             try {
                 val oldEffectiveUrl = _uiState.value.effectiveImageUrl
                 artistImageRepository.clearCustomArtistImage(context, artist.id)
-
-                // Fall back to Deezer URL
-                val deezerUrl = artistImageRepository.getArtistImageUrl(artist.name, artist.id)
-                val newEffectiveUrl = deezerUrl.takeIf { !it.isNullOrBlank() }
-
-                // Invalidate old custom image palette
+                val deezerUrl = runCatching {
+                    artistImageRepository.getArtistImageUrl(artist.name, artist.id)
+                }.getOrNull().takeIf { !it.isNullOrBlank() }
                 if (!oldEffectiveUrl.isNullOrBlank()) {
                     themeStateHolder.forceRegenerateColorScheme(oldEffectiveUrl)
                 }
-
-                val newScheme = if (!newEffectiveUrl.isNullOrBlank()) {
+                val newScheme = if (!deezerUrl.isNullOrBlank()) {
                     try {
-                        themeStateHolder.getOrGenerateColorScheme(newEffectiveUrl)
+                        themeStateHolder.getOrGenerateColorScheme(deezerUrl)
                     } catch (e: Exception) {
                         Log.w("ArtistDebug", "Failed to regenerate palette after clear: ${e.message}")
                         null
                     }
                 } else null
-
                 _artistColorScheme.value = newScheme
                 _uiState.update { state ->
                     state.copy(
-                        effectiveImageUrl = newEffectiveUrl,
+                        effectiveImageUrl = deezerUrl,
                         artist = state.artist?.copy(customImageUri = null, imageUrl = deezerUrl)
                     )
                 }
-
             } catch (e: Exception) {
                 Log.e("ArtistDebug", "Failed to clear custom image: ${e.message}")
             }
         }
     }
 
+    fun downloadSongs(songs: List<Song>) {
+        viewModelScope.launch {
+            val cloudSongs = CloudOfflineRepository.downloadCandidates(songs)
+            if (cloudSongs.isEmpty()) return@launch
+            try {
+                val count = cloudOfflineRepository.enqueueAll(cloudSongs)
+                if (count > 0 && cloudOfflineRepository.isPaused.first()) {
+                    _messages.send(
+                        context.resources.getQuantityString(R.plurals.download_queued_while_paused, count, count)
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ArtistDebug", "Failed to enqueue downloads: ${e.message}")
+            }
+        }
+    }
+
+    fun removeDownloads(songs: List<Song>) {
+        val sourceUris = songs.filter(CloudOfflineRepository::isCloudSong)
+            .mapTo(HashSet()) { it.contentUriString }
+        viewModelScope.launch {
+            runCatching { cloudOfflineRepository.removeAll(sourceUris::contains) }
+        }
+    }
+
     fun removeSongFromAlbumSection(songId: String) {
-        _uiState.update { currentState ->
+        val updatedState = _uiState.updateAndGet { currentState ->
             val updatedAlbumSections = currentState.albumSections.map { section ->
                 val updatedSongs = section.songs.filterNot { it.id == songId }
                 section.copy(songs = updatedSongs)
@@ -282,37 +317,64 @@ class ArtistDetailViewModel @Inject constructor(
                 songs = currentState.songs.filterNot { it.id == songId }
             )
         }
+        pruneAlbumExpansionOverrides(updatedState.albumSections)
+    }
+
+    fun setAlbumSectionExpanded(sectionKey: String, expanded: Boolean) {
+        _albumExpansionOverrides.update { it + (sectionKey to expanded) }
+    }
+
+    fun setAllAlbumSectionsExpanded(expanded: Boolean) {
+        _albumExpansionOverrides.value = _uiState.value.albumSections
+            .filter { it.songs.isNotEmpty() }
+            .associate { it.collapseKey() to expanded }
+    }
+
+    private fun pruneAlbumExpansionOverrides(sections: List<ArtistAlbumSection>) {
+        val currentKeys = sections.mapTo(HashSet()) { it.collapseKey() }
+        _albumExpansionOverrides.update { overrides -> overrides.filterKeys { it in currentKeys } }
     }
 }
 
 private val songDisplayComparator = compareBy<Song> { it.discNumber ?: 1 }
     .thenBy { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }
-    .then(PinyinSortKey.ascending<Song> { it.title })
+    .thenBy { it.title.lowercase() }
 
-private fun buildAlbumSections(songs: List<Song>): List<ArtistAlbumSection> {
+internal fun buildAlbumSections(
+    songs: List<Song>,
+    groupLocalAlbumsByTitle: Boolean = false
+): List<ArtistAlbumSection> {
     if (songs.isEmpty()) return emptyList()
 
     val sections = songs
-        .groupBy { it.albumId to it.album }
+        .groupBy { song ->
+            val title = if (groupLocalAlbumsByTitle && LocalArtworkUri.isLikelyLocalMedia(song.contentUriString)) {
+                song.album.trim().lowercase()
+            } else {
+                song.album
+            }
+            song.albumId to title
+        }
         .map { (key, albumSongs) ->
             val sortedSongs = albumSongs.sortedWith(songDisplayComparator)
             val albumYear = albumSongs.mapNotNull { song -> song.year.takeIf { it > 0 } }.maxOrNull()
             val albumArtUri = albumSongs.firstNotNullOfOrNull { it.albumArtUriString }
             ArtistAlbumSection(
                 albumId = key.first,
-                title = (key.second.takeIf { it.isNotBlank() } ?: "Unknown Album"),
+                title = albumSongs.first().album.ifBlank { "Unknown Album" },
                 year = albumYear,
                 albumArtUriString = albumArtUri,
-                songs = sortedSongs
+                songs = sortedSongs,
+                genre = GenreParser.dominantGenre(sortedSongs.map { it.genre })
             )
         }
 
     val (withYear, withoutYear) = sections.partition { it.year != null }
+    val byTitle = compareBy<ArtistAlbumSection, String>(foldedNameOrder()) { it.title }
     val withYearSorted = withYear.sortedWith(
-        compareByDescending<ArtistAlbumSection> { it.year ?: Int.MIN_VALUE }
-            .then(PinyinSortKey.ascending<ArtistAlbumSection> { it.title })
+        compareByDescending<ArtistAlbumSection> { it.year ?: Int.MIN_VALUE }.then(byTitle)
     )
-    val withoutYearSorted = withoutYear.sortedWith(PinyinSortKey.ascending { it.title })
+    val withoutYearSorted = withoutYear.sortedWith(byTitle)
 
     return withYearSorted + withoutYearSorted
 }
