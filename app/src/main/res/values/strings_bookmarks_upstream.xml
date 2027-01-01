@@ -1,0 +1,56 @@
+<resources>
+    <string name="audio_bookmarks_title">Audio bookmarks</string>
+    <string name="audio_bookmarks_search_placeholder">Search songs, artists, albums or cues</string>
+    <string name="audio_bookmarks_saved_moments">Saved moments</string>
+    <string name="audio_bookmarks_empty_title">No bookmarks yet</string>
+    <string name="audio_bookmarks_empty_subtitle">Add a bookmark from a song menu while playing to mark a moment.</string>
+    <string name="audio_bookmarks_no_results_title">No matching bookmarks</string>
+    <string name="audio_bookmarks_no_results_subtitle">Try a different song, artist, album or cue time.</string>
+    <string name="audio_bookmarks_folder_empty_title">No moments here</string>
+    <string name="audio_bookmarks_folder_empty_subtitle">Bookmarks for this song will appear here.</string>
+    <string name="audio_bookmarks_sort_most_moments">Most moments</string>
+    <string name="audio_bookmarks_sort_recent">Recently added</string>
+    <string name="audio_bookmarks_sort_title">Title A–Z</string>
+    <string name="audio_bookmarks_sort_title_label">Sort</string>
+    <string name="audio_bookmarks_clear_filter">Clear search</string>
+    <string name="audio_bookmarks_back_to_top">Back to top</string>
+    <string name="audio_bookmarks_actions">Bookmark actions</string>
+    <string name="audio_bookmarks_cd_open_actions">Open actions</string>
+    <string name="audio_bookmarks_cd_close_actions">Close actions</string>
+    <string name="audio_bookmarks_cd_selected">Selected</string>
+    <string name="audio_bookmarks_cd_delete">Delete selection</string>
+    <string name="audio_bookmarks_cd_delete_selected">Delete selected</string>
+    <string name="audio_bookmarks_selected_count">%1$d selected</string>
+    <string name="audio_bookmarks_name_label">Name</string>
+    <string name="audio_bookmarks_rename_title">Rename bookmark</string>
+    <string name="audio_bookmarks_rename_body">Give this moment a name you will recognise later.</string>
+    <string name="audio_bookmarks_copy_cue">Copy cue</string>
+    <string name="audio_bookmarks_cue_at">Cue at %1$s</string>
+    <string name="audio_bookmarks_cue_copied">Cue copied</string>
+    <string name="audio_bookmarks_delete_moments_message">This removes the selected moments. This can’t be undone.</string>
+    <string name="audio_bookmarks_play">Jump to bookmark</string>
+    <string name="audio_bookmarks_edit">Rename</string>
+    <string name="audio_bookmarks_delete">Delete</string>
+
+    <plurals name="audio_bookmarks_moment_count">
+        <item quantity="one">%1$d moment</item>
+        <item quantity="other">%1$d moments</item>
+    </plurals>
+    <plurals name="audio_bookmarks_delete_folders_title">
+        <item quantity="one">Delete %1$d bookmark folder?</item>
+        <item quantity="other">Delete %1$d bookmark folders?</item>
+    </plurals>
+    <plurals name="audio_bookmarks_delete_folders_message">
+        <item quantity="one">This removes %1$d moment. This can’t be undone.</item>
+        <item quantity="other">This removes %1$d moments. This can’t be undone.</item>
+    </plurals>
+    <plurals name="audio_bookmarks_delete_moments_title">
+        <item quantity="one">Delete %1$d moment?</item>
+        <item quantity="other">Delete %1$d moments?</item>
+    </plurals>
+
+    <string name="add_bookmark_title">Add bookmark</string>
+    <string name="add_bookmark_default_name">Bookmark %1$s</string>
+    <string name="add_bookmark_saved_point">Saved moment</string>
+    <string name="add_bookmark_use_lyric_line">Use lyric line</string>
+</resources>

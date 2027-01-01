@@ -1092,6 +1092,10 @@ fun LyricsSheet(
                                 animatedLyricsBlurEnabled = animatedLyricsBlurEnabled && !disableBlurAllOver,
                                 animatedLyricsBlurStrength = animatedLyricsBlurStrength,
                                 bottomInset = controlsReservedBottom,
+                                lyricsAlignment = lyricsAlignment,
+                                currentLineExtraSizeSp = lyricsExtraSize,
+                                letterSpacingEm = lyricsLetterSpacing,
+                                lyricsTextEffect = lyricsEffect,
                                 onSeek = {
                                     onSeekTo(it)
                                     resetImmersiveTimer()
@@ -1121,6 +1125,10 @@ fun LyricsSheet(
                                 animatedLyricsBlurEnabled = animatedLyricsBlurEnabled && !disableBlurAllOver,
                                 animatedLyricsBlurStrength = animatedLyricsBlurStrength,
                                 bottomInset = controlsReservedBottom,
+                                lyricsAlignment = lyricsAlignment,
+                                currentLineExtraSizeSp = lyricsExtraSize,
+                                letterSpacingEm = lyricsLetterSpacing,
+                                lyricsTextEffect = lyricsEffect,
                                 onSeek = {
                                     onSeekTo(it)
                                     resetImmersiveTimer()

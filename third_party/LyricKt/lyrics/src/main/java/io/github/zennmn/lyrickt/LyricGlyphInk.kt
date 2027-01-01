@@ -160,6 +160,8 @@ internal class LyricGlyphInk private constructor(
         val baseline: Int,
         val width: Int,
         val height: Int,
+        val paintStyle: Int = Paint.Style.FILL.ordinal,
+        val strokeWidth: Float = 0f,
     ) : TextureKey {
         val samples: Int get() = if (width <= 2_048 && height <= 1_024 && width * height <= 96_000) 2 else 1
         val colorGlyph: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -246,6 +248,7 @@ internal class LyricGlyphInk private constructor(
                 pad, (baseline - top).roundToInt() + pad,
                 (ceil(width).toInt() + pad * 2).coerceAtLeast(1),
                 (ceil(bottom - top).toInt() + pad * 2).coerceAtLeast(1),
+                paint.style.ordinal, paint.strokeWidth,
             )
             return LyricGlyphInk(this, shape, paint, shadowRadius, x - pad, top - pad)
         }

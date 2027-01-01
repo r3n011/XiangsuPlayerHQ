@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -64,6 +65,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -71,6 +73,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import android.view.WindowManager
+import androidx.core.view.WindowCompat
 import com.theveloper.pixelplay.presentation.utils.LocalAppHapticsConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -255,6 +260,26 @@ internal fun <Page : Any> BottomFloatingCard(
     ) {
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val ime = WindowInsets.ime
+        val dialogView = LocalView.current
+        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(dialogWindow) {
+            dialogWindow?.let { window ->
+                WindowCompat.setDecorFitsSystemWindows(window, false)
+                @Suppress("DEPRECATION")
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                window.setDimAmount(0f)
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setWindowAnimations(0)
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                window.statusBarColor = android.graphics.Color.TRANSPARENT
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    window.isNavigationBarContrastEnforced = false
+                }
+            }
+        }
         val dragFadePx = with(density) { 320.dp.toPx() }
         Box(Modifier.fillMaxSize()) {
             Box(
@@ -272,7 +297,9 @@ internal fun <Page : Any> BottomFloatingCard(
                     val keep = 1f - currentExpansion.value().coerceIn(0f, 1f)
                     val side = (12.dp.toPx() * keep).roundToInt()
                     val above = (statusTop.toPx() * keep).roundToInt()
-                    val below = (10.dp.toPx() * keep + navBottom.toPx() * keep).roundToInt()
+                    val imeBottom = ime.getBottom(this)
+                    val keyboardGap = if (imeBottom > 0) imeBottom + 12.dp.toPx() else 0f
+                    val below = (maxOf(navBottom.toPx(), keyboardGap, 8.dp.toPx()) * keep).roundToInt()
                     val placeable = measurable.measure(constraints.offset(-2 * side, -(above + below)))
                     layout(constraints.maxWidth, constraints.maxHeight) {
                         placeable.place(side, above)

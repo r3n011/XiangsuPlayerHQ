@@ -247,16 +247,11 @@ internal fun PlaybackExtrasSettingItems(
         onCheckedChange = settingsViewModel::setSkipSilenceEnabled,
         leadingIcon = { Icon(Icons.Rounded.FastForward, null, tint = MaterialTheme.colorScheme.secondary) },
     )
-    val supported = remember { rhythmHapticsSupported() }
     SwitchSettingItem(
         title = stringResource(R.string.engine_rhythm_haptics_title),
-        subtitle = stringResource(
-            if (supported) R.string.engine_rhythm_haptics_subtitle
-            else R.string.engine_rhythm_haptics_unsupported
-        ),
-        checked = supported && uiState.rhythmHapticsEnabled,
+        subtitle = stringResource(R.string.engine_rhythm_haptics_subtitle),
+        checked = uiState.rhythmHapticsEnabled,
         onCheckedChange = settingsViewModel::setRhythmHapticsEnabled,
-        enabled = supported,
         leadingIcon = { Icon(Icons.Rounded.Vibration, null, tint = MaterialTheme.colorScheme.secondary) },
     )
 }

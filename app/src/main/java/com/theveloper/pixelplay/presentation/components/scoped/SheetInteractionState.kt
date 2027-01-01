@@ -56,7 +56,8 @@ internal fun rememberSheetInteractionState(
     onCollapseSheetState: () -> Unit,
     onDraggingChange: (Boolean) -> Unit,
     onDraggingPlayerAreaChange: (Boolean) -> Unit,
-    onFloatingBottomBarCollapse: () -> Unit = {}
+    onFloatingBottomBarCollapse: () -> Unit = {},
+    onDismissMiniPlayer: () -> Unit = {}
 ): SheetInteractionState {
     val useSmoothCornersState = rememberUpdatedState(useSmoothCorners)
     val isDraggingState = rememberUpdatedState(isDragging)
@@ -105,6 +106,7 @@ internal fun rememberSheetInteractionState(
     val onDraggingPlayerAreaChangeState = rememberUpdatedState(onDraggingPlayerAreaChange)
     val isFloatingBottomBarState = rememberUpdatedState(isFloatingBottomBar)
     val onFloatingBottomBarCollapseState = rememberUpdatedState(onFloatingBottomBarCollapse)
+    val onDismissMiniPlayerState = rememberUpdatedState(onDismissMiniPlayer)
 
     val sheetVerticalDragGestureHandler = remember(
         scope,
@@ -134,7 +136,8 @@ internal fun rememberSheetInteractionState(
             },
             onExpandSheetState = { onExpandSheetStateState.value() },
             onCollapseSheetState = { onCollapseSheetStateState.value() },
-            onFloatingBottomBarCollapse = { onFloatingBottomBarCollapseState.value() }
+            onFloatingBottomBarCollapse = { onFloatingBottomBarCollapseState.value() },
+            onDismissMiniPlayer = { onDismissMiniPlayerState.value() }
         )
     }
 

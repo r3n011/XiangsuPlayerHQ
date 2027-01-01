@@ -121,7 +121,10 @@ class ResearchRepository @Inject constructor(
     private val aiUsageDao: com.theveloper.pixelplay.data.database.AiUsageDao,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val playbackStatsRepository: com.theveloper.pixelplay.data.stats.PlaybackStatsRepository,
-    private val workManager: androidx.work.WorkManager,
+    // ⚡ Lazy：这里原来是直接注入 WorkManager，而本仓库在 MainActivity 的 Hilt 注入阶段就被构造，
+    //    等于 WorkManager（内部要建自己的 Room 库 / 调度器 / 追踪器）在 onCreate 的主线程上初始化，
+    //    把 SyncManager 里精心设计的惰性初始化整个绕过去了。
+    private val workManager: dagger.Lazy<androidx.work.WorkManager>,
     @com.theveloper.pixelplay.di.AppScope private val appScope: CoroutineScope
 ) {
 
@@ -169,7 +172,7 @@ class ResearchRepository @Inject constructor(
         // 周期上传任务随 Wi-Fi 偏好变化重新调度（UNMETERED ↔ CONNECTED）
         appScope.launch {
             userPreferencesRepository.researchWifiOnlyFlow.collect { wifiOnly ->
-                ResearchUploadWorker.ensureScheduled(workManager, wifiOnly)
+                ResearchUploadWorker.ensureScheduled(workManager.get(), wifiOnly)
             }
         }
         appScope.launch {

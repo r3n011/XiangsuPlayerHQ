@@ -12,6 +12,20 @@ public enum class InlinePronunciationLayout {
     AMLL,
 }
 
+/** Host-selected horizontal lyric alignment. UNSPECIFIED preserves the built-in reading-order layout. */
+public enum class LyricTextAlignment {
+    UNSPECIFIED,
+    START,
+    CENTER,
+    END,
+}
+
+/** Host-selected glyph treatment. */
+public enum class LyricTextEffect {
+    FILLED,
+    OUTLINE,
+}
+
 /**
  * Optional host dimensions for [NativeLyricsView]. Null values use the built-in layout
  * for the current lyric type. Font sizes are in sp. Spacing and physical left/right
@@ -39,6 +53,10 @@ public data class LyricTypography(
     val textSizeOffsetSp: Float = 0f,
     val lineSpacingOffsetDp: Float = 0f,
     val pronunciationAsPrimary: Boolean = false,
+    val alignment: LyricTextAlignment = LyricTextAlignment.UNSPECIFIED,
+    val letterSpacingEm: Float = 0f,
+    val textEffect: LyricTextEffect = LyricTextEffect.FILLED,
+    val activeLineScale: Float = 1f,
 ) {
     init {
         require(listOfNotNull(mainTextSizeSp, backgroundTextSizeSp, translationTextSizeSp,
@@ -48,6 +66,9 @@ public data class LyricTypography(
             .all { it.isFinite() && it >= 0f }) { "Lyric spacing and insets must be finite and nonnegative" }
         require(textSizeOffsetSp.isFinite() && lineSpacingOffsetDp.isFinite()) {
             "Lyric typography offsets must be finite"
+        }
+        require(letterSpacingEm.isFinite() && activeLineScale.isFinite() && activeLineScale > 0f) {
+            "Lyric tracking and active scale must be finite"
         }
     }
 }

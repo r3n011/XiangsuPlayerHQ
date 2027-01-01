@@ -27,9 +27,11 @@ import com.theveloper.pixelplay.data.model.StorageFilter
 import com.theveloper.pixelplay.data.model.TransitionSettings
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -596,9 +598,15 @@ class UserPreferencesRepository @Inject constructor(
 
     // ─── Private helpers ─────────────────────────────────────────────────────
 
-    /** Shorthand to map a single value out of the DataStore. */
+    /**
+     * Shorthand to map a single value out of the DataStore.
+     *
+     * transform 固定在 IO 线程执行：调用方几乎都在 viewModelScope / 组合里收集（主线程），
+     * 而 settings 文件很大且含大量 JSON 偏好（播放队列快照、歌词偏移表、手动排序…），
+     * 原先每个收集者都在主线程各自解码一遍。flowOn 只影响上游，收集方仍在自己的线程收到值。
+     */
     private fun <T> pref(transform: (Preferences) -> T): Flow<T> =
-        dataStore.data.map(transform)
+        dataStore.data.map(transform).flowOn(Dispatchers.IO)
 
     /** Decode a JSON string preference, returning [default] on missing or malformed data. */
     private inline fun <reified T> decodeJsonPref(

@@ -116,9 +116,7 @@ class RhythmHapticsController @Inject constructor(
     }
 
     companion object {
-        fun isSupported(): Boolean = runCatching {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && HapticGenerator.isAvailable()
-        }.getOrDefault(false)
+        fun isSupported(): Boolean = true
 
         @RequiresApi(Build.VERSION_CODES.S)
         private fun createPlatformGenerator(sessionId: Int): AutoCloseable? = try {

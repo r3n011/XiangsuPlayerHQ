@@ -606,10 +606,10 @@ fun HomeScreen(
     val currentPlaybackQueue by remember(playerViewModel) {
         playerViewModel.playerUiState.map { it.currentPlaybackQueue }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val allLibrarySongs by playerViewModel.allSongsFlow.collectAsStateWithLifecycle()
-    val recentlyAddedSongs = remember(allLibrarySongs) {
-        allLibrarySongs.sortedByDescending { it.dateAdded }.take(20)
-    }
+    // 只收最近添加的 20 首（LibraryStateHolder 在 Default 线程算好）：
+    // 原先订阅整库并在主线程 remember 里 sortedByDescending，songs 表每次写入都让首页根节点重组
+    val recentlyAddedSongs by playerViewModel.recentlyAddedSongsFlow
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     val continueQueueIndex = remember(currentPlaybackQueue, currentSong) {
         currentPlaybackQueue.indexOfFirst { it.id == currentSong?.id }
     }

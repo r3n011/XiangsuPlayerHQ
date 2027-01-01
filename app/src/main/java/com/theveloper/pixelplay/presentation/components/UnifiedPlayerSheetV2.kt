@@ -185,6 +185,7 @@ fun UnifiedPlayerSheetV2(
 
     val infrequentPlayerStateReference = playerViewModel.stablePlayerState.collectAsStateWithLifecycle()
     val infrequentPlayerState = infrequentPlayerStateReference.value
+    val miniSwipeToSkip by playerViewModel.miniPlayerSwipeToSkip.collectAsStateWithLifecycle()
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
 
     val currentPositionState = playerViewModel.currentPlaybackPosition.collectAsStateWithLifecycle()
@@ -710,7 +711,11 @@ fun UnifiedPlayerSheetV2(
         onCollapseSheetState = { playerViewModel.collapsePlayerSheet() },
         onDraggingChange = sheetBackAndDragState.onDraggingChange,
         onDraggingPlayerAreaChange = sheetBackAndDragState.onDraggingPlayerAreaChange,
-        onFloatingBottomBarCollapse = onFloatingBottomBarCollapse
+        onFloatingBottomBarCollapse = onFloatingBottomBarCollapse,
+        onDismissMiniPlayer = {
+            playerViewModel.setMiniPlayerDismissing(true)
+            playerViewModel.dismissPlaylistAndShowUndo()
+        }
     )
 
     if (!actuallyShowSheetContent) return
@@ -857,7 +862,7 @@ fun UnifiedPlayerSheetV2(
                                 }
                             }
                             .miniPlayerDismissHorizontalGesture(
-                                enabled = currentSheetContentState == PlayerSheetState.COLLAPSED,
+                                enabled = currentSheetContentState == PlayerSheetState.COLLAPSED && !miniSwipeToSkip,
                                 handler = miniDismissGestureHandler
                             )
                             .playerSheetVerticalDragGesture(

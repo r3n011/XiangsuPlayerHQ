@@ -333,6 +333,7 @@ class PlayerViewModel @Inject constructor(
     private val transitionMixEngine: com.theveloper.pixelplay.data.service.transition.TransitionMixEngine,
     private val longAudioResumeStore: com.theveloper.pixelplay.data.preferences.LongAudioResumeStore,
     private val playbackExtrasPreferences: com.theveloper.pixelplay.data.preferences.PlaybackExtrasPreferences,
+    private val startupGate: com.theveloper.pixelplay.utils.StartupGate,
 ) : ViewModel() {
 
     @Volatile
@@ -2591,6 +2592,9 @@ class PlayerViewModel @Inject constructor(
     // Library State - delegated to LibraryStateHolder
     val allSongsFlow: StateFlow<ImmutableList<Song>> = libraryStateHolder.allSongs
 
+    /** 最近添加的 20 首（后台算好）。首页只需这个，不必订阅整库再在主线程排序。 */
+    val recentlyAddedSongsFlow: StateFlow<List<Song>> = libraryStateHolder.recentlyAddedSongs
+
     // Genres StateFlow - delegated to LibraryStateHolder
     val genres: StateFlow<ImmutableList<Genre>> = libraryStateHolder.genres
         .stateIn(
@@ -3120,11 +3124,27 @@ class PlayerViewModel @Inject constructor(
         // Cast initialization if already connected
         // ⚡ lite（no-gms）：sessionManager getter 签名含 SessionManager，调用即触发类解析
         //    NoClassDefFoundError（ART 在方法解析时校验签名），必须门控
+        // ⚡ getSharedInstance 会实例化整个 Cast 框架（几十到上百毫秒），官方建议首帧之后再做；
+        //    这里进一步推迟到品牌启动动画播完，别在 PlayerViewModel 构造时卡主线程。
         if (com.theveloper.pixelplay.BuildConfig.GMS_ENABLED) {
-            val currentSession = sessionManager?.currentCastSession
-            if (currentSession != null) {
-                castStateHolder.setCastPlayer(CastPlayer(currentSession, context.contentResolver))
-                castStateHolder.setRemotePlaybackActive(true)
+            viewModelScope.launch {
+                startupGate.await()
+                val currentSession = sessionManager?.currentCastSession
+                if (currentSession != null) {
+                    castStateHolder.setCastPlayer(CastPlayer(currentSession, context.contentResolver))
+                    castStateHolder.setRemotePlaybackActive(true)
+                }
+            }
+        }
+
+        // TDLib（约 20MB 原生库）不再随 DualPlayerEngine 构造在主线程加载；
+        // 启动动画播完后在 IO 线程预热，用户第一次用到 Telegram 功能时通常已经就绪。
+        viewModelScope.launch {
+            startupGate.await()
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching {
+                    Class.forName("com.theveloper.pixelplay.data.telegram.TelegramClientManager", true, javaClass.classLoader)
+                }
             }
         }
 
@@ -3827,11 +3847,12 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun loadInitialLibraryDataParallel() {
-        // 冷启动优化：媒体库(歌曲/专辑/艺术家/文件夹)的全量加载延迟到首帧渲染完成之后，
+        // 冷启动优化：媒体库(歌曲/专辑/艺术家/文件夹)的全量加载不在首屏渲染期间执行，
         // 避免与首屏布局、MediaStore 扫描、播放器初始化同时争抢 CPU，导致每次打开软件卡顿。
         // updateDailyMix 等不依赖这些 collector 的逻辑仍即时执行，不影响功能。
+        // 原先是固定延时 350ms —— 正好落在品牌启动动画中间；现在等启动动画播完（闸门）再加载。
         viewModelScope.launch {
-            kotlinx.coroutines.delay(350L)
+            startupGate.await()
             libraryStateHolder.loadSongsFromRepository()
             libraryStateHolder.loadAlbumsFromRepository()
             libraryStateHolder.loadArtistsFromRepository()

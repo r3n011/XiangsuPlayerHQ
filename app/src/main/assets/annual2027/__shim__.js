@@ -1,4 +1,11 @@
 (function () {
+  window.addEventListener('error', function (e) {
+    console.error('PP_UNCAUGHT ' + (e.message || '') + ' @ ' + (e.filename || '') + ':' + e.lineno + ':' + e.colno + ' stack=' + (e.error && e.error.stack || ''));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    console.error('PP_UNHANDLED ' + (r && (r.stack || r.message) || r));
+  });
   var origFetch = window.fetch;
   var local = window.location.origin;
   var localJsonCache = null;
@@ -33,7 +40,10 @@
     var out;
     if (/\/activity\/summary\/annual\/(?:\d+\/)?data\/get$/.test(p)) {
       if (localJsonCache === null) {
-        try { localJsonCache = window.PixelPlayerAnnualAdapter.build(window.__PP_LOCAL_REPORT__); } catch (e) { localJsonCache = {}; }
+        try { localJsonCache = window.PixelPlayerAnnualAdapter.build(window.__PP_LOCAL_REPORT__); } catch (e) {
+          console.error('PP_ADAPTER_ERROR ' + (e && (e.stack || e.message) || e));
+          localJsonCache = {};
+        }
       }
       out = { code: 200, data: localJsonCache, message: '' };
     } else if (/\/activity\/summary\/annual\/(?:encode\/)?user\/info\/get$/.test(p)) {
@@ -45,6 +55,7 @@
     } else {
       out = { code: 200, data: {}, message: '' };
     }
+    try { console.log('PP_API ' + p + ' => ' + (out.code || '') + ' keys=' + Object.keys(out.data || {}).length); } catch (e0) {}
     try { return JSON.stringify(out); } catch (e) { return '{"code":200,"data":{},"message":""}'; }
   }
 

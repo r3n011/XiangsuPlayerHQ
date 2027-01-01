@@ -93,7 +93,10 @@ fun PixelPlayerSplash(
 ) {
     val glyph = rememberSplashGlyph()
     val scheme = MaterialTheme.colorScheme
-    val startBackground = colorResource(R.color.splash_background)
+    // 起始底色必须与系统启动画面（Theme.App.Starting 的 windowSplashScreenBackground）
+    // 是同一个资源：values / night / v31 / night-v31 四套各自解析，交棒时零色差。
+    // 原先用的 splash_background 只有一份浅色 #FDF7FF，深色模式下就是「开屏闪一下白」。
+    val startBackground = colorResource(R.color.pixelplay_background)
     val startGlyph = colorResource(R.color.splash_glyph)
     val systemIconSizePx = systemSplashIconSizePx()
     val currentOnFinished by rememberUpdatedState(onFinished)

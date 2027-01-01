@@ -44,7 +44,8 @@ internal class SheetVerticalDragGestureHandler(
     ) -> Unit,
     private val onExpandSheetState: () -> Unit,
     private val onCollapseSheetState: () -> Unit,
-    private val onFloatingBottomBarCollapse: () -> Unit
+    private val onFloatingBottomBarCollapse: () -> Unit,
+    private val onDismissMiniPlayer: () -> Unit = {}
 ) {
     private var initialFractionOnDragStart = 0f
     private var initialYOnDragStart = 0f
@@ -99,6 +100,16 @@ internal class SheetVerticalDragGestureHandler(
         val currentFraction = playerContentExpansionFraction.value
         val minDragThresholdPx = with(densityProvider()) { 5.dp.toPx() }
         val velocityThreshold = 150f
+
+        // Mini player swipe down dismisses it when collapsed (upstream: "Dismiss it by swiping down").
+        val dismissThresholdPx = with(densityProvider()) { 84.dp.toPx() }
+        if (currentSheetStateProvider() == PlayerSheetState.COLLAPSED &&
+            (accumulatedDragYSinceStart > dismissThresholdPx || verticalVelocity > velocityThreshold)
+        ) {
+            accumulatedDragYSinceStart = 0f
+            onDismissMiniPlayer()
+            return
+        }
 
         // 悬浮底栏模式：mini player 处于 collapsed 且被下拉（超过阈值或快速下甩）时，
         // 收起悬浮 mini player 回到封面圆（而非停留在 collapsed 的 squash 回弹）。

@@ -25,9 +25,9 @@
 
 .UolYA .K0Cer .pp-cover-hero {
   position: absolute;
-  left: 5.6%;
-  top: 65.2%;
-  width: 64.5%;
+  left: 5.81vw;
+  top: calc(100% - 71.85vw);
+  width: 64vw;
   z-index: 2;
   pointer-events: none;
   display: flex;
@@ -70,7 +70,7 @@
 
 .pp-cover-title {
   margin: 0;
-  font: 900 calc(var(--cover-vw, 1vw) * 16.6) / 1.02 "FZLanTingHeiS-B-GB", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font: 900 calc(var(--cover-vw, 1vw) * 15.2) / 1.02 "FZLanTingHeiS-B-GB", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   letter-spacing: -.06em;
   color: #101013;
   white-space: nowrap;

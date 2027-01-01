@@ -230,14 +230,18 @@ internal fun loadControlBufferProfileFor(isLowRamDevice: Boolean): LoadControlBu
 @Singleton
 class DualPlayerEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val telegramRepository: TelegramRepository,
-    private val telegramStreamProxy: com.theveloper.pixelplay.data.telegram.TelegramStreamProxy,
+    // Telegram 依赖改为 Lazy：TelegramRepository 构造会触发 TelegramClientManager 的 companion
+    // 初始化 —— System.loadLibrary("tdjni")（约 20MB 原生库），原先在 PlayerViewModel 构造时
+    // 就在主线程发生（首帧之前）。现在真正用到 Telegram 播放时才加载；
+    // 启动动画播完后 PlayerViewModel 会在 IO 线程预热一次。
+    private val telegramRepository: dagger.Lazy<TelegramRepository>,
+    private val telegramStreamProxy: dagger.Lazy<com.theveloper.pixelplay.data.telegram.TelegramStreamProxy>,
     private val neteaseStreamProxy: NeteaseStreamProxy,
     private val qqMusicStreamProxy: QqMusicStreamProxy,
     private val navidromeStreamProxy: NavidromeStreamProxy,
     private val jellyfinStreamProxy: com.theveloper.pixelplay.data.jellyfin.JellyfinStreamProxy,
     private val gdriveStreamProxy: com.theveloper.pixelplay.data.gdrive.GDriveStreamProxy,
-    private val telegramCacheManager: com.theveloper.pixelplay.data.telegram.TelegramCacheManager,
+    private val telegramCacheManager: dagger.Lazy<com.theveloper.pixelplay.data.telegram.TelegramCacheManager>,
     private val connectivityStateHolder: com.theveloper.pixelplay.presentation.viewmodel.ConnectivityStateHolder,
     private val okHttpClient: okhttp3.OkHttpClient,
     private val musicRepository: MusicRepository,
@@ -253,6 +257,11 @@ class DualPlayerEngine @Inject constructor(
     private val playbackUrlCache: com.theveloper.pixelplay.data.playback.PlaybackUrlCache,
     private val surroundDownmixPreferences: com.theveloper.pixelplay.data.preferences.PlaybackExtrasPreferences,
 ) {
+    private val telegramRepo: TelegramRepository get() = telegramRepository.get()
+    private val telegramProxy: com.theveloper.pixelplay.data.telegram.TelegramStreamProxy
+        get() = telegramStreamProxy.get()
+    private val telegramCache: com.theveloper.pixelplay.data.telegram.TelegramCacheManager
+        get() = telegramCacheManager.get()
 
     @Volatile
     private var skipSilenceEnabled: Boolean = false
@@ -915,13 +924,13 @@ class DualPlayerEngine @Inject constructor(
             val uri = mediaItem?.localConfiguration?.uri
             if (uri?.scheme == "telegram") {
                 scope.launch {
-                    val result = telegramRepository.resolveTelegramUri(uri.toString())
+                    val result = telegramRepo.resolveTelegramUri(uri.toString())
                     val fileId = result?.first
-                    telegramCacheManager.setActivePlayback(fileId)
+                    telegramCache.setActivePlayback(fileId)
                     Timber.tag("DualPlayerEngine").d("Telegram playback active: fileId=$fileId")
                 }
             } else {
-                telegramCacheManager.setActivePlayback(null)
+                telegramCache.setActivePlayback(null)
             }
             applyWakeModeForCurrentItem()
 
@@ -2452,7 +2461,7 @@ class DualPlayerEngine @Inject constructor(
                                     resolveQqMusicUriAsync(originalUri)
                                 }
                                 "telegram" -> {
-                                    telegramRepository.resolveTelegramUri(originalUri)?.first
+                                    telegramRepo.resolveTelegramUri(originalUri)?.first
                                         ?.let { telegramStreamProxy -> Uri.parse(telegramStreamProxy.toString()) }
                                 }
                                 "bilibili" -> {
@@ -3077,12 +3086,12 @@ class DualPlayerEngine @Inject constructor(
     private suspend fun resolveTelegramUriAsync(uri: Uri, uriString: String): Uri? = withContext(Dispatchers.IO) {
         val pathSegments = uri.pathSegments
         val fileId = if (pathSegments.isNotEmpty()) {
-            telegramRepository.resolveTelegramUri(uriString)?.first
+            telegramRepo.resolveTelegramUri(uriString)?.first
         } else {
             uri.host?.toIntOrNull()
         } ?: return@withContext null
 
-        val fileInfo = telegramRepository.getFile(fileId)
+        val fileInfo = telegramRepo.getFile(fileId)
         if (fileInfo?.local?.isDownloadingCompleted == true && fileInfo.local.path.isNotEmpty()) {
             return@withContext Uri.fromFile(File(fileInfo.local.path))
         }
@@ -3092,8 +3101,8 @@ class DualPlayerEngine @Inject constructor(
             return@withContext null
         }
 
-        if (!telegramStreamProxy.ensureReady(5_000L)) return@withContext null
-        val proxyUrl = telegramStreamProxy.getProxyUrl(fileId, 0L)
+        if (!telegramProxy.ensureReady(5_000L)) return@withContext null
+        val proxyUrl = telegramProxy.getProxyUrl(fileId, 0L)
         if (proxyUrl.isNotEmpty()) Uri.parse(proxyUrl) else null
     }
 

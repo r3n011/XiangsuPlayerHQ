@@ -8,6 +8,7 @@ import com.theveloper.pixelplay.data.repository.AudioBookmarkRepositoryImpl
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -59,6 +60,16 @@ class AudioBookmarksViewModel @Inject constructor(
     fun deleteBookmark(id: Long) {
         viewModelScope.launch(Dispatchers.IO) { bookmarkRepository.deleteBookmark(id) }
     }
+
+    fun deleteBookmarks(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) { bookmarkRepository.deleteBookmarks(ids) }
+    }
+
+    fun observeSongs(songIds: List<String>): Flow<List<Song>> =
+        musicRepository.getSongsByIds(songIds)
+
+    fun relinkOrphanedBookmarks() = Unit
 
     suspend fun findSong(songId: String): Song? = withContext(Dispatchers.IO) {
         runCatching { musicRepository.getSongsByIds(listOf(songId)).first().firstOrNull() }

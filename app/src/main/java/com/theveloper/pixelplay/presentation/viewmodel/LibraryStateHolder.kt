@@ -36,6 +36,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val ENABLE_FOLDERS_STORAGE_FILTER = false
+private const val RECENTLY_ADDED_LIMIT = 20
 private data class GenreSeed(
     val id: String,
     val name: String
@@ -57,6 +58,16 @@ class LibraryStateHolder @Inject constructor(
 
     private val _allSongsById = MutableStateFlow<Map<String, Song>>(emptyMap())
     val allSongsById = _allSongsById.asStateFlow()
+
+    /**
+     * 最近添加的 20 首：首页只用这个。整库的排序在 Default 线程算好，
+     * 首页不必订阅整库（每次 songs 表写入都重组）再在主线程 sortedByDescending。
+     */
+    private val _recentlyAddedSongs = MutableStateFlow<List<Song>>(emptyList())
+    val recentlyAddedSongs = _recentlyAddedSongs.asStateFlow()
+
+    private fun topRecentlyAdded(songs: List<Song>): List<Song> =
+        songs.asSequence().sortedByDescending { it.dateAdded }.take(RECENTLY_ADDED_LIMIT).toList()
 
     private val _albums = MutableStateFlow<ImmutableList<Album>>(persistentListOf())
     val albums = _albums.asStateFlow()
@@ -364,9 +375,11 @@ class LibraryStateHolder @Inject constructor(
                 // Process heavy list conversions on Default dispatcher to avoid blocking UI
                 val immutableSongs = withContext(Dispatchers.Default) { songs.toImmutableList() }
                 val songsMap = withContext(Dispatchers.Default) { songs.associateBy { it.id } }
+                val recent = withContext(Dispatchers.Default) { topRecentlyAdded(songs) }
 
                 _allSongs.value = immutableSongs
                 _allSongsById.value = songsMap
+                _recentlyAddedSongs.value = recent
 
                 // When the repository emits a new list (triggered by directory changes),
                 // we update our state and re-apply current sorting.
@@ -656,6 +669,7 @@ class LibraryStateHolder @Inject constructor(
         }
         // allSongsById 是 PlayerViewModel 查歌曲的来源，不同步会一直查到改动前的旧 Song
         _allSongsById.update { it + (updatedSong.id to updatedSong) }
+        _recentlyAddedSongs.value = topRecentlyAdded(_allSongs.value)
     }
 
     fun removeSong(songId: String) {
@@ -663,6 +677,7 @@ class LibraryStateHolder @Inject constructor(
             currentList.filter { it.id != songId }.toImmutableList()
         }
         _allSongsById.update { it - songId }
+        _recentlyAddedSongs.value = _recentlyAddedSongs.value.filterNot { it.id == songId }
     }
 
     fun setStorageFilter(filter: com.theveloper.pixelplay.data.model.StorageFilter) {
@@ -714,6 +729,7 @@ class LibraryStateHolder @Inject constructor(
 
         _allSongs.value = persistentListOf()
         _allSongsById.value = emptyMap()
+        _recentlyAddedSongs.value = emptyList()
         _albums.value = persistentListOf()
         _artists.value = persistentListOf()
         _musicFolders.value = persistentListOf()

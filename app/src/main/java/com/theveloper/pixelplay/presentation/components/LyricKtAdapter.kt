@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,8 +20,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.res.ResourcesCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Lyrics
+import com.theveloper.pixelplay.ui.theme.downloadableFontForKey
 import com.theveloper.pixelplay.ui.theme.getCustomFontsDir
 import com.theveloper.pixelplay.ui.theme.isCustomFontKey
 import io.github.zennmn.lyrickt.DefaultLyricInkTheme
@@ -28,6 +32,8 @@ import io.github.zennmn.lyrickt.LyricInkTheme
 import io.github.zennmn.lyrickt.LyricLine
 import io.github.zennmn.lyrickt.LyricSong
 import io.github.zennmn.lyrickt.LyricToken
+import io.github.zennmn.lyrickt.LyricTextAlignment
+import io.github.zennmn.lyrickt.LyricTextEffect
 import io.github.zennmn.lyrickt.LyricTypography
 import io.github.zennmn.lyrickt.LyricVoice
 import io.github.zennmn.lyrickt.NativeLyricsView
@@ -93,9 +99,11 @@ internal fun Lyrics.toLyricKSong(durationMs: Long): LyricSong {
     )
 }
 
+private class FontFamilyKeyHolder(var value: String)
+
 @Composable
-private fun rememberLyricKtTheme(context: Context, fontFamilyKey: String): LyricInkTheme =
-    remember(context, fontFamilyKey) {
+private fun rememberLyricKtTheme(context: Context, fontKeyHolder: FontFamilyKeyHolder): LyricInkTheme =
+    remember(context) {
         object : LyricInkTheme {
             override fun typeface(
                 context: Context,
@@ -103,20 +111,34 @@ private fun rememberLyricKtTheme(context: Context, fontFamilyKey: String): Lyric
                 weight: Int,
                 exactWeight: Boolean,
             ): Typeface? {
-                if (isCustomFontKey(fontFamilyKey)) {
-                    val fileName = fontFamilyKey.removePrefix("CUSTOM:")
-                    val file = File(getCustomFontsDir(context), fileName)
-                    if (file.exists()) return runCatching { Typeface.createFromFile(file) }.getOrNull()
+                val fontFamilyKey = fontKeyHolder.value
+                val fileName = when {
+                    isCustomFontKey(fontFamilyKey) -> fontFamilyKey.removePrefix("CUSTOM:")
+                    else -> downloadableFontForKey(fontFamilyKey)?.fileName
                 }
-                return when (fontFamilyKey.uppercase()) {
+                if (fileName != null) {
+                    val file = File(getCustomFontsDir(context), fileName)
+                    if (file.exists()) {
+                        runCatching { Typeface.createFromFile(file) }.getOrNull()?.let { base ->
+                            return runCatching { Typeface.create(base, weight, false) }.getOrDefault(base)
+                        }
+                    }
+                }
+                fun resourceFont(resId: Int): Typeface? =
+                    runCatching { ResourcesCompat.getFont(context, resId) }.getOrNull()
+                val base = when (fontFamilyKey.uppercase()) {
+                    "DEFAULT" -> resourceFont(R.font.gflex_variable)
+                        ?: Typeface.create(Typeface.DEFAULT, weight, false)
                     "SERIF" -> Typeface.create(Typeface.SERIF, weight, false)
                     "MONOSPACE" -> Typeface.create(Typeface.MONOSPACE, weight, false)
                     "CURSIVE" -> Typeface.create("cursive", weight)
                     "SYSTEM_DEFAULT" -> Typeface.create(Typeface.DEFAULT, weight, false)
                     "SANS_SERIF" -> Typeface.create(Typeface.SANS_SERIF, weight, false)
-                    "MONTSERRAT" -> Typeface.create("sans-serif-medium", weight)
-                    else -> null
+                    "MONTSERRAT" -> resourceFont(R.font.montserrat_bold)
+                        ?: Typeface.create("sans-serif-medium", weight)
+                    else -> Typeface.create(Typeface.DEFAULT, weight, false)
                 }
+                return runCatching { Typeface.create(base, weight, false) }.getOrDefault(base)
             }
 
             override fun rowPressBackground(context: Context): Drawable? =
@@ -148,13 +170,19 @@ internal fun LyricKtLyricsView(
     animatedLyricsBlurEnabled: Boolean,
     animatedLyricsBlurStrength: Float,
     bottomInset: Dp,
+    lyricsAlignment: String = "left",
+    currentLineExtraSizeSp: Float = 0f,
+    letterSpacingEm: Float = 0f,
+    lyricsTextEffect: String = "FILLED",
     onSeek: (Long) -> Unit,
     onLongPressLine: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val theme = rememberLyricKtTheme(context, fontFamilyKey)
+    val fontKeyHolder = remember { FontFamilyKeyHolder(fontFamilyKey) }
+    SideEffect { fontKeyHolder.value = fontFamilyKey }
+    val theme = rememberLyricKtTheme(context, fontKeyHolder)
     val currentOnSeek by rememberUpdatedState(onSeek)
     val currentOnLongPress by rememberUpdatedState(onLongPressLine)
     val currentOffset by rememberUpdatedState(lyricsSyncOffset)
@@ -163,6 +191,7 @@ internal fun LyricKtLyricsView(
     var prepared by remember(lyrics, durationMs) { mutableStateOf<NativeLyricsView.PreparedSong?>(null) }
     var view by remember { mutableStateOf<NativeLyricsView?>(null) }
     var installedPrepared by remember { mutableStateOf<NativeLyricsView.PreparedSong?>(null) }
+    var installedView by remember { mutableStateOf<NativeLyricsView?>(null) }
 
     LaunchedEffect(lyrics, durationMs) {
         val song = lyrics.toLyricKSong(durationMs)
@@ -171,10 +200,9 @@ internal fun LyricKtLyricsView(
         }
     }
 
-    androidx.compose.runtime.key(theme) {
-        AndroidView(
-            modifier = modifier,
-            factory = { ctx ->
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
             NativeLyricsView(ctx, theme).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -196,6 +224,9 @@ internal fun LyricKtLyricsView(
                         true
                     } else false
                 }
+                addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    if (height > 0) setFocusCenter(height * 0.5f)
+                }
                 view = this
             }
         },
@@ -204,13 +235,19 @@ internal fun LyricKtLyricsView(
             if (v.background == null) v.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
     )
+
+    LaunchedEffect(view, fontFamilyKey) {
+        fontKeyHolder.value = fontFamilyKey
+        view?.refreshTypeface()
     }
 
     LaunchedEffect(view, prepared) {
         val v = view ?: return@LaunchedEffect
         val p = prepared ?: return@LaunchedEffect
-        if (installedPrepared !== p) {
+        if (installedPrepared !== p || installedView !== v) {
             installedPrepared = p
+            installedView = v
+            if (v.height > 0) v.setFocusCenter(v.height * 0.5f)
             v.setPreparedSong(p, position, isPlaying, allowBackwardCorrection = true)
         }
     }
@@ -224,7 +261,7 @@ internal fun LyricKtLyricsView(
     }
 
     LaunchedEffect(view, fontWeight) {
-        if (fontWeight > 0) view?.setFontWeight(fontWeight)
+        view?.setFontWeight(fontWeight.coerceAtLeast(0))
     }
 
     LaunchedEffect(view, useAnimatedLyrics, animatedLyricsBlurEnabled, animatedLyricsBlurStrength) {
@@ -236,15 +273,38 @@ internal fun LyricKtLyricsView(
         )
     }
 
-    LaunchedEffect(view, mainTextSizeSp, lineSpacingMultiplier) {
+    LaunchedEffect(
+        view,
+        mainTextSizeSp,
+        lineSpacingMultiplier,
+        lyricsAlignment,
+        currentLineExtraSizeSp,
+        letterSpacingEm,
+        lyricsTextEffect,
+    ) {
         val v = view ?: return@LaunchedEffect
-        val lineSpacingDp = (mainTextSizeSp * lineSpacingMultiplier.coerceIn(1f, 2f)).coerceAtLeast(1f)
+        val baseSize = mainTextSizeSp.coerceAtLeast(8f)
+        val extraSize = currentLineExtraSizeSp.coerceIn(0f, 16f)
+        val lineSpacingDp = (baseSize * lineSpacingMultiplier.coerceIn(1f, 2f)).coerceAtLeast(1f)
+        val alignment = when (lyricsAlignment.lowercase()) {
+            "center" -> LyricTextAlignment.CENTER
+            "right", "end" -> LyricTextAlignment.END
+            else -> LyricTextAlignment.START
+        }
         v.setTypography(
             LyricTypography(
-                mainTextSizeSp = mainTextSizeSp.coerceAtLeast(8f),
+                mainTextSizeSp = baseSize,
                 lineSpacingDp = lineSpacingDp,
                 leftContentInsetDp = 24f,
                 rightContentInsetDp = 24f,
+                alignment = alignment,
+                letterSpacingEm = letterSpacingEm.coerceIn(0f, 0.2f),
+                textEffect = if (lyricsTextEffect.equals("OUTLINE", ignoreCase = true)) {
+                    LyricTextEffect.OUTLINE
+                } else {
+                    LyricTextEffect.FILLED
+                },
+                activeLineScale = 1f + extraSize / baseSize,
             )
         )
     }

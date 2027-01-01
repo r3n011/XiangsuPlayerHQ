@@ -530,7 +530,7 @@ internal class LyricInkView(
             mainWordBrightness.snap(0f)
             backingWordBrightness.snap(0f)
             blurNotBefore = 0L
-            lineScale.set(if (isStatic) 1f else LyricMotion.normalScale)
+            lineScale.set(if (isStatic) 1f else typography.activeLineScale)
             backingLineScale.set(if (isStatic) 1f else .75f)
             backgroundSlide.set(if (backgroundVisible) 0f else hiddenBackgroundSlide())
         }
@@ -564,7 +564,11 @@ internal class LyricInkView(
             typography.leftContentInsetDp != value.leftContentInsetDp ||
             typography.rightContentInsetDp != value.rightContentInsetDp ||
             typography.inlinePronunciationLayout != value.inlinePronunciationLayout ||
-            typography.pronunciationAsPrimary != value.pronunciationAsPrimary
+            typography.pronunciationAsPrimary != value.pronunciationAsPrimary ||
+            typography.alignment != value.alignment ||
+            typography.letterSpacingEm != value.letterSpacingEm ||
+            typography.textEffect != value.textEffect ||
+            typography.activeLineScale != value.activeLineScale
         typography = value
         if (layoutChanged) invalidateLayout()
     }
@@ -754,7 +758,12 @@ internal class LyricInkView(
             (shouldSnap && (lineScale.moving() || rowFocus.moving() || inkMoving(now) ||
                 mainRetirement != null || backingRetirement != null))
         val focusTarget = if (mainRenderActive) 1f else 0f
-        val target = if (isStatic || mainRenderActive || !playing) 1f else LyricMotion.normalScale
+        val target = when {
+            isStatic -> 1f
+            mainRenderActive -> typography.activeLineScale
+            !playing -> 1f
+            else -> LyricMotion.normalScale
+        }
         val backingTarget = if (isStatic || backingActive || !playing) 1f else .75f
         val highlightBacking = backingActive && emphasized
         val finish = playing && wasPlaying && !seeking && isWord
@@ -1006,6 +1015,13 @@ internal class LyricInkView(
         return TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             color = Color.WHITE
             textSize = sp(size)
+            letterSpacing = typography.letterSpacingEm.coerceIn(-0.05f, 0.4f)
+            if (typography.textEffect == LyricTextEffect.OUTLINE && customize) {
+                style = Paint.Style.STROKE
+                strokeWidth = sp(size) * .045f
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
+            }
             typeface = theme.typeface(context, size, actualWeight, exactWeight = custom != 0)
                 ?: if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, actualWeight, false)
             else Typeface.create(if (actualWeight in 500..699) "sans-serif-medium" else "sans-serif",
@@ -1062,9 +1078,14 @@ internal class LyricInkView(
         staticLineHeight: Boolean = false,
     ): StaticLayout {
         val direction = TextDirectionHeuristics.ANYRTL_LTR
-        fun alignment(start: Int, end: Int): Layout.Alignment =
-            if (rightAligned != null && direction.isRtl(text, start, end - start) != rightAligned)
-                Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
+        fun alignment(start: Int, end: Int): Layout.Alignment = when (typography.alignment) {
+            LyricTextAlignment.CENTER -> Layout.Alignment.ALIGN_CENTER
+            LyricTextAlignment.START -> Layout.Alignment.ALIGN_NORMAL
+            LyricTextAlignment.END -> Layout.Alignment.ALIGN_OPPOSITE
+            LyricTextAlignment.UNSPECIFIED ->
+                if (rightAligned != null && direction.isRtl(text, start, end - start) != rightAligned)
+                    Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
+        }
 
         // Android restarts bidi at each inserted newline. Keep duet rows on their assigned side.
         val layoutText = if (rightAligned != null && '\n' in text) {
@@ -1462,7 +1483,13 @@ internal class LyricInkView(
             val row = Array(end - start) { columns[start + it] }
             val levels = ByteArray(row.size) { bidi.getLevelAt(row[it].offset).toByte() }
             Bidi.reorderVisually(levels, 0, row, 0, row.size)
-            var left = x + if (rightAligned) available - rowWidth else 0f
+            val rowOffset = when (typography.alignment) {
+                LyricTextAlignment.CENTER -> (available - rowWidth) * .5f
+                LyricTextAlignment.END -> available - rowWidth
+                LyricTextAlignment.START -> 0f
+                LyricTextAlignment.UNSPECIFIED -> if (rightAligned) available - rowWidth else 0f
+            }
+            var left = x + rowOffset
             val rubyHeight = row.maxOf { it.ruby?.height ?: 0 }
             val mainTop = y + rubyHeight
             val mainBaseline = row.maxOf { it.main.getLineBaseline(0) }

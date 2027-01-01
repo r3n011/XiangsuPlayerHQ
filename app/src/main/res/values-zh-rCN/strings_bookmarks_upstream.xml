@@ -1,0 +1,51 @@
+<resources>
+    <string name="audio_bookmarks_title">音乐书签</string>
+    <string name="audio_bookmarks_search_placeholder">搜索歌曲、歌手、专辑或时间点</string>
+    <string name="audio_bookmarks_saved_moments">已保存的片段</string>
+    <string name="audio_bookmarks_empty_title">还没有音乐书签</string>
+    <string name="audio_bookmarks_empty_subtitle">播放歌曲时在歌曲菜单中点击「添加书签」即可标记时间点。</string>
+    <string name="audio_bookmarks_no_results_title">没有匹配的书签</string>
+    <string name="audio_bookmarks_no_results_subtitle">请尝试其它歌曲、歌手、专辑或时间点。</string>
+    <string name="audio_bookmarks_folder_empty_title">这里还没有片段</string>
+    <string name="audio_bookmarks_folder_empty_subtitle">这首歌的书签会显示在这里。</string>
+    <string name="audio_bookmarks_sort_most_moments">片段最多</string>
+    <string name="audio_bookmarks_sort_recent">最近添加</string>
+    <string name="audio_bookmarks_sort_title">标题 A–Z</string>
+    <string name="audio_bookmarks_sort_title_label">排序</string>
+    <string name="audio_bookmarks_clear_filter">清除筛选</string>
+    <string name="audio_bookmarks_back_to_top">回到顶部</string>
+    <string name="audio_bookmarks_actions">书签操作</string>
+    <string name="audio_bookmarks_cd_open_actions">打开操作</string>
+    <string name="audio_bookmarks_cd_close_actions">关闭操作</string>
+    <string name="audio_bookmarks_cd_selected">已选择</string>
+    <string name="audio_bookmarks_cd_delete">删除所选</string>
+    <string name="audio_bookmarks_cd_delete_selected">删除已选书签</string>
+    <string name="audio_bookmarks_selected_count">已选择 %1$d 项</string>
+    <string name="audio_bookmarks_name_label">名称</string>
+    <string name="audio_bookmarks_rename_title">重命名书签</string>
+    <string name="audio_bookmarks_rename_body">给这个片段起一个容易辨认的名字。</string>
+    <string name="audio_bookmarks_copy_cue">复制时间点</string>
+    <string name="audio_bookmarks_cue_at">时间点 %1$s</string>
+    <string name="audio_bookmarks_cue_copied">时间点已复制</string>
+    <string name="audio_bookmarks_delete_moments_message">将移除所选片段，此操作无法撤销。</string>
+    <string name="audio_bookmarks_play">跳转到书签</string>
+    <string name="audio_bookmarks_edit">重命名</string>
+    <string name="audio_bookmarks_delete">删除</string>
+
+    <plurals name="audio_bookmarks_moment_count">
+        <item quantity="other">%1$d 个片段</item>
+    </plurals>
+    <plurals name="audio_bookmarks_delete_folders_title">
+        <item quantity="other">删除 %1$d 个书签分组？</item>
+    </plurals>
+    <plurals name="audio_bookmarks_delete_folders_message">
+        <item quantity="other">将移除 %1$d 个片段，此操作无法撤销。</item>
+    </plurals>
+    <plurals name="audio_bookmarks_delete_moments_title">
+        <item quantity="other">删除 %1$d 个片段？</item>
+    </plurals>
+    <string name="add_bookmark_title">添加书签</string>
+    <string name="add_bookmark_default_name">书签 %1$s</string>
+    <string name="add_bookmark_saved_point">已保存时间点</string>
+    <string name="add_bookmark_use_lyric_line">使用歌词行</string>
+</resources>

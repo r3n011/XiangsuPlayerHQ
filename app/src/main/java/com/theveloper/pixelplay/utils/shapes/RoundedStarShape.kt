@@ -69,4 +69,22 @@ class RoundedStarShape(
     private fun mapRange(a: Double, b: Double, c: Double, d: Double, x: Double): Double {
         return (x - a) / (b - a) * (d - c) + c
     }
+
+    /** Adds the outline's points to [addPoint], for the collage's vector cut-out. */
+    fun forEachPoint(size: Size, addPoint: (Float, Float) -> Unit) {
+        val r = min(size.height, size.width) * 0.4 * mapRange(1.0, 0.0, 0.5, 1.0, curve)
+        val xCenter = size.width * .5f
+        val yCenter = size.height * .5f
+        fun pointAt(t: Double): Pair<Float, Float> {
+            val x = r * (cos(t - rotationDegree) * (1 + curve * cos(sides * t)))
+            val y = r * (sin(t - rotationDegree) * (1 + curve * cos(sides * t)))
+            return (x + xCenter).toFloat() to (y + yCenter).toFloat()
+        }
+        var t = 0.0
+        while (t < TWO_PI) {
+            val (x, y) = pointAt(t)
+            addPoint(x, y)
+            t += steps
+        }
+    }
 }

@@ -314,6 +314,9 @@ class MainActivity : ComponentActivity() {
             error("No HazeState provided")
         }
 
+        /** 系统 Splash 的兜底放行时间：主内容迟迟没组合完成（首帧后）也最多等这么久。 */
+        private const val CONTENT_READY_FALLBACK_MS = 1_200L
+
         /**
          * 竖屏强制平板布局（设置里可开）。为 true 时，各页面按平板/横屏那套排版渲染，
          * 即使当前是竖屏。默认 false，未提供时行为与以前完全一致。
@@ -344,7 +347,6 @@ class MainActivity : ComponentActivity() {
 
     private val playerViewModel: PlayerViewModel by viewModels()
     private val mainViewModel: MainViewModel by viewModels()
-    private var mediaControllerFuture: ListenableFuture<MediaController>? = null
     @Inject
     lateinit var userPreferencesRepository: UserPreferencesRepository // Inject here
     @Inject
@@ -371,6 +373,9 @@ class MainActivity : ComponentActivity() {
     // 听歌数据研究：回前台同步额度（后台改过余额时及时提示）
     @Inject
     lateinit var researchRepository: com.theveloper.pixelplay.data.research.ResearchRepository
+    // 启动闸门：品牌启动页播完后才放行与首屏无关的一次性工作
+    @Inject
+    lateinit var startupGate: com.theveloper.pixelplay.utils.StartupGate
     // For handling shortcut navigation - using StateFlow so composables can observe changes
     private val _pendingPlaylistNavigation = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     // 外部入口 xiangsuplayer://report/<year> → 打开年度报告
@@ -428,10 +433,7 @@ class MainActivity : ComponentActivity() {
             android.util.Log.e("PixelPlay", "enableEdgeToEdge failed: ${t.message}", t)
         }
 
-        // ⚡ 纯色启动底用"软件实际取色"：与 PixelPlayTheme 的解析顺序一致
-        //   （API 31+ 系统动态取色 > 项目静态配色），在 Compose 首帧之前就把窗口底色
-        //   刷成同一个颜色，避免"先闪一层别的纯色底再进应用"。
-        applyAppBackgroundToWindow()
+        // 窗口底色在 super.onCreate 之后再刷：那里才能拿到已注入的调色盘状态和深色模式快照。
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -449,6 +451,17 @@ class MainActivity : ComponentActivity() {
             android.util.Log.e("PixelPlay", "FATAL: super.onCreate() failed: ${t.message}", t)
             throw t // Cannot recover from this
         }
+
+        // ⚡ 纯色启动底用"软件实际取色"：与 PixelPlayTheme 的解析顺序一致
+        //   （API 31+ 系统动态取色 > 项目静态配色），在 Compose 首帧之前就把窗口底色
+        //   刷成同一个颜色，避免"先闪一层别的纯色底再进应用"。
+        //   必须在 super.onCreate() 之后：之前放在前面，此时 Hilt 还没注入 themeStateHolder，
+        //   异常被 runCatching 吞掉，这个函数其实从来没生效过。
+        applyAppBackgroundToWindow(themePreferencesRepository.appThemeModeSnapshot())
+
+        // Coil 的 ImageLoader / OkHttp / 磁盘缓存原本在首页第一张图组合时才构建（落在主线程的
+        // 动画窗口里）；系统启动画面还盖着，先把这一步做掉。
+        runCatching { coil.Coil.imageLoader(this) }
 
         // 主线程卡顿检测器（仅 Debug）：后台线程每 200ms 采样主线程帧时间戳，
         // 检测到阻塞 > 500ms 时 dump 主线程调用栈。
@@ -526,7 +539,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val systemDarkTheme = isSystemInDarkTheme()
-            val appThemeMode by themePreferencesRepository.appThemeModeFlow.collectAsStateWithLifecycle(initialValue = AppThemeMode.FOLLOW_SYSTEM)
+            // 深色模式用同步快照做初始值：DataStore 首次读盘前首帧就按 App 设置渲染，不再先浅后深
+            val initialThemeMode = remember { themePreferencesRepository.appThemeModeSnapshot() }
+            val appThemeMode by themePreferencesRepository.appThemeModeFlow
+                .collectAsStateWithLifecycle(initialValue = initialThemeMode)
             val showScrollbar by userPreferencesRepository.showScrollbarFlow.collectAsStateWithLifecycle(initialValue = true)
             val isCarModeEnabled by userPreferencesRepository.carModeEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
             val uiScale by userPreferencesRepository.uiScaleFlow
@@ -608,13 +624,21 @@ class MainActivity : ComponentActivity() {
             //   品牌页一闪而过、主界面浮出动画在用户看到界面前就已经播完 ——
             //   表现就是「正常启动看不到进入动画」（只有新手引导完成那一刻，因为界面已经可见，
             //   动画才恰好被看到）。
-            var brandSplashVisible by remember { mutableStateOf(true) }
+            // ⚡ 品牌页只在进程冷启动时播放一次：界面重建（切深色 / 换语言 / 从后台回来）
+            //    直接进主界面，不再等一遍动画。
+            val showBrandSplash = remember {
+                !isBenchmarkMode && com.theveloper.pixelplay.utils.AppStartup.consumeColdStartSplash()
+            }
+            var brandSplashVisible by remember { mutableStateOf(showBrandSplash) }
             val splashAnimationState = remember { PixelPlayerSplashState() }
             // 首帧已绘制（系统启动画面即将放行）—— 由下面 PixelPlayTheme 内的
             // LaunchedEffect 在 withFrameNanos 之后置为 true。
             var firstFrameDrawn by remember { mutableStateOf(false) }
-            // 进入动画是否已开始。必须等 PixelPlayerSplash 完整播完再置 true。
-            var enterAnimationStarted by remember { mutableStateOf(false) }
+            // 进入动画是否已开始。有品牌页时必须等 PixelPlayerSplash 完整播完再置 true。
+            var enterAnimationStarted by remember { mutableStateOf(!showBrandSplash) }
+            // 主内容 / 引导页是否完成首次组合：系统启动画面据此放行（见下方 isContentReady）
+            var mainContentComposed by remember { mutableStateOf(false) }
+            var onboardingComposed by remember { mutableStateOf(false) }
             LaunchedEffect(firstFrameDrawn) {
                 if (!firstFrameDrawn) return@LaunchedEffect
                 if (isBenchmarkMode) {
@@ -657,21 +681,47 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(
                 LocalShowScrollbar provides showScrollbar,
-                LocalDensity provides scaledDensity
+                LocalDensity provides scaledDensity,
+                com.theveloper.pixelplay.utils.LocalStartupGate provides startupGate
             ) {
                 PixelPlayTheme(
                     darkTheme = useDarkTheme,
                     colorSchemePairOverride = effectiveColorSchemePair
                 ) {
-                    // ⚡ 冷启动：首帧绘制完成即放行系统启动画面，不再等待 DataStore 首次读盘
-                    //   （此前启动图标要一直停留到偏好读完，是冷启动可见耗时的主要来源）。
-                    //   偏好未就绪的这段时间由品牌初始化页承接，用户感知为
-                    //   「启动图标 → 初始化页 → 主界面浮出」。
+                    // 首帧已绘制 → 品牌页从此刻开始计算「可见停留」，保证进入动画能被看到
                     LaunchedEffect(Unit) {
                         withFrameNanos { }
-                        isContentReady = true
-                        // 首帧已绘制 → 品牌页从此刻开始计算「可见停留」，保证进入动画能被看到
                         firstFrameDrawn = true
+                        // 第二个帧回调到来时首帧已经真正画到屏幕上，这才是「首帧绘制完成」
+                        withFrameNanos { com.theveloper.pixelplay.utils.AppStartup.markFirstFrameDrawn() }
+                    }
+
+                    // ⚡ 系统 Splash 的放行时机：主内容首帧组合完成之后。
+                    //    原先首帧即放行，PlayerViewModel / MusicService / 首页首次组合这些没法推迟的
+                    //    一次性工作全部落在随后的品牌动画里，动画掉帧就是「启动卡一下」。
+                    //    静态的系统启动画面兜住这段工作，动画期间主线程才是空的。
+                    //    兜底：无论内容是否就绪，首帧之后最多 1.2s 一定放行。
+                    val startDestinationComposed = com.theveloper.pixelplay.utils.AppStartup.startDestinationComposed
+                    LaunchedEffect(
+                        firstFrameDrawn,
+                        isBenchmarkMode,
+                        mainContentComposed,
+                        onboardingComposed,
+                        startDestinationComposed.value
+                    ) {
+                        if (!firstFrameDrawn) return@LaunchedEffect
+                        if (!isBenchmarkMode) {
+                            val contentReady = onboardingComposed ||
+                                (mainContentComposed && startDestinationComposed.value)
+                            if (contentReady) {
+                                withFrameNanos { }
+                            } else {
+                                kotlinx.coroutines.delay(CONTENT_READY_FALLBACK_MS)
+                            }
+                        }
+                        isContentReady = true
+                        // 没有品牌页（热启动 / benchmark）：主内容首帧已出，闸门立即开放
+                        if (!brandSplashVisible) startupGate.open()
                     }
 
                     // 启动完成后上报 fully-drawn，便于用 TTFD 指标量化冷启动
@@ -707,6 +757,7 @@ class MainActivity : ComponentActivity() {
 
                                 false -> {
                                     val onboardingScope = rememberCoroutineScope()
+                                    androidx.compose.runtime.SideEffect { onboardingComposed = true }
                                     OnboardingScreen(
                                         themePreferencesRepository = themePreferencesRepository,
                                         userPreferencesRepository = userPreferencesRepository,
@@ -735,6 +786,7 @@ class MainActivity : ComponentActivity() {
                                     CompositionLocalProvider(
                                         LocalMiniPlayerSlotHeight provides miniSlotHeight
                                     ) {
+                                        androidx.compose.runtime.SideEffect { mainContentComposed = true }
                                         MainAppContent(playerViewModel, mainViewModel)
                                     }
                                 }
@@ -753,6 +805,8 @@ class MainActivity : ComponentActivity() {
                                     onFinished = {
                                         brandSplashVisible = false
                                         enterAnimationStarted = true
+                                        // 品牌页播完：放行全曲库加载 / WorkManager / JS 预热等与首屏无关的工作
+                                        startupGate.open()
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -801,11 +855,17 @@ class MainActivity : ComponentActivity() {
      *
      * 这样冷启动看到的纯色底就是软件自己的取色，而不是 XML 里写死的另一种颜色。
      */
-    private fun applyAppBackgroundToWindow() {
+    private fun applyAppBackgroundToWindow(themeMode: String) {
         runCatching {
-            val nightMask = resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK
-            val isNight = nightMask == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            // ⚡ 按 App 自己的深色模式取色（与首帧 PixelPlayTheme 的判定一致），而不是系统 uiMode：
+            //    App 深色 + 系统浅色时，窗口底色若跟系统走，首帧前后就会先闪一块浅色底。
+            val isNight = when (themeMode) {
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+                else -> (resources.configuration.uiMode and
+                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+            }
             // ⚡ 解析顺序必须与 PixelPlayTheme 完全一致：
             //   自定义调色盘覆盖 > 系统动态取色 > 静态配色。
             //   少任何一层都会让窗口底色与 App 实际背景不同色，
@@ -2922,19 +2982,11 @@ Trace.endSection()
         if (intent.getBooleanExtra("is_benchmark", false)) {
             // Benchmark mode no longer loads dummy data - uses real library data instead
         }
-
-        val sessionToken = SessionToken(this, ComponentName(this, MusicService::class.java))
-        mediaControllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
-        mediaControllerFuture?.addListener({
-        }, MoreExecutors.directExecutor())
     }
 
     override fun onStop() {
         super.onStop()
         LogUtils.d(this, "onStop")
-        mediaControllerFuture?.let {
-            MediaController.releaseFuture(it)
-        }
     }
 
     private var lastProcessedClip: String? = null

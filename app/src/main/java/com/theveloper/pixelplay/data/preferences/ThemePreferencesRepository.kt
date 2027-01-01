@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.data.preferences
 
+import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -7,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -30,6 +32,7 @@ enum class PlayerBackgroundMode(val storageKey: String) {
 
 @Singleton
 class ThemePreferencesRepository @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val dataStore: DataStore<Preferences>
 ) {
     private object Keys {
@@ -149,17 +152,42 @@ class ThemePreferencesRepository @Inject constructor(
             preferences[Keys.IMMERSIVE_PAUSE_SHRINK_TO_COVER] = enabled
         }
 
-    suspend fun setAppThemeMode(themeMode: String) =
+    suspend fun setAppThemeMode(themeMode: String) {
         dataStore.edit { preferences ->
             preferences[Keys.APP_THEME_MODE] = themeMode
         }
+        mirrorAppThemeMode(themeMode)
+    }
 
-    suspend fun initializeAppThemeMode(themeMode: String) =
+    suspend fun initializeAppThemeMode(themeMode: String) {
         dataStore.edit { preferences ->
             if (preferences[Keys.APP_THEME_MODE] == null) {
                 preferences[Keys.APP_THEME_MODE] = themeMode
             }
         }
+        mirrorAppThemeMode(appThemeModeFlow.first())
+    }
+
+    /**
+     * 深色模式的同步快照，供冷启动首帧和窗口底色使用。
+     *
+     * DataStore 首次读盘在冷启动时不可控（偏好文件很大，之前等它读完再放行系统启动画面
+     * 是冷启动可见耗时的主要来源），而 Compose 首帧必须立刻知道「App 是深色还是浅色」，
+     * 否则 App 深色 + 系统浅色时首帧是浅色、DataStore 到了再翻转成深色。
+     * 这里用一个独立的极小 SharedPreferences 文件做镜像，与 DataStore 同步写入。
+     */
+    fun appThemeModeSnapshot(): String =
+        startupState.getString(STARTUP_KEY_APP_THEME_MODE, null) ?: AppThemeMode.FOLLOW_SYSTEM
+
+    private fun mirrorAppThemeMode(mode: String) {
+        runCatching {
+            startupState.edit().putString(STARTUP_KEY_APP_THEME_MODE, mode).apply()
+        }
+    }
+
+    private val startupState by lazy {
+        context.getSharedPreferences(STARTUP_STATE_PREFS, Context.MODE_PRIVATE)
+    }
 
     suspend fun setAlbumArtPaletteStyle(style: AlbumArtPaletteStyle) =
         dataStore.edit { preferences ->
@@ -267,3 +295,7 @@ class ThemePreferencesRepository @Inject constructor(
         }
     }
 }
+
+/** 深色模式同步镜像所在的 SharedPreferences：只放首帧前必须同步拿到的值，文件保持极小。 */
+private const val STARTUP_STATE_PREFS = "startup_state"
+private const val STARTUP_KEY_APP_THEME_MODE = "app_theme_mode"

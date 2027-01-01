@@ -499,27 +499,12 @@ fun LibraryScreen(
     val favoriteIds by playerViewModel.favoriteSongIds.collectAsStateWithLifecycle() // Reintroducir favoriteIds aquí
     val playlistUiState by playlistViewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope() // Mantener si se usa para acciones de UI
-    val audioBookmarks by audioBookmarksViewModel.allBookmarks.collectAsStateWithLifecycle()
     var showBookmarksSheet by remember { mutableStateOf(false) }
     if (showBookmarksSheet) {
-        com.theveloper.pixelplay.presentation.components.player.AudioBookmarksSheet(
-            bookmarks = audioBookmarks,
+        AudioBookmarksDialog(
+            bookmarksViewModel = audioBookmarksViewModel,
+            playerViewModel = playerViewModel,
             onDismiss = { showBookmarksSheet = false },
-            onPlay = { bookmark ->
-                scope.launch {
-                    val target = audioBookmarksViewModel.findSong(bookmark.songId)
-                    if (target != null) {
-                        playerViewModel.playSongs(listOf(target), target, "书签")
-                        showBookmarksSheet = false
-                        kotlinx.coroutines.delay(350)
-                        playerViewModel.seekTo(bookmark.timestampMs)
-                    } else {
-                        playerViewModel.sendToast("歌曲已不在媒体库中")
-                    }
-                }
-            },
-            onRename = audioBookmarksViewModel::renameBookmark,
-            onDelete = audioBookmarksViewModel::deleteBookmark,
         )
     }
     val syncManager = playerViewModel.syncManager

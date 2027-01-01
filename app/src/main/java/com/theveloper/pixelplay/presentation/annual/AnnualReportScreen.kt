@@ -219,6 +219,9 @@ private fun AnnualReportWebView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
             WebView(ctx).apply {
+                if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                    WebView.setWebContentsDebuggingEnabled(true)
+                }
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 // 本地 assets 里的 ink-studio / ink-webgl 用相对路径加载，必须允许 file:// 访问。

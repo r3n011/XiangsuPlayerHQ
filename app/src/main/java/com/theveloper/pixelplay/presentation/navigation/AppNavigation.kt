@@ -377,6 +377,11 @@ fun AppNavigation(
     }
 
     startDestination?.let { initialRoute ->
+        // 起始页开始组合 = 启动期最重的一块主线程工作正在进行；MainActivity 据此决定
+        // 何时放行系统启动画面（让这段工作藏在静态启动画面后面，而不是品牌动画里）。
+        androidx.compose.runtime.SideEffect {
+            com.theveloper.pixelplay.utils.AppStartup.markStartDestinationComposed()
+        }
         CompositionLocalProvider(LocalBitStageBottomInset provides bitStageInset) {
             Box(modifier = Modifier.fillMaxSize()) {
                 NavHost(

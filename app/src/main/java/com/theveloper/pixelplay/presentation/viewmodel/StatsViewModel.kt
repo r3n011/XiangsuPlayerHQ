@@ -17,13 +17,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 @HiltViewModel
 class StatsViewModel @Inject constructor(
     private val playbackStatsRepository: PlaybackStatsRepository,
-    private val musicRepository: MusicRepository
+    private val musicRepository: MusicRepository,
+    private val startupGate: com.theveloper.pixelplay.utils.StartupGate
 ) : ViewModel() {
 
     data class StatsUiState(
@@ -45,15 +47,21 @@ class StatsViewModel @Inject constructor(
 
     @Volatile
     private var cachedSongs: List<Song>? = null
+    private val songsLoadMutex = kotlinx.coroutines.sync.Mutex()
 
     init {
         observeStatsRefreshFlow()
-        refreshRange(
-            range = StatsTimeRange.WEEK,
-            showLoading = true,
-            updateWeeklyOverview = true
-        )
-        refreshHomeOverview()
+        // ⚡ 首页一组合就构造本 ViewModel；下面三件事各自全表读一遍歌曲。原 init 直接启动，
+        // 与首屏抢 CPU/IO；现在等品牌启动动画播完，且三路共用同一次加载。
+        viewModelScope.launch {
+            startupGate.await()
+            refreshRange(
+                range = StatsTimeRange.WEEK,
+                showLoading = true,
+                updateWeeklyOverview = true
+            )
+            refreshHomeOverview()
+        }
     }
 
     fun onRangeSelected(range: StatsTimeRange) {
@@ -171,9 +179,11 @@ class StatsViewModel @Inject constructor(
         cachedSongs?.let { existing ->
             if (existing.isNotEmpty()) return existing
         }
-        val songs = musicRepository.getAllSongsOnce()
-        cachedSongs = songs
-        return songs
+        // 三路同时启动时共用一次全表读取，而不是各自读一遍再互相覆盖缓存
+        return songsLoadMutex.withLock {
+            cachedSongs?.takeIf { it.isNotEmpty() }
+                ?: musicRepository.getAllSongsOnce().also { cachedSongs = it }
+        }
     }
 
     private fun PlaybackStatsSummary.hasListeningActivity(): Boolean {

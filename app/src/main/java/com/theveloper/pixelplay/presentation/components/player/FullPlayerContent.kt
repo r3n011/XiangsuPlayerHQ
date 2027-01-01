@@ -290,6 +290,8 @@ import com.theveloper.pixelplay.presentation.components.PlainLyricsLine
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import kotlinx.coroutines.withContext
@@ -2242,24 +2244,10 @@ fun FullPlayerContent(
     }
 
     if (showBookmarksSheet) {
-        AudioBookmarksSheet(
-            bookmarks = audioBookmarks,
+        com.theveloper.pixelplay.presentation.screens.AudioBookmarksDialog(
+            bookmarksViewModel = bookmarksViewModel,
+            playerViewModel = playerViewModel,
             onDismiss = { showBookmarksSheet = false },
-            onPlay = { bookmark ->
-                bookmarkScope.launch {
-                    val target = bookmarksViewModel.findSong(bookmark.songId)
-                    if (target != null) {
-                        playerViewModel.playSongs(listOf(target), target, "书签")
-                        showBookmarksSheet = false
-                        delay(350)
-                        playerViewModel.seekTo(bookmark.timestampMs)
-                    } else {
-                        playerViewModel.sendToast("歌曲已不在媒体库中")
-                    }
-                }
-            },
-            onRename = bookmarksViewModel::renameBookmark,
-            onDelete = bookmarksViewModel::deleteBookmark,
         )
     }
 
@@ -6605,7 +6593,7 @@ private fun ParallelLyricsPanel(
     }.collectAsStateWithLifecycle(initialValue = true)
 
     val showRomanization by remember(context) {
-        context.dataStore.data.map { it[booleanPreferencesKey("show_romanization")] ?: true }
+        context.dataStore.data.map { it[booleanPreferencesKey("show_lyrics_romanization")] ?: true }
     }.collectAsStateWithLifecycle(initialValue = true)
 
     val useAnimatedLyrics by remember(context) {
@@ -6615,6 +6603,30 @@ private fun ParallelLyricsPanel(
     val animatedLyricsBlurEnabled by remember(context) {
         context.dataStore.data.map { it[booleanPreferencesKey("animated_lyrics_blur_enabled")] ?: true }
     }.collectAsStateWithLifecycle(initialValue = true)
+
+    val animatedLyricsBlurStrength by remember(context) {
+        context.dataStore.data.map { it[floatPreferencesKey("animated_lyrics_blur_strength")] ?: 1f }
+    }.collectAsStateWithLifecycle(initialValue = 1f)
+
+    val parallelLineSpacing by remember(context) {
+        context.dataStore.data.map { it[floatPreferencesKey("lyrics_line_spacing_multiplier")] ?: 1.4f }
+    }.collectAsStateWithLifecycle(initialValue = 1.4f)
+
+    val parallelFontWeight by remember(context) {
+        context.dataStore.data.map { it[intPreferencesKey("lyrics_text_weight")] ?: 0 }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+
+    val currentLineExtraSizeSp by remember(context) {
+        context.dataStore.data.map { it[floatPreferencesKey("lyrics_current_extra_size_sp")] ?: 0f }
+    }.collectAsStateWithLifecycle(initialValue = 0f)
+
+    val lyricsLetterSpacing by remember(context) {
+        context.dataStore.data.map { it[floatPreferencesKey("lyrics_letter_spacing_em")] ?: 0f }
+    }.collectAsStateWithLifecycle(initialValue = 0f)
+
+    val lyricsTextEffect by remember(context) {
+        context.dataStore.data.map { it[stringPreferencesKey("lyrics_text_effect")] ?: "FILLED" }
+    }.collectAsStateWithLifecycle(initialValue = "FILLED")
 
     val showSynced = remember(lyrics, isLoadingLyrics) {
         when {
@@ -6687,14 +6699,18 @@ private fun ParallelLyricsPanel(
                         previewSeekPosition = null,
                         fontFamilyKey = lyricsFontFamily,
                         mainTextSizeSp = textStyle.fontSize.value,
-                        lineSpacingMultiplier = 1.4f,
-                        fontWeight = 0,
+                        lineSpacingMultiplier = parallelLineSpacing,
+                        fontWeight = parallelFontWeight,
                         showTranslation = showTranslation,
                         showRomanization = showRomanization,
                         useAnimatedLyrics = useAnimatedLyrics,
                         animatedLyricsBlurEnabled = animatedLyricsBlurEnabled,
-                        animatedLyricsBlurStrength = 1f,
+                        animatedLyricsBlurStrength = animatedLyricsBlurStrength,
                         bottomInset = 80.dp,
+                        lyricsAlignment = lyricsAlignment,
+                        currentLineExtraSizeSp = currentLineExtraSizeSp,
+                        letterSpacingEm = lyricsLetterSpacing,
+                        lyricsTextEffect = lyricsTextEffect,
                         onSeek = { targetMs ->
                             onSeekTo((targetMs - lyricsSyncOffset).coerceAtLeast(0L))
                         },

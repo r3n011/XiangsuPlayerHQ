@@ -8,6 +8,7 @@ package com.theveloper.pixelplay.presentation.screens
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -131,6 +132,7 @@ fun EqualizerScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -229,16 +231,17 @@ fun EqualizerScreen(
             onBandChangeFinished = equalizerViewModel::endGesture,
             onDismiss = { openSheet = null },
         )
-        OpenSheet.ADVANCED -> AdvancedAudioSheet(
+        OpenSheet.ADVANCED, null -> Unit
+    }
+    if (openSheet == OpenSheet.ADVANCED) {
+        com.theveloper.pixelplay.presentation.equalizer.AdvancedAudioScreen(
             vmState = vmState,
+            autoEqProfile = currentAutoEQProfile,
             crossfeedEnabled = crossfeedEnabled,
             crossfeedLevel = crossfeedLevel,
-            crossfeedMode = crossfeedMode,
             systemVolume = systemVolume,
-            autoEqProfile = currentAutoEQProfile,
             onCrossfeedEnabledChange = equalizerViewModel::setCrossfeedEnabled,
             onCrossfeedLevelChange = equalizerViewModel::setCrossfeedLevel,
-            onCrossfeedModeChange = equalizerViewModel::setCrossfeedMode,
             onSystemVolumeChange = equalizerViewModel::setSystemVolume,
             onVirtualizerEnabledChange = equalizerViewModel::setVirtualizerEnabled,
             onVirtualizerStrengthChange = { equalizerViewModel.setVirtualizerStrength(it.roundToInt()) },
@@ -246,9 +249,9 @@ fun EqualizerScreen(
             onLoudnessStrengthChange = { equalizerViewModel.setLoudnessEnhancerStrength(it.roundToInt()) },
             onOpenAutoEQ = { showAutoEQSelector = true },
             onOpenDeviceConfig = { showDeviceConfiguration = true },
-            onDismiss = { openSheet = null },
+            onBack = { openSheet = null },
         )
-        null -> Unit
+    }
     }
 
     if (showAutoEQSelector) {

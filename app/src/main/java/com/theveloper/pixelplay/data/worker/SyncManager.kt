@@ -64,7 +64,8 @@ data class SyncProgress(
 class SyncManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val mediaStoreObserver: MediaStoreObserver
+    private val mediaStoreObserver: MediaStoreObserver,
+    private val startupGate: com.theveloper.pixelplay.utils.StartupGate
 ) {
     // ⚡ 冷启动优化：WorkManager 初始化（内部会建 DB/调度器/追踪器）改为惰性，
     //    不再在 Hilt 注入 SyncManager 时同步发生，而是等真正用到才初始化。
@@ -80,7 +81,12 @@ class SyncManager @Inject constructor(
     val isSyncing: Flow<Boolean> =
         // flow { emitAll(...) }：把 getWorkInfosForUniqueWorkFlow 的调用推迟到真正开始收集时，
         // 配合 workManager 的惰性初始化，避免构造 SyncManager 就把 WorkManager 拉起来。
-        flow { emitAll(workManager.getWorkInfosForUniqueWorkFlow(SyncWorker.WORK_NAME)) }
+        // 再等启动闸门：MainViewModel 一构造就 Eagerly 收集这个流，不等的话 WorkManager 还是在
+        // 首帧之前就被初始化。品牌动画那 1 秒多里「同步中」指示器晚点亮没有可见影响。
+        flow {
+            startupGate.await()
+            emitAll(workManager.getWorkInfosForUniqueWorkFlow(SyncWorker.WORK_NAME))
+        }
             .map { workInfos ->
                 val isRunning = workInfos.any { it.state == WorkInfo.State.RUNNING }
                 // A freshly enqueued worker (runAttemptCount == 0) is about to start, so it
@@ -103,11 +109,16 @@ class SyncManager @Inject constructor(
 
     init {
         // ⚡ 冷启动优化：SyncManager 在 MainActivity.super.onCreate() 的 Hilt 注入阶段就被构造，
-        //    但下面这些工作（周期任务调度、前台/存储观察者注册）与首屏完全无关。
-        //    延后到首帧绘制完成之后再执行，把这段时间还给首帧。
+        //    但下面这些工作与首屏完全无关。
+        //    观察者注册（轻）等首帧真正绘制之后；WorkManager 初始化 + 周期任务调度 +
+        //    更新检查调度（重，内部会建 DB / 调度器 / 追踪器）等品牌启动动画播完。
+        //    原先两者都挂在 runAfterFirstFrame，而它实际只等了两个 vsync —— Activity 还没
+        //    画出来 WorkManager 就初始化了，正好砸在首帧窗口里。
         AppStartup.runAfterFirstFrame {
             observeStorageChanges()
             observeAppForeground()
+        }
+        startupGate.whenOpen {
             schedulePeriodicMaintenance()
             // 后台自动更新：按用户频率（daily/weekly）周期检查并静默下载 APK
             UpdateCheckWorker.schedule(context, userPreferencesRepository, sharingScope)
@@ -412,6 +423,8 @@ class SyncManager @Inject constructor(
         }
         lastForegroundSyncTime = now
         sharingScope.launch {
+            // 冷启动回前台那一下会撞上启动动画：两次 MediaStore 查询 + 可能的 SyncWorker 等动画播完再做
+            startupGate.await()
             // 轻量 staleness 门控：媒体库无变化时完全跳过 SyncWorker，
             // 避免每次回前台都执行全量 MediaStore 遍历（功耗/内存优化）。
             if (!isLibraryStale()) {

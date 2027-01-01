@@ -32,8 +32,10 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -57,6 +59,10 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
 
     @Inject
     lateinit var localArtworkCoilFetcherFactory: dagger.Lazy<com.theveloper.pixelplay.data.image.LocalArtworkCoilFetcher.Factory>
+
+    // 启动闸门：品牌启动页播完后才放行与首屏无关的一次性工作（JS 引擎预热等）
+    @Inject
+    lateinit var startupGate: dagger.Lazy<com.theveloper.pixelplay.utils.StartupGate>
 
     @Inject
     lateinit var themeStateHolder: dagger.Lazy<ThemeStateHolder>
@@ -89,6 +95,9 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
 
         /** 落雪 JS 引擎预加载前的静置时间：避开首屏后的入场动画，避免抢 CPU/IO */
         private const val LX_PRELOAD_DELAY_MS = 3_000L
+
+        /** 等不到启动闸门（无界面进程永远没有品牌动画）时，预热照常进行的超时 */
+        private const val STARTUP_GATE_FALLBACK_MS = 10_000L
 
         @Volatile
         private var instance: PixelPlayApplication? = null
@@ -216,40 +225,28 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
                 android.util.Log.e("PixelPlay", "Failed to create notification channel: ${t.message}")
             }
 
-            // ⚡ 冷启动优化：下面两项与首屏完全无关，统一延后到首帧绘制完成之后执行。
-            //    冷启动时主线程在首帧前的每一毫秒都直接等于用户可见的等待，
-            //    这里能省下统计 SDK 初始化与 JS 引擎预热的开销。
-            AppStartup.runAfterFirstFrame {
-                // 隐私政策承诺「不使用任何第三方统计 SDK」（KI-012）：
-                // 已移除友盟统计；首帧后任务保留给 JS 引擎预热等真正需要的初始化。
-
-                // ⚡ 落雪 JS 引擎预加载：首帧后继续静置一段时间再后台初始化音源脚本
-                //    （QuickJS 上下文创建 + 脚本解析会抢 CPU/IO，过早启动会拖慢首屏后的
-                //    几帧动画）。用户点到搜索页/首次播放远晚于此，按需调用仍会即时等待加载。
-                try {
-                    startupScope.launch {
-                        kotlinx.coroutines.delay(LX_PRELOAD_DELAY_MS)
-                        runCatching { lxJsEngine.get().awaitReady(25_000) }
-                            .onFailure { t ->
-                                android.util.Log.e("PixelPlay", "Failed to preload LxJsEngine: ${t.message}")
-                            }
+            // ⚡ 落雪 JS 引擎 / 插件运行时预热：与首屏无关，等品牌启动动画播完（启动闸门）再开始，
+            //    并保持「进程启动后至少间隔原延时」的口径（取两者较晚者）。原来是固定 3s / 4.5s
+            //    从 Application.onCreate 算起，慢设备上正好砸在首屏动画里。
+            //    无界面进程（后台拉起）永远没有品牌动画：超时后照常预热。
+            startupScope.launch {
+                withTimeoutOrNull(STARTUP_GATE_FALLBACK_MS) { startupGate.get().await() }
+                delayUntilSinceProcessStart(LX_PRELOAD_DELAY_MS)
+                // QuickJS 上下文创建 + 脚本解析会抢 CPU/IO。用户点到搜索页/首次播放远晚于此，
+                // 按需调用仍会即时等待加载。
+                runCatching { lxJsEngine.get().awaitReady(25_000) }
+                    .onFailure { t ->
+                        android.util.Log.e("PixelPlay", "Failed to preload LxJsEngine: ${t.message}")
                     }
-                } catch (t: Throwable) {
-                    android.util.Log.e("PixelPlay", "Failed to schedule LxJsEngine preload: ${t.message}")
-                }
-
-                // 插件运行时预热：拉起已启用的插件（onEnable），延后到首帧之后，避免抢启动 CPU
-                try {
-                    startupScope.launch {
-                        kotlinx.coroutines.delay(LX_PRELOAD_DELAY_MS + 1_500L)
-                        runCatching { xsPluginManager.get() }
-                            .onFailure { t ->
-                                android.util.Log.e("PixelPlay", "Failed to warm up plugin runtime: ${t.message}")
-                            }
+            }
+            startupScope.launch {
+                withTimeoutOrNull(STARTUP_GATE_FALLBACK_MS) { startupGate.get().await() }
+                delayUntilSinceProcessStart(LX_PRELOAD_DELAY_MS + 1_500L)
+                // 插件运行时预热：拉起已启用的插件（onEnable）
+                runCatching { xsPluginManager.get() }
+                    .onFailure { t ->
+                        android.util.Log.e("PixelPlay", "Failed to warm up plugin runtime: ${t.message}")
                     }
-                } catch (t: Throwable) {
-                    android.util.Log.e("PixelPlay", "Failed to schedule plugin warmup: ${t.message}")
-                }
             }
 
             // Process lifecycle observer - for background/foreground state tracking
@@ -332,13 +329,19 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
                 // newBuilder() 已沿用 Hilt 那个 loader 的 MemoryCache，这里不要再 new 一个：
                 //   否则两个各占 20% 堆的缓存并存，同一张封面可能存两份。
                 .components {
+                    // 无依赖、构造免费：直接注册
                     runCatching { add(localArtworkCoilFetcherFactory.get()) }
                         .onFailure { android.util.Log.e("PixelPlay", "Failed to add localArtwork fetcher: ${it.message}") }
-                    runCatching { add(telegramCoilFetcherFactory.get()) }
+                    // ⚡ 下面三个工厂各自拖着一整套仓库：Telegram 工厂 → TelegramRepository →
+                    //    TelegramClientManager（System.loadLibrary("tdjni") 约 20MB + 客户端创建），
+                    //    Navidrome / Jellyfin 工厂 → 各一个 EncryptedSharedPreferences（Keystore）。
+                    //    原先注册时就 .get()，首页第一张图组合时这些全在主线程上建一遍。
+                    //    现在只注册一层壳，第一次真的有对应图片请求时才构造。
+                    runCatching { add(LazyUriFetcherFactory(telegramCoilFetcherFactory)) }
                         .onFailure { android.util.Log.e("PixelPlay", "Failed to add telegram fetcher: ${it.message}") }
-                    runCatching { add(navidromeCoilFetcherFactory.get()) }
+                    runCatching { add(LazyUriFetcherFactory(navidromeCoilFetcherFactory)) }
                         .onFailure { android.util.Log.e("PixelPlay", "Failed to add navidrome fetcher: ${it.message}") }
-                    runCatching { add(jellyfinCoilFetcherFactory.get()) }
+                    runCatching { add(LazyUriFetcherFactory(jellyfinCoilFetcherFactory)) }
                         .onFailure { android.util.Log.e("PixelPlay", "Failed to add jellyfin fetcher: ${it.message}") }
                 }
                 .build()
@@ -391,9 +394,30 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
             .onFailure { android.util.Log.e("PixelPlay", "libraryStateHolder.trimMemory failed: ${it.message}") }
     }
 
+    /** 挂起到「进程启动后已过去 [sinceProcessStartMs]」为止（已过则立即返回）。 */
+    private suspend fun delayUntilSinceProcessStart(sinceProcessStartMs: Long) {
+        val remaining = sinceProcessStartMs - StartupTiming.elapsedMs()
+        if (remaining > 0L) delay(remaining)
+    }
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory.get())
             .build()
+}
 
+/**
+ * 惰性取图工厂：Coil 注册时只拿到壳子，真正的工厂（及其背后的整套仓库依赖）在第一次有图片
+ * 请求进来时才构造。否则 `newImageLoader()` 会顺着工厂把 TelegramRepository（TDLib 原生库 +
+ * 客户端）和两个 EncryptedSharedPreferences 全建在主线程上。
+ */
+private class LazyUriFetcherFactory(
+    private val provider: dagger.Lazy<out coil.fetch.Fetcher.Factory<android.net.Uri>>
+) : coil.fetch.Fetcher.Factory<android.net.Uri> {
+    override fun create(
+        data: android.net.Uri,
+        options: coil.request.Options,
+        imageLoader: coil.ImageLoader
+    ): coil.fetch.Fetcher? =
+        runCatching { provider.get().create(data, options, imageLoader) }.getOrNull()
 }
