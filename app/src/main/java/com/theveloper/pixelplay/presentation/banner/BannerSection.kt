@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +41,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -215,21 +219,12 @@ fun HomeBannerSection(
                     onHeightMeasured = { }
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp)) {
-                repeat(list.size) { index ->
-                    val active = index == pager.currentPage
-                    Box(
-                        modifier = Modifier
-                            .size(width = if (active) 16.dp else 6.dp, height = 6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(
-                                if (active) ComposeColor(0xFFFF5A1F)
-                                else ComposeColor(0xFF9E9E9E).copy(alpha = 0.35f)
-                            )
-                    )
-                }
-            }
+            Spacer(Modifier.height(10.dp))
+            BannerProgressIndicator(
+                pagerState = pager,
+                count = list.size,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
         }
     }
 
@@ -247,6 +242,47 @@ fun HomeBannerSection(
     }
 }
 
+/** M3E 分段进度条：随 pager 滑动连续交接填充，替代旧版橙色/灰色圆点。 */
+@Composable
+private fun BannerProgressIndicator(
+    pagerState: PagerState,
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    if (count <= 1) return
+    val visualProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction
+    val primary = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(count) { index ->
+            val fill = (1f - kotlin.math.abs(visualProgress - index)).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(track)
+            ) {
+                if (fill > 0.001f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fill)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(primary)
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun BannerCard(
     item: BannerItem,
@@ -254,28 +290,36 @@ private fun BannerCard(
     targetHeightDp: Int? = null,
     onHeightMeasured: (Int) -> Unit = {}
 ) {
-    // ⚡ 与 iOS 一致：直接渲染服务端下发的 HTML（卡片设计由服务端控制，
-    //    以后更新 Banner 不需要发版）。容器高度只取服务端 height。
+    // ⚡ 保留服务端下发的 HTML 作为内容层；外层用 M3E Tonal Surface 包裹。
     val heightDp = (targetHeightDp ?: item.height.takeIf { it > 0 } ?: 180).coerceIn(120, 400)
-    Box(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(heightDp.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .height(heightDp.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp
     ) {
-        BannerWebView(
-            html = item.html,
-            cover = item.cover,
-            songs = item.songs,
-            songBlocks = item.songBlocks,
-            scrollEnabled = false,
-            onPlay = { },
-            onPlayAll = { },
-            onOpenReport = { },
-            onDismiss = { },
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(modifier = Modifier.fillMaxSize().clickable { onOpen() })
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(2.dp)
+                .clip(RoundedCornerShape(26.dp))
+        ) {
+            BannerWebView(
+                html = item.html,
+                cover = item.cover,
+                songs = item.songs,
+                songBlocks = item.songBlocks,
+                scrollEnabled = false,
+                onPlay = { },
+                onPlayAll = { },
+                onOpenReport = { },
+                onDismiss = { },
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(modifier = Modifier.fillMaxSize().clickable { onOpen() })
+        }
     }
 }
 

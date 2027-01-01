@@ -2,6 +2,54 @@
 
 ## Unreleased
 
+### 切歌暂停修复与 Never Gonna Give You Up 彩蛋（2027-01-01）
+- **修复进入 Bit 聊天页时负圆角崩溃**：`BitChatScreen` 的进场圆角动画从 32dp 弹簧回弹到 0dp 时会短暂越过 0，触发 `Corner size in Px can't be negative`。圆角现在 `coerceAtLeast(0.dp)`，`BitPressCircleButton` 与 `BitPressPill` 的按压圆角也加上同样的下限保护。
+- **修复播放中按下一曲会变成暂停**：`MusicService` 的 `onVolumeChanged` 在开启「音量为 0 时暂停」后会因播放器音量降到 0 而调用 `pause()`；手动切歌短淡入淡出与过渡动画会把 master 音量临时压到 0，于是按下一曲时新曲停在暂停态。现在仅当不在内部淡入、手动切歌淡入淡出、交叉淡化或智能混音过渡期间，才响应播放器 0 音量暂停；系统媒体音量为 0 时的暂停逻辑保持不变。
+- **《Never Gonna Give You Up》彩蛋**：播放 Rick Astley 的该曲目时发送通知「像素安全卫士」，正文提醒「你可能正在遭受诈骗…………」，BigText 末尾附上 B 站索尼音乐官方 MV `https://www.bilibili.com/video/BV1GJ411x7h7`；通知本身与操作按钮均可点击跳转 MV，并按曲目媒体项去重、离开后再次播放才会重新触发。中英文通知文案与独立高优先级通知渠道已补齐。
+
+### Bit 动作恢复、均衡器背景与自动打包（2027-01-01）
+- **修复 Bit 大量操作无法执行**：设置页能力卡片之前会把分类写入 `bitDisabledCategories`，导致模型工具清单被裁剪且 `BitActionRegistry.perform` 直接拒绝执行；现已移除分类停用拦截、启动时清空旧偏好，能力卡片只保留展示与轻微点头反馈，全部动作恢复可用。
+- **找回 Bit 放大镜搜索与笔记本电脑打字动作**：新增统一的 `bitMoodForSession` / `bitMoodForTool` 映射；首页 Bit 入口卡、Bit 聊天页舞台和全屏执行层都会根据任务阶段、步骤标题与工具类型显示 `SEARCHING`（放大镜）和 `TYPING`（正面笔记本电脑打字），搜索/写操作不再一律退化为扫描或思考。
+- **均衡器高级音频背景修复**：打开「高级音频」、耳机校正或设备 EQ 时隐藏主均衡器页面，并用不透明 `Surface` 覆盖全屏，返回后再恢复，不再透出底下的均衡器设置。
+- **GitHub 自动打包**：新增 `.github/workflows/xiangsu-release.yml`，在 push 到 main/master、打 tag 或手动触发时构建 `assembleFullRelease`，上传 arm64 / arm32 / x86_64 APK 与 `SHA256SUMS.txt`；`2.0.0dev` 等 dev/alpha/beta 版本标记为 `alpha` 渠道，tag 构建使用 `--prerelease` 发布，不会当作正式稳定版；支持通过仓库 Secrets 注入正式签名，否则生成 CI 临时签名。
+- **年度总结白屏修复**：年度回顾页面改回加载完全离线、自带 `window.renderReport` 的单文件 `AnnualReport2027.html`，移除对网易复刻页海量分包脚本 / 本地 API 拦截 / blob XHR 的依赖；AI 文案回填后调用 `renderReport` 重渲染，避免 Android WebView 中停在空白页。
+- **明确 Alpha 版本标识**：关于页版本号对包含 `dev` / `alpha` 的版本追加 `Alpha` 后缀（`2.0.0dev Alpha`），避免被误认为正式版。
+
+### 播放器与详情页体验修复（2027-01-01）
+- **播放队列「接下来播放」拖拽排序修复**：左侧拖拽把手原先位于整行 `Surface` 的 `clickable` + 横向滑动删除 `pointerInput` 子树内，手势会被父级抢占；现将点击/滑动删除限制在主体内容区，把手独立在可点击区域之外，可直接按住拖动排序。
+- **均衡器「高级音频」无法打开**：入口原先只设置了未处理的 `OpenSheet.ADVANCED` 状态；现直接切换 `showAdvancedAudio` 打开完整的参数均衡器 / 耳机校正 / 交叉馈送 / 夜间模式页面。
+- **设备 EQ 记录设备与删除**：进入页面时强制重新扫描并记录当前连接的音频输出（`AudioDeviceEqManager.refreshConnectedDevices()`），并为已记录的设备卡片增加删除按钮，可移除不再需要的设备记录。
+- **在线歌单「保存到本地」按钮尺寸统一**：按钮高度从 42dp 改为 56dp、圆角调整为 28dp，并与左侧播放操作组保留 8dp 间距，和同排按钮高度一致。
+- **专辑页作者/歌手名称跳转修复**：`AlbumDetailViewModel.albumArtist` 不再只识别 `artistId > 0`（本地媒体库歌手 ID 为名字哈希负数），并支持从歌曲 `artists` / `artistId` 兜底、网易云在线专辑跳转 `ArtistHomepage`、本地缺失 ID 时按名称回查。
+- **专辑页上滑时作者名平移到标题下方**：`DetailHeroFloatingLayer` 支持 `floatingSubtitle`，专辑页的「作者 · 歌曲数」随专辑标题一起从头部平移到折叠顶栏标题下方，并与顶栏副标题无缝交接。
+
+### Bit 设置页 M3E 重做（2027-01-01）
+- **Bit 设置页按 Material 3 Expressive 重新设计**：深色采用规范调色板（`#0E1311` / `#151C19` / `#1B2421` / `#2C3A35`、`#7CEBC6` / `#053224`、`#152621` 英雄卡、`#381C1F` 危险操作），浅色自动跟随 `MaterialTheme`；移除旧版描边卡片、分隔线、霓虹光球与渐变按钮；顶栏为 40dp 圆形返回键 + 22sp ExtraBold 标题，英雄卡 32dp 圆角内嵌 92dp 活体 Bit 舞台（随播放/跟跳/音频能量切换 `DANCING` / `GROOVE` / `IDLE`）与 54dp 全宽开始对话胶囊；设置项改为 3dp 间距的分组列表（首尾 24dp 外圆角、中间 6dp，按压 `scale 0.985` 与背景过渡），开关为 52×32 M3E 轨道 + 18→24dp 弹性滑块与对勾；能力区改为双列 Bento 卡片（22dp 圆角、24sp 计数、24dp 对勾徽标）与 44dp 展开胶囊。
+- **能力分类可停用并与引擎联动**：点击能力卡片可停用/重新启用对应分类，新增 `PlaybackExtrasPreferences.bitDisabledCategories` 持久化；停用分类不会再进入模型工具清单，`BitActionRegistry.action()` 与 `perform()` 也会拒绝执行，能力计数与展示随启用分类实时更新。设置开关与能力卡片点击统一触发 `BitAction.NOD` 轻微点头反馈。
+- **授权 / 模型 / 会话区完善**：新增单授权切换 API（`setAgentGranted` / `setAiGranted`），支持分别开启或关闭「调用 App 功能」与「使用像素播放器 AI」；模型区展示服务商与凭据胶囊、未配置提示及打开 AI 设置入口；会话区新增「跟随歌曲跳舞」开关（绑定 `bitDanceEnabled`）、清空对话记录与暗色危险行「撤销全部授权」；设置页内的 Bit 入口卡改为无边 24dp M3E 卡片 + 46dp Bit 舞台。
+
+### 首页宣传栏与设置推荐指示修复（2027-01-01）
+- **首页活动宣传栏 M3E 化**：`HomeBannerSection` 卡片外层改为 M3E Tonal Surface（`surfaceContainerLow` + 28dp 圆角 + 2dp 内缩 + 26dp 内圆角），保留服务端 HTML 内容；底部旧版橙色/灰色圆点进度条替换为全宽 M3E 分段进度条（`primary` / `surfaceContainerHighest`，4dp 胶囊与 6dp 间隔，随 Pager 滑动连续填充交接）。
+- **设置页推荐栏指示点修复**：`SettingsTipsCarousel` 指示点固定 6dp 高度并垂直居中，选中状态只通过 `animateDpAsState` 横向伸长到 18dp、颜色过渡到 `primary`；不再因 6dp→8dp 尺寸切换导致圆心下移。
+
+### Bit 增强动作与全屏任务执行层（2027-01-01）
+- **Bit 增强动作**：新增 `BitMood.TYPING` 正面电脑透视（两只反相高频敲击小爪、圆角机盖背面 `#1B3830`、顶部高光条 `#244A3F`、居中四角星徽标、底座唇边 `#C7F9E8`、Bit 向上微抬 0.22R 从机盖上沿探头扫视）；`SEARCHING` 增加弹簧弹出放大镜（浅薄荷镜片 + 深色粗圆角框/手柄）；`LISTENING` 调整为安静小微笑 + 歪头同侧两条呼吸声波弧；`DANCING` 改为稳定 8 瓣轮廓，只做 2 拍弹跳/轻挤压/±6° 轻晃，移除轮廓正弦蠕动；五官统一使用 `#063024`。
+- **设置/能力点击反馈收敛**：`BitAction.NOD` 改为轻微点头微弹 + 单次眨眼，去掉大幅波纹与多余星标弹跳，不再出现旋转/尖角星等夸张反馈。
+- **全屏任务执行 + 无边框中断层**：新增 `BitExecutionController` / `BitExecutionOverlay` / `bitExecutionBackdropScale`；任务执行时底层页面缩放退后到 0.975、透明度 0.62，Mini Player 与底部导航隐藏；屏幕四周叠加薄荷绿呼吸内边缘光晕与底部 `#0E1311` 渐变遮罩；底部仅保留一行 16sp 无边框文案与 176dp 大号 `BitMascotCanvas`，按步骤复现搜索放大镜 / 正面打字 / 扫描 / 思考 / 庆祝动作。支持遮罩点击与返回手势中断：只读步骤单点即停，写操作（队列/歌单变更）需 1.8s 内二次确认；中断立即取消真实 Bit 任务、切至 `Cancelled`（光晕 280ms 熄灭、双段刹车震动、Bit 弹簧收回道具并轻刹车眨眼），900ms 后平滑退场恢复底层页面。
+
+### 在线页 / 歌手页 / 专辑页与入口修复（2027-01-01）
+- **在线歌单详情恢复**：重新接入 `online_playlist:` 伪歌单的只读详情加载（使用 `LxMusicViewModel.fetchPlaylistSeeds` 懒加载 `cloud://lx` 占位歌曲，不写入媒体库），补回「保存到本地」、在线歌曲播放/队列、封面拼图、在线分页与不可用歌曲处理；搜索结果点击在线歌单不再显示为空或「歌单不存在」。
+- **修复歌手 / 专辑详情页「两个标题、头图消失」**：上游签名版 `CollapsibleCommonTopBar` 原实现忽略了 `containerAlpha` / `titleAlpha` / `subtitleAlpha`，导致旧版实心顶栏覆盖整个头图并在 hero 标题之外又画一遍顶栏标题；现已按上游实现重写，展开时顶栏透明、标题仅在 hero 标题 dock 后淡入，头图恢复显示。
+- **专辑详情页同步上游**：整体替换为上游最新 `AlbumDetailScreen` 布局（CollapsingHero / 双栏平板布局 / 分段歌曲行 / 专辑信息芯片 / 下载动作 / 首页置顶）；本地 `AlbumDetailViewModel` 补齐 `completedOfflineUris`、`albumArtist`、`downloadAlbum`、`removeAlbumDownloads`、`retry`、`isRemoved` 状态，并保留本地在线专辑（网易云封面/详情回退）加载能力。
+- **移除「开始电台」**：删除集合播放菜单（专辑 / 歌手 / 歌单）中的「开始电台」入口及其推荐队列启动逻辑（`rememberCollectionRadioStarter` / `rememberCollectionPlayMenuActions(onStartRadio)`），同时从歌曲菜单项设置中移除 `START_RADIO`；电台页与电台收藏不受影响。
+
+### Bit AI 全屏聊天与播放器细节对齐（2027-01-01）
+- **全屏 Bit 聊天界面按 M3E 规范重做**：深色底面 `#121213` / 次级容器 `#1B1B1D` / 用户气泡 `#242427` 与翡翠色阶（`#162621`、`#213B33`、`#7CEBC6`、`#073125`）；顶栏 56dp 含返回、`Bit · 模式` 胶囊（音乐模式 / 曲库分析 / 标签修复）与新对话；活体 Bit 舞台无消息 196dp、有消息后以 Spatial Spring 收缩为 102dp；零态大标题 + 当前播放歌曲副标题 + 横向快捷胶囊；用户右对齐非对称气泡、Bit 左对齐四角星标识与无气泡正文；推荐歌曲 M3E 分组列表卡片与 34dp 操作胶囊；双行悬浮 Composer（上下文歌曲胶囊、语音聆听、发送）；全界面零描边、零外发光、按压圆角收缩；从首页进入使用 0.90→1.0 缩放与 32dp→0 圆角容器展开转场。
+- **Bit 跟随歌曲跳舞**：新增 `BitMood.DANCING` 与 `BitEntryCard` 舞步参数；`danceEnabled` 持久化偏好（默认开启，可在 Bit 模式菜单开关）；首页与全屏舞台在播放且空闲时进入 `DANCING`，实时音频能量来自常驻 PCM 分析器的低频能量（`AudioVisualizer.lowEnergy`，归一化平滑到 0..1），高能量时自动放大舞步并切换开心弯眼；BPM 默认 96f。
+- **书签入口对齐上游**：媒体库顶栏书签改为上游样式的 `FilledIconButton`（`primaryContainer` 填充 + `Icons.Rounded.Bookmark`），并补齐同风格设置填充按钮。
+- **播放器「播放来源」同步上游**：移植 `QueueSource` / `resolveQueueSource`，记录当前队列来源（专辑 / 歌手 / 歌单 / 文件夹 / 流派），顶栏 `PlayingFromHeader` 显示来源并可点击跳回来源页（带箭头与无障碍文案）；播放专辑 / 歌手 / 歌单 / 歌曲时记录对应来源。
+- **播放器「本机」输出与右侧按钮圆角过渡**：输出设备胶囊改为完整圆角胶囊（按下时圆角由 50dp 平滑收缩到 16dp，点击打开输出/投放面板），右侧队列按钮改为完整圆角并在按下时由 50dp 收缩到 12dp，移除原先不连贯的 6dp/50dp 固定异形圆角。
+
 ### 2.0.0dev 测试包修复（2027-01-01）
 - **修复启动崩溃 `StateFlow.getValue()` on null**：`PlayerViewModel` 的 `init` 中会立即收集 `playbackExtrasPreferences.playbackSpeed`，但 `_playbackSpeed` / `_playbackPitch` 原先声明在类末尾，DataStore 首次同步发射时字段尚未初始化。已将两者及公开 `playbackSpeed` / `playbackPitch` 移到 `init` 之前，避免构造阶段 NPE。
 - **统一编译修复**：清理新手引导 `strings_onboarding_setup.xml` 与 `strings_screens.xml` 的重复字符串；修复 `LibLegacyFavorites` / `LibLegacyMedia` 文件注解语法与实验性 API OptIn；补齐 `LibraryCardItems` 动画和 `UnstableApi` import、`LibraryPlaylistsTab` 的 `UnstableApi` import、移植缺失的 `DragSelectionTracker`；修复 `DualPlayerEngine` 的 `lxUrl` 空安全类型和 `NcmModules` URL 检测辅助函数。

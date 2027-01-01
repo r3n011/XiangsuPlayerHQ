@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bit_chat_mode_music">Music mode</string>
+    <string name="bit_chat_mode_library">Library analysis</string>
+    <string name="bit_chat_mode_tags">Tag repair</string>
+    <string name="bit_chat_mode_toggle_cd">Switch mode</string>
+    <string name="bit_chat_new">New chat</string>
+    <string name="bit_chat_dance">Dance to music</string>
+    <string name="bit_chat_welcome_title">Hello, I\'m Bit</string>
+    <string name="bit_chat_welcome_subtitle_playing">Listening to “%1$s”. What should play next?</string>
+    <string name="bit_chat_welcome_subtitle_idle">What do you want to hear?</string>
+    <string name="bit_chat_quick_continue">Continue the vibe</string>
+    <string name="bit_chat_quick_similar">Find similar songs</string>
+    <string name="bit_chat_quick_queue">Review queue flow</string>
+    <string name="bit_chat_quick_tags">Complete FLAC tags</string>
+    <string name="bit_chat_placeholder">Ask Bit…</string>
+    <string name="bit_chat_context_song">♪ %1$s · %2$s</string>
+    <string name="bit_chat_context_none">♪ Current song</string>
+    <string name="bit_chat_listen">Voice input</string>
+    <string name="bit_chat_play_all">Play all</string>
+    <string name="bit_chat_prompt_continue">Based on what I\'m listening to, queue a set of songs with the same vibe</string>
+    <string name="bit_chat_prompt_similar">Find songs similar to the current track</string>
+    <string name="bit_chat_prompt_queue">Review current queue flow and BPM transitions</string>
+    <string name="bit_chat_prompt_tags">Complete missing FLAC metadata and tags in my library</string>
+</resources>

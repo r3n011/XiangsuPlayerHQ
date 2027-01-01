@@ -54,7 +54,6 @@ private fun SongMenuItem.label(): String = stringResource(
         SongMenuItem.PLAY_LAST -> R.string.behavior_song_menu_play_last
         SongMenuItem.ADD_TO_PLAYLIST -> R.string.behavior_song_menu_add_to_playlist
         SongMenuItem.PIN_TO_HOME -> R.string.behavior_song_menu_pin_to_home
-        SongMenuItem.START_RADIO -> R.string.behavior_song_menu_start_radio
         SongMenuItem.EXCLUDE_FROM_MIX -> R.string.behavior_song_menu_exclude_from_mix
         SongMenuItem.DOWNLOAD -> R.string.behavior_song_menu_download
         SongMenuItem.SHARE_CARD -> R.string.behavior_song_menu_share_card

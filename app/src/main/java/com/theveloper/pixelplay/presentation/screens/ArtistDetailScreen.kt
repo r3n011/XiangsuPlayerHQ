@@ -19,7 +19,6 @@ import com.theveloper.pixelplay.presentation.components.DetailHeroMenuAction
 import com.theveloper.pixelplay.presentation.components.ExpressiveDropdownMenu
 import com.theveloper.pixelplay.presentation.components.rememberDetailHeroDock
 import com.theveloper.pixelplay.presentation.components.expressive.rememberCollectionPlayMenuActions
-import com.theveloper.pixelplay.presentation.components.expressive.rememberCollectionRadioStarter
 import com.theveloper.pixelplay.presentation.utils.getSegmentedItemShape
 import com.theveloper.pixelplay.presentation.utils.SegmentedItemShapeDefaults
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -301,12 +300,10 @@ fun ArtistDetailScreen(
                         // The bar keeps the image menu on the right, beside the download action if there is one.
                         collapsedTitleEndPadding = titleEndPadding
                     )
-                    val startCollectionRadio = rememberCollectionRadioStarter(playerViewModel)
                     val artistMenuActions = rememberCollectionPlayMenuActions(
                         onPlayNext = { if (songs.isNotEmpty()) playerViewModel.addSelectedAsNext(songs) },
                         onAddToQueue = { if (songs.isNotEmpty()) playerViewModel.addSelectedToQueue(songs) },
                         onPlayLast = { if (songs.isNotEmpty()) playerViewModel.addSelectedLast(songs) },
-                        onStartRadio = { startCollectionRadio(songs, artist.name) },
                         onAddToPlaylist = { showArtistPlaylistSheet = true }
                     )
                     val songIdsInScope = remember(songs) { songs.mapTo(HashSet()) { it.id } }

@@ -313,7 +313,26 @@ class MusicService : MediaLibraryService() {
     private var lastNoisyPauseRealtimeMs = 0L
     private var resumeOnHeadsetReconnectEnabled = false
     private var pauseOnVolumeZeroEnabled = false
+    private var lastRickRollNotifiedMediaId: String? = null
     private var temporaryForegroundStartedInOnCreate = false
+
+    /** 彩蛋：播放《Never Gonna Give You Up》时发送「像素安全卫士」提醒通知。 */
+    private fun maybeNotifyRickRollEasterEgg(mediaItem: MediaItem? = null) {
+        val player = mediaSession?.player ?: engine.masterPlayer
+        val item = mediaItem ?: player.currentMediaItem ?: return
+        val metadata = item.mediaMetadata
+        val title = metadata.title?.toString()
+        val artist = (metadata.artist ?: metadata.albumArtist)?.toString()
+        if (!com.theveloper.pixelplay.utils.RickRollEasterEgg.isRickRoll(title, artist)) {
+            lastRickRollNotifiedMediaId = null
+            return
+        }
+        if (!player.isPlaying) return
+        val mediaId = item.mediaId
+        if (lastRickRollNotifiedMediaId == mediaId) return
+        lastRickRollNotifiedMediaId = mediaId
+        com.theveloper.pixelplay.utils.RickRollEasterEgg.notify(this)
+    }
 
     // Observes the device's media stream volume and pauses playback when it
     // reaches 0, if the user has enabled the "pause on volume zero" preference.
@@ -1462,7 +1481,12 @@ class MusicService : MediaLibraryService() {
     private val playerListener = object : Player.Listener {
         override fun onVolumeChanged(volume: Float) {
             replayGainProcessor.onPlayerVolumeChanged(volume)
-            if (pauseOnVolumeZeroEnabled && volume == 0f && !engine.isInternalFadeInActive()) {
+            if (pauseOnVolumeZeroEnabled && volume == 0f &&
+                !engine.isInternalFadeInActive() &&
+                !engine.isManualSkipFading() &&
+                !engine.isTransitionRunning() &&
+                !engine.isManagedOverlapRunning()
+            ) {
                 val player = mediaSession?.player ?: engine.masterPlayer
                 if (player.isPlaying) {
                     player.pause()
@@ -1474,6 +1498,7 @@ class MusicService : MediaLibraryService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val player = mediaSession?.player ?: engine.masterPlayer
             Timber.tag(TAG).d("onIsPlayingChanged: $isPlaying. Duration: ${player.duration}, Seekable: ${player.isCurrentMediaItemSeekable}")
+            if (isPlaying) maybeNotifyRickRollEasterEgg()
             // 网易云听歌打卡：按真实播放状态累计有效收听时长（暂停/缓冲不计入）
             listenedTimeTracker.onPlayingChanged(SystemClock.elapsedRealtime(), isPlaying)
             // Surface playback state to background workers so they can defer
@@ -1645,6 +1670,7 @@ class MusicService : MediaLibraryService() {
             }
 
             syncLocalListeningStatsFromPlayer(mediaSession?.player ?: engine.masterPlayer, forceNewSession = true)
+            maybeNotifyRickRollEasterEgg(mediaItem)
             if (isNavidromeMediaItem(mediaItem)) {
                 reportNavidromePlayback("starting")
                 if (engine.masterPlayer.isPlaying) {

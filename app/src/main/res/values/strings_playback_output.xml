@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="player_playing_from">Playing from</string>
+    <string name="player_playing_from_open_cd">Open %1$s</string>
+    <string name="player_output_chip_cd">Audio output: %1$s. Change output</string>
     <string name="player_audio_output_title">Play on</string>
     <string name="player_audio_output_this_phone">This phone</string>
     <string name="player_audio_output_this_tablet">This tablet</string>

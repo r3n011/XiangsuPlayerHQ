@@ -515,6 +515,9 @@ class PlayerViewModel @Inject constructor(
     private val _playerUiState = MutableStateFlow(PlayerUiState())
     val playerUiState: StateFlow<PlayerUiState> = _playerUiState.asStateFlow()
 
+    /** Name and source page of the current queue ("Playing from" header). */
+    val queueOrigin: StateFlow<QueueOrigin> = queueStateHolder.queueOrigin
+
     // Dedicated queue flow so the player sheet's MiniPlayer branch does not
     // recompose whenever the queue changes. Consumers that actually need the
     // queue (FullPlayer carousel, queue sheet) collect this narrower flow
@@ -998,6 +1001,14 @@ class PlayerViewModel @Inject constructor(
 
     fun setMiniPlayerDismissing(dismissing: Boolean) {
         _isMiniPlayerDismissing.value = dismissing
+    }
+
+    /** Bit 全屏任务执行期间隐藏 Mini Player，让出底部无边框执行舞台。 */
+    private val _isBitExecutionActive = MutableStateFlow(false)
+    val isBitExecutionActive: StateFlow<Boolean> = _isBitExecutionActive.asStateFlow()
+
+    fun setBitExecutionActive(active: Boolean) {
+        _isBitExecutionActive.value = active
     }
 
     // AI Ecosystem: States delegated to AiStateHolder for centralized management
@@ -2557,8 +2568,8 @@ class PlayerViewModel @Inject constructor(
      */
     private fun playbackSourceCallbacks() = PlaybackSourceCallbacks(
         scope = viewModelScope,
-        playSongs = { songs, startSong, queueName, playlistId ->
-            playSongs(songs, startSong, queueName, playlistId)
+        playSongs = { songs, startSong, queueName, playlistId, source ->
+            playSongs(songs, startSong, queueName, playlistId, source = source)
         },
         showSheet = { _isSheetVisible.value = true },
     )
@@ -4168,6 +4179,7 @@ class PlayerViewModel @Inject constructor(
 
         if (controller != null && reusableTargetIndex != null) {
             cancelPendingDirectPlaybackBuild()
+            queueStateHolder.updateQueueOrigin { QueueOrigin(queueName, source) }
             playLoadedControllerItem(controller, reusableTargetIndex)
             if (isVoluntaryPlay) {
                 incrementSongScore(song)
@@ -6567,6 +6579,7 @@ class PlayerViewModel @Inject constructor(
             throwIfDirectPlaybackRequestIsStale(requestToken)
 
             // Send the final list (shuffled or not) to the player engine
+            queueStateHolder.updateQueueOrigin { QueueOrigin(queueName, source) }
             internalPlaySongs(finalSongsToPlay, validStartSong, queueName, playlistId)
             if (requestToken == directPlaybackToken) {
                 directPlaybackJob = null
@@ -6600,6 +6613,7 @@ class PlayerViewModel @Inject constructor(
             playbackStateHolder.updateStablePlayerState { it.copy(isShuffleEnabled = true) }
             launch { userPreferencesRepository.setShuffleOn(true) }
 
+            queueStateHolder.updateQueueOrigin { QueueOrigin(queueName, source) }
             internalPlaySongs(shuffledQueue, startSong, queueName, playlistId)
             if (requestToken == directPlaybackToken) {
                 directPlaybackJob = null
@@ -6620,10 +6634,12 @@ class PlayerViewModel @Inject constructor(
             val queueSongs = externalMediaStateHolder.buildExternalQueue(externalResult, uri)
             val immutableQueue = queueSongs.toPlaybackQueue()
 
+            val externalQueueLabel = context.getString(R.string.external_queue_label)
+            queueStateHolder.updateQueueOrigin { QueueOrigin(externalQueueLabel, null) }
             _playerUiState.update { state ->
                 state.copy(
                     currentPlaybackQueue = immutableQueue,
-                    currentQueueSourceName = context.getString(R.string.external_queue_label),
+                    currentQueueSourceName = externalQueueLabel,
                     showDismissUndoBar = false,
                     dismissedSong = null,
                     dismissedQueue = persistentListOf(),
@@ -8135,9 +8151,10 @@ class PlayerViewModel @Inject constructor(
         startSong: Song,
         queueName: String = "None",
         playlistId: String? = null,
-        startIndex: Int? = null
+        startIndex: Int? = null,
+        source: PlaybackQueueSource? = null
     ) {
-        playSongs(songsToPlay, startSong, queueName, playlistId, startIndex = startIndex)
+        playSongs(songsToPlay, startSong, queueName, playlistId, startIndex = startIndex, source = source)
     }
 
     fun hideSongs(

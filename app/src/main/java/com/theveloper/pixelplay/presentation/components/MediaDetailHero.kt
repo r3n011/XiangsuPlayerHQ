@@ -74,6 +74,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -81,6 +82,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -166,6 +168,7 @@ class DetailHeroDock internal constructor(
     internal var heroStartPx by mutableFloatStateOf(0f)
     internal var dockStartPx by mutableFloatStateOf(0f)
     internal var dockCenterYPx by mutableFloatStateOf(0f)
+    internal var dockSubtitleCenterYPx by mutableFloatStateOf(0f)
     internal var dockMaxWidthPx by mutableFloatStateOf(0f)
     internal var dockScale by mutableFloatStateOf(1f)
     internal var pinnedActionsTopPx by mutableFloatStateOf(0f)
@@ -260,6 +263,8 @@ fun rememberDetailHeroDock(
         dock.heroStartPx = heroStartPadding.toPx()
         dock.dockStartPx = collapsedTitleStartPadding.toPx()
         dock.dockCenterYPx = statusBarTop.toPx() + (collapsedBarHeight.toPx() - column) / 2f + titleLine / 2f
+        dock.dockSubtitleCenterYPx =
+            statusBarTop.toPx() + (collapsedBarHeight.toPx() - column) / 2f + titleLine + subtitleLine / 2f
         dock.dockMaxWidthPx = (screenWidth - collapsedTitleStartPadding - collapsedTitleEndPadding).toPx()
         dock.dockScale = collapsedTitleFontSize.toPx() / heroFontSize.toPx()
         dock.pinnedActionsTopPx = (collapsedBarBottom + PinnedActionsTopGap).toPx()
@@ -432,6 +437,8 @@ fun BoxScope.DetailHeroFloatingLayer(
     titleStyle: TextStyle = heroTitleStyle(),
     metaLine: String? = null,
     chip: (@Composable () -> Unit)? = null,
+    /** 订阅页收起时随标题一起平移到标题下方的文字（如专辑作者名）。 */
+    floatingSubtitle: String? = null,
     homePin: HomePin? = null,
 ) {
     val density = LocalDensity.current
@@ -523,7 +530,11 @@ fun BoxScope.DetailHeroFloatingLayer(
                                 x = (dock.heroStartPx + dock.subtitleOffset.x).roundToInt(),
                                 y = top.roundToInt()
                             ) {
-                                alpha = (heightBelowBar / placeable.height).coerceAtMost(1f)
+                                val baseAlpha = (heightBelowBar / placeable.height).coerceAtMost(1f)
+                                val handoff = if (!floatingSubtitle.isNullOrBlank()) {
+                                    ((dock.titleProgress() - 0.02f) / 0.18f).coerceIn(0f, 1f)
+                                } else 0f
+                                alpha = baseAlpha * (1f - handoff)
                             }
                         }
                     }
@@ -540,6 +551,48 @@ fun BoxScope.DetailHeroFloatingLayer(
         ) {
             HeroSubtitleBlock(chip = chip, metaLine = metaLine)
         }
+    }
+
+    if (!floatingSubtitle.isNullOrBlank() && dock.titleWidthPx > 0) {
+        var subtitleSize by remember(floatingSubtitle) { mutableStateOf(IntSize.Zero) }
+        val labelStyle = MaterialTheme.typography.labelLarge
+        val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+        val maxWidth = with(density) { dock.dockMaxWidthPx.coerceAtLeast(1f).toDp() }
+        Text(
+            text = floatingSubtitle,
+            style = labelStyle,
+            color = labelColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .widthIn(max = maxWidth)
+                .clearAndSetSemantics { }
+                .onSizeChanged { subtitleSize = it }
+                .offset {
+                    val t = dock.titleProgress()
+                    val eased = t * t * (3f - 2f * t)
+                    val w = subtitleSize.width.toFloat()
+                    val h = subtitleSize.height.toFloat()
+                    val heroTop = dock.heroTop()
+                    val naturalCenterX = dock.heroStartPx + dock.subtitleOffset.x + dock.subtitleWidthPx / 2f
+                    val naturalCenterY = (heroTop ?: dock.collapsedBarBottomPx) +
+                        dock.subtitleOffset.y + with(density) { 20.dp.toPx() }
+                    val naturalLeft = naturalCenterX - w / 2f
+                    val naturalTop = naturalCenterY - h / 2f
+                    val targetLeft = dock.dockStartPx
+                    val targetTop = dock.dockSubtitleCenterYPx - h / 2f
+                    IntOffset(
+                        (naturalLeft + (targetLeft - naturalLeft) * eased).roundToInt(),
+                        (naturalTop + (targetTop - naturalTop) * eased).roundToInt()
+                    )
+                }
+                .graphicsLayer {
+                    val t = dock.titleProgress()
+                    val appear = ((t - 0.02f) / 0.18f).coerceIn(0f, 1f)
+                    val handoff = 1f - ((t - 0.9f) / 0.1f).coerceIn(0f, 1f)
+                    alpha = appear * handoff
+                }
+        )
     }
 
     if (dock.titleWidthPx > 0) {

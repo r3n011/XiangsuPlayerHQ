@@ -68,7 +68,6 @@ enum class SongMenuItem(val storageKey: String) {
     PLAY_LAST("play_last"),
     ADD_TO_PLAYLIST("add_to_playlist"),
     PIN_TO_HOME("pin_to_home"),
-    START_RADIO("start_radio"),
     EXCLUDE_FROM_MIX("exclude_from_mix"),
     DOWNLOAD("download"),
     SHARE_CARD("share_card"),

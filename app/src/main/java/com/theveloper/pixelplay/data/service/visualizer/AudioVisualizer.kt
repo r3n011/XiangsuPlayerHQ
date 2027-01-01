@@ -73,6 +73,14 @@ class AudioVisualizer @Inject constructor() {
     private val _levels = MutableStateFlow(FloatArray(BANDS))
     val levels: StateFlow<FloatArray> = _levels.asStateFlow()
 
+    /**
+     * 低频能量（约 40–300Hz 频段归一化平滑值，0f..1f），供 Bit 跟歌跳舞驱动舞步。
+     * 直接复用主播放链上常驻的透传分析器，不额外申请录音权限、不改变音频数据。
+     */
+    private val _lowEnergy = MutableStateFlow(0f)
+    val lowEnergy: StateFlow<Float> = _lowEnergy.asStateFlow()
+    private var lastLowEnergy = 0f
+
     // ── 波形峰值（真实来自 PCM）──
     // 在线音源只能边播边分析：位置轮询会周期性调用 syncWaveform 校正帧游标，
     // 于是「播放过的部分」被逐桶填成真实峰值，未播放的桶保持 WAVE_UNKNOWN。
@@ -183,6 +191,10 @@ class AudioVisualizer @Inject constructor() {
         if (framesUntilPublish * FFT_SIZE >= sampleRate / FRAME_RATE) {
             framesUntilPublish = 0
             _levels.value = lastLevels.clone()
+            val lowRaw = ((lastLevels[0] + lastLevels[1] + lastLevels[2] + lastLevels[3]) / 4f)
+                .coerceIn(0f, 1f)
+            lastLowEnergy = (lastLowEnergy * 0.72f + lowRaw * 0.28f).coerceIn(0f, 1f)
+            _lowEnergy.value = lastLowEnergy
         }
     }
 
@@ -231,6 +243,8 @@ class AudioVisualizer @Inject constructor() {
         val z = FloatArray(BANDS) { 0f }
         z.copyInto(lastLevels)
         _levels.value = z
+        lastLowEnergy = 0f
+        _lowEnergy.value = 0f
     }
 
     // ── 透传处理器：偷看 PCM 填 window ──

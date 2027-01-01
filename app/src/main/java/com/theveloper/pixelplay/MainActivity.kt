@@ -1459,6 +1459,7 @@ class MainActivity : ComponentActivity() {
         val navBarCornerRadius = sanitizeNavBarCornerRadius(navBarCornerRadiusRaw)
         val useSmoothCorners by playerViewModel.useSmoothCorners.collectAsStateWithLifecycle()
         val isMiniPlayerDismissing by playerViewModel.isMiniPlayerDismissing.collectAsStateWithLifecycle()
+        val isBitExecutionActive by playerViewModel.isBitExecutionActive.collectAsStateWithLifecycle()
         val hapticsEnabled by playerViewModel.hapticsEnabled.collectAsStateWithLifecycle()
         val disableBlurAllOver by playerViewModel.disableBlurAllOver.collectAsStateWithLifecycle()
 
@@ -1747,7 +1748,7 @@ class MainActivity : ComponentActivity() {
                             playerViewModel.collapsePlayerSheet()
                         }
                     }
-                    if (isTabletShell && !isCarModeEnabled) {
+                    if (isTabletShell && !isCarModeEnabled && !isBitExecutionActive) {
                         // ⚡ 平板 NavigationRail:使用独立的 Composable,通过 Stable 参数提升重组性能
                         // 车机模式下隐藏导航栏,为驾驶场景优化；竖屏强制平板布局时同样显示
                         MainNavigationRail(
@@ -1853,9 +1854,10 @@ class MainActivity : ComponentActivity() {
                         currentRoute in routesWithHiddenMiniPlayer
                     }
                 }
+                val hideMiniPlayer = shouldHideMiniPlayer || isBitExecutionActive
 
                 val miniPlayerH = with(density) { LocalMiniPlayerSlotHeight.current.toPx() }
-                val totalSheetHeightWhenContentCollapsedPx = if (showPlayerContentInitially && !shouldHideMiniPlayer) miniPlayerH else 0f
+                val totalSheetHeightWhenContentCollapsedPx = if (showPlayerContentInitially && !hideMiniPlayer) miniPlayerH else 0f
 
                 // sheet 位置只根据稳定的布局值确定，不依赖动画值（动画在 sheet 内部处理）
                 val spacerPx = with(density) { MiniPlayerBottomSpacer.toPx() }
@@ -1909,7 +1911,7 @@ class MainActivity : ComponentActivity() {
                 val miniPlayerSlotPx = with(density) { LocalMiniPlayerSlotHeight.current.toPx() }
                 val collapsedBaseClipHeightPx = remember(
                     showPlayerContentInitially,
-                    shouldHideMiniPlayer,
+                    hideMiniPlayer,
                     currentRoute,
                     // ⚠️ 手机/平板模式切换或窗口尺寸变化时必须重新计算：
                     // miniPlayerBottomMarginDp 依赖 isLandscape，若用旧值，播放器 Surface
@@ -1920,7 +1922,7 @@ class MainActivity : ComponentActivity() {
                     sheetCollapsedTargetY,
                     miniPlayerSlotPx
                 ) {
-                    val shouldShowMiniPlayer = showPlayerContentInitially && !shouldHideMiniPlayer &&
+                    val shouldShowMiniPlayer = showPlayerContentInitially && !hideMiniPlayer &&
                             currentRoute !in setOf(Screen.NavBarCrRad.route, Screen.AnnualReport.route)
                     if (shouldShowMiniPlayer) {
                         (sheetCollapsedTargetY + miniPlayerSlotPx)
@@ -1935,7 +1937,7 @@ class MainActivity : ComponentActivity() {
                 // 拦截触摸事件导致无法切换页面。
                 // 悬浮模式下默认隐藏 mini player，只在真正展开全屏播放器时才渲染 sheet 容器，
                 // 避免收起后空容器遮挡整个屏幕导致页面无法点击。
-                val shouldRenderPlayerSheet = (showPlayerContentInitially && !shouldHideMiniPlayer) || isExpandedOrExpanding
+                val shouldRenderPlayerSheet = (showPlayerContentInitially && !hideMiniPlayer) || isExpandedOrExpanding
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1986,7 +1988,7 @@ class MainActivity : ComponentActivity() {
                             playerViewModel = playerViewModel,
                             sheetCollapsedTargetY = sheetCollapsedTargetY,
                             collapsedStateHorizontalPadding = horizontalPadding,
-                            hideMiniPlayer = shouldHideMiniPlayer,
+                            hideMiniPlayer = hideMiniPlayer,
                             containerHeight = containerHeight,
                             navController = navController,
                             isNavBarHidden = isNavBarHiddenValue,
@@ -2059,7 +2061,7 @@ class MainActivity : ComponentActivity() {
                 //   从结构上保证导航栏永远可点。此前它放在 Scaffold 的 bottomBar 槽里，
                 //   一旦上层节点覆盖该区域，点击就被整体吃掉（表现为「点导航栏完全没反应」）。
                 //   占位仍由 Scaffold 的 bottomBar spacer 负责，页面底部间距不受影响。
-                if (!isTabletShell) {
+                if (!isTabletShell && !isBitExecutionActive) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

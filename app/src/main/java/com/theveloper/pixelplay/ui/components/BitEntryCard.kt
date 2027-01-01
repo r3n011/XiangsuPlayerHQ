@@ -51,9 +51,11 @@ import kotlin.random.Random
 
 enum class BitMood {
     IDLE,       // 8 瓣平静呼吸
-    GROOVE,     // 6 瓣随节拍律动点头（播放中）
+    GROOVE,     // 6 瓣随节拍轻柔点头（播放中）
+    DANCING,    // 4/6 瓣跟随歌曲节拍/音频能量跳舞（开启跟跳时）
     LISTENING,  // 6 瓣歪头专注聆听 + 扁平声弧（语音输入）
-    SEARCHING,  // 8 瓣侦探大小眼扫视 + 扁平放大镜（搜歌/找相似）
+    SEARCHING,  // 8 瓣侦探大小眼扫视 + 弹簧放大镜（搜歌/找相似）
+    TYPING,     // 8 瓣坐在电脑后打字（输出/执行写操作；正面看机盖背面）
     SCANNING,   // 圆菱扫描（队列评估/标签分析）
     THINKING,   // 12 瓣齿轮旋转 + 星环公转（AI 排歌中）
     HAPPY,      // 4 瓣星花绽放 + 弯眼腮红
@@ -142,6 +144,9 @@ fun BitEntryCard(
     mood: BitMood = BitMood.IDLE,
     controller: BitController = rememberBitController(),
     enableSensors: Boolean = true,
+    danceEnabled: Boolean = true,
+    danceBpm: Float = 96f,
+    audioEnergy: Float = 0f,
     onOpenDialog: () -> Unit,
     onQuickPrompt: (String) -> Unit
 ) {
@@ -171,10 +176,12 @@ fun BitEntryCard(
                 modifier = Modifier
                     .width(114.dp)
                     .height(118.dp),
-                mood = mood,
+                mood = if (danceEnabled && mood == BitMood.GROOVE) BitMood.DANCING else mood,
                 controller = controller,
                 radiusFactor = 0.31f,
-                enableSensors = enableSensors
+                enableSensors = enableSensors,
+                danceBpm = danceBpm,
+                audioEnergy = audioEnergy
             )
 
             // 右侧：Bit 标题 + ↗ 进入全屏按钮 + 两个极简快捷胶囊
@@ -290,7 +297,10 @@ private val SHAPE_CACHE: Map<BitMood, FloatArray> by lazy {
         BitMood.LISTENING to build { a -> 0.87f + 0.11f * cos(6f * a) },
         BitMood.SCANNING  to build { a -> 0.91f + 0.08f * cos(4f * a + Math.PI.toFloat() / 4f) },
         BitMood.GROOVE    to build { a -> 0.88f + 0.105f * cos(6f * a) },
+        // 跳舞保持干净稳定的 8 瓣轮廓：不再用轮廓正弦蠕动
+        BitMood.DANCING   to build { a -> 0.90f + 0.09f * cos(8f * a) },
         BitMood.SEARCHING to build { a -> 0.90f + 0.08f * cos(8f * a) },
+        BitMood.TYPING    to build { a -> 0.90f + 0.085f * cos(8f * a) },
         BitMood.DIZZY     to build { a -> 0.90f + 0.09f * cos(8f * a) }
     )
 }
@@ -320,6 +330,9 @@ private class BitPhysicsState {
     var lastTapMs = 0L; var atWallX = 0; var atWallY = 0; var lastWallHapticMs = 0L
 
     var actionType: BitAction? = null; var actionT = 0f; var actionDur = 0f
+    // 弹簧弹出缩放：搜索放大镜 / 打字电脑机盖
+    var magPop = 0f; var magVel = 0f
+    var lapPop = 0f; var lapVel = 0f
     val ripples = mutableListOf<BitRipple>()
     var canvasW = 1f; var canvasH = 1f
 
@@ -386,9 +399,10 @@ private class BitPhysicsState {
                 haptics.play(BitHaptic.SPIN)
             }
             BitAction.NOD -> {
-                actionType = BitAction.NOD; actionDur = 0.45f; actionT = 0.45f
-                vy += 90f; wink = 1; blinkT = 0f; avs += 4.5f
-                injectRipple(Math.PI.toFloat() / 2f, 1.5f)
+                // 设置开关 / 能力卡片反馈：仅轻微点头微弹 + 单次眨眼，不旋转、不尖角星、不大轮廓波纹
+                actionType = BitAction.NOD; actionDur = 0.38f; actionT = 0.38f
+                vy += 52f; wink = 1; blinkT = 0f; avs += 1.6f
+                injectRipple(Math.PI.toFloat() / 2f, 0.55f)
                 haptics.play(BitHaptic.TICK)
             }
             BitAction.PEEK -> {
@@ -427,14 +441,18 @@ fun BitMascotCanvas(
     controller: BitController = rememberBitController(),
     radiusFactor: Float = 0.32f,
     bodyColor: Color = Color(0xFF7CEBC6),
-    faceColor: Color = Color(0xFF073125),
+    faceColor: Color = Color(0xFF063024),
     accentColor: Color = Color(0xFFD9FFF1),
-    enableSensors: Boolean = true
+    enableSensors: Boolean = true,
+    danceBpm: Float = 96f,
+    audioEnergy: Float = 0f
 ) {
     val context = LocalContext.current
     val haptics = remember(context) { BitHaptics(context) }
     val st = remember { BitPhysicsState() }
     val currentMood by rememberUpdatedState(mood)
+    val currentBpm by rememberUpdatedState(danceBpm.coerceIn(60f, 180f))
+    val currentEnergy by rememberUpdatedState(audioEnergy.coerceIn(0f, 1f))
     var frameTick by remember { mutableLongStateOf(0L) }
     var elapsedSec by remember { mutableFloatStateOf(0f) }
 
@@ -484,7 +502,7 @@ fun BitMascotCanvas(
                 val dt = if (lastNanos == 0L) 0.016f else ((now - lastNanos) / 1e9f).coerceIn(0.001f, 0.03f)
                 lastNanos = now
                 elapsedSec += dt
-                stepPhysics(st, dt, elapsedSec, currentMood, radiusFactor, haptics)
+                stepPhysics(st, dt, elapsedSec, currentMood, radiusFactor, currentBpm, currentEnergy, haptics)
                 frameTick = now
             }
         }
@@ -644,7 +662,7 @@ fun BitMascotCanvas(
         val tick = frameTick
         st.canvasW = size.width
         st.canvasH = size.height
-        drawBit(st, elapsedSec, currentMood, radiusFactor, bodyColor, faceColor, accentColor)
+        drawBit(st, elapsedSec, currentMood, radiusFactor, currentEnergy, bodyColor, faceColor, accentColor)
     }
 }
 
@@ -654,6 +672,8 @@ private fun stepPhysics(
     t: Float,
     mode: BitMood,
     radiusFactor: Float,
+    danceBpm: Float,
+    audioEnergy: Float,
     haptics: BitHaptics
 ) {
     val w = st.canvasW; val h = st.canvasH
@@ -716,26 +736,42 @@ private fun stepPhysics(
     if (!st.dragMode) {
         val isDizzy = effMode == BitMood.DIZZY
         val isGroove = effMode == BitMood.GROOVE
+        val isDance = effMode == BitMood.DANCING
         val isScan = effMode == BitMood.SCANNING
         val isSearch = effMode == BitMood.SEARCHING
         val isListen = effMode == BitMood.LISTENING
+        val isTyping = effMode == BitMood.TYPING
+
+        // 节拍频率（按真实 BPM 计算；若外部传入实时 audioEnergy 则动态放大振幅）
+        val beatHz = danceBpm / 60f
+        val beatRad = t * beatHz * Math.PI.toFloat()
+        val energyBoost = 1f + audioEnergy * 0.4f
 
         val bob = when {
             isDizzy -> sin(t * 6.5f) * (r * 0.08f)
+            // 2 拍干净上下弹性律动，不再做大幅摆动
+            isDance -> -sin(beatRad) * (r * 0.15f * energyBoost)
             isGroove -> -sin((t * 4.8f) % Math.PI.toFloat()) * (r * 0.13f)
             isListen -> sin(t * 4.2f) * (r * 0.04f)
+            isTyping -> -abs(sin(t * 7.2f)) * (r * 0.022f)
             else -> sin(t * 2.8f) * (r * 0.055f)
         }
         val sway = when {
             isDizzy -> cos(t * 5.2f) * (r * 0.16f)
+            isDance -> sin(beatRad * 0.5f) * (r * 0.13f * energyBoost)
             isGroove -> sin(t * 2.4f) * (r * 0.12f)
             isSearch -> sin(t * 3.8f) * (r * 0.15f)
             isScan -> sin(t * 5.2f) * (r * 0.14f)
             else -> 0f
         }
+        if (isDance) {
+            st.tgx = sin(beatRad * 0.5f) * 0.55f
+            st.tgy = -abs(sin(beatRad)) * 0.22f
+        }
         if (isScan) { st.tgx = sin(t * 7.2f) * 0.95f; st.tgy = -0.1f }
         else if (isSearch) { st.tgx = sin(t * 4.4f) * 0.95f; st.tgy = sin(t * 8.8f) * 0.42f }
         else if (isListen) { st.tgx = -0.18f; st.tgy = 0.22f }
+        else if (isTyping) { st.tgx = sin(t * 8.5f) * 0.36f; st.tgy = 0.32f }
 
         val tx = st.tgx * (r * 0.12f) + st.gravX * (r * 0.34f) + sway
         val ty = bob + st.tgy * (r * 0.09f) + st.gravY * (r * 0.26f)
@@ -759,8 +795,14 @@ private fun stepPhysics(
     st.fx += st.fvx * dt; st.fy += st.fvy * dt
 
     val charge = if (st.holding && !st.dragMode && st.moved < 18f) min(0.24f, st.holdDur * 0.55f) else 0f
-    val grooveSq = if (effMode == BitMood.GROOVE) cos(t * 9.6f) * 0.055f else 0f
-    val nodSq = if (st.actionType == BitAction.NOD) sin((st.actionT / max(0.01f, st.actionDur)) * Math.PI.toFloat() * 2f) * 0.09f else 0f
+    val beatRad2 = t * (danceBpm / 60f) * Math.PI.toFloat() * 2f
+    val grooveSq = when (effMode) {
+        // 轻快挤压回弹，幅度克制，避免轮廓抖动
+        BitMood.DANCING -> cos(beatRad2) * (0.055f + audioEnergy * 0.035f)
+        BitMood.GROOVE  -> cos(t * 9.6f) * 0.055f
+        else -> 0f
+    }
+    val nodSq = if (st.actionType == BitAction.NOD) sin((st.actionT / max(0.01f, st.actionDur)) * Math.PI.toFloat() * 2f) * 0.045f else 0f
     val breath = sin(t * 2.8f) * 0.022f + grooveSq + nodSq
     st.vsx += (280f * (1f + breath + charge * 0.9f + st.petting * 0.14f - st.sx) - 14.5f * st.vsx) * dt
     st.vsy += (280f * (1f - breath - charge * 0.82f - st.petting * 0.13f - st.sy) - 14.5f * st.vsy) * dt
@@ -771,9 +813,12 @@ private fun stepPhysics(
         st.recoverShake > 0f -> sin(t * 42f) * 0.22f * (st.recoverShake / 0.42f)
         effMode == BitMood.THINKING -> st.rotT + dt * 1.15f
         effMode == BitMood.HAPPY -> sin(t * 6f) * 0.14f
+        // ±6° 左右轻晃 = 0.105rad，保持干净轮廓
+        effMode == BitMood.DANCING -> sin(beatRad2 * 0.25f) * (0.105f + audioEnergy * 0.02f) + st.gravX * 0.08f
         effMode == BitMood.GROOVE -> sin(t * 4.8f) * 0.16f + st.gravX * 0.18f
         effMode == BitMood.LISTENING -> 0.15f + sin(t * 3.5f) * 0.05f
         effMode == BitMood.SEARCHING -> sin(t * 4.4f) * 0.14f
+        effMode == BitMood.TYPING -> sin(t * 8.5f) * 0.035f + st.gravX * 0.08f
         effMode == BitMood.SCANNING -> sin(t * 3.6f) * 0.08f
         st.actionType == BitAction.PEEK -> 0.26f
         else -> st.gx * 0.14f + st.gravX * 0.22f
@@ -789,10 +834,11 @@ private fun stepPhysics(
         var target = tArr[i]
         val a = (i.toFloat() / SAMPLES) * (Math.PI.toFloat() * 2f)
         if (effMode == BitMood.LISTENING) {
-            target += sin(a * 6f + t * 9.5f) * 0.06f + cos(a * 3f - t * 6.5f) * 0.035f
+            target += sin(a * 6f + t * 9.5f) * 0.04f + cos(a * 3f - t * 6.5f) * 0.03f
         } else if (effMode == BitMood.SCANNING) {
             target += sin(a * 2f - t * 8.0f) * 0.045f
         }
+        // DANCING 不使用轮廓正弦波蠕动，只靠整体位移/轻微挤压表达节拍
         if (st.dentStrength > 0.004f) {
             val dIn = atan2(sin(a - dentRel), cos(a - dentRel))
             val dOut = atan2(sin(a - (dentRel + Math.PI.toFloat())), cos(a - (dentRel + Math.PI.toFloat())))
@@ -806,6 +852,14 @@ private fun stepPhysics(
 
     st.gx += (st.tgx - st.gx) * min(1f, dt * 12f)
     st.gy += (st.tgy - st.gy) * min(1f, dt * 12f)
+
+    // 弹簧弹出道具：搜索放大镜 / 打字电脑机盖（0f <-> 1f，带轻微回弹）
+    val magTarget = if (effMode == BitMood.SEARCHING) 1f else 0f
+    st.magVel += (260f * (magTarget - st.magPop) - 19f * st.magVel) * dt
+    st.magPop = (st.magPop + st.magVel * dt).coerceIn(-0.18f, 1.12f)
+    val lapTarget = if (effMode == BitMood.TYPING) 1f else 0f
+    st.lapVel += (260f * (lapTarget - st.lapPop) - 19f * st.lapVel) * dt
+    st.lapPop = (st.lapPop + st.lapVel * dt).coerceIn(-0.18f, 1.12f)
 
     st.blinkT -= dt
     if (st.blinkT <= 0f) {
@@ -840,6 +894,7 @@ private fun DrawScope.drawBit(
     t: Float,
     mode: BitMood,
     radiusFactor: Float,
+    audioEnergy: Float,
     bodyColor: Color,
     faceColor: Color,
     accentColor: Color
@@ -856,6 +911,13 @@ private fun DrawScope.drawBit(
     val charge = if (st.holding && !st.dragMode && st.moved < 18f) min(0.24f, st.holdDur * 0.55f) else 0f
     val cx = w / 2f + st.x + if (charge > 0.08f) (Random.nextFloat() - 0.5f) * 2.4f else 0f
     val cy = h / 2f + st.y
+    // 打字状态：Bit 向上微抬 0.22R 坐在电脑正后方
+    val typingLift = if (effMode == BitMood.TYPING) {
+        -r * 0.22f * st.lapPop.coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val bodyCy = cy + typingLift
 
     // 1) 实色 M3E 软体轮廓
     val bodyPath = Path()
@@ -868,7 +930,7 @@ private fun DrawScope.drawBit(
     }
     bodyPath.close()
 
-    translate(cx, cy) {
+    translate(cx, bodyCy) {
         scale(st.sx, st.sy, Offset.Zero) {
             rotate(Math.toDegrees(st.rot.toDouble()).toFloat(), Offset.Zero) {
                 drawPath(bodyPath, color = bodyColor)
@@ -877,13 +939,13 @@ private fun DrawScope.drawBit(
     }
 
     // 2) 滞后跟随表情层
-    translate(w / 2f + st.fx, h / 2f + st.fy) {
+    translate(w / 2f + st.fx, h / 2f + st.fy + typingLift) {
         scale(st.sx, st.sy, Offset.Zero) {
             val faceDeg = if (effMode == BitMood.THINKING) 0f else Math.toDegrees((st.rot * 0.78f).toDouble()).toFloat()
             rotate(faceDeg, Offset.Zero) {
                 val exGap = r * 0.23f; val ey = -r * 0.05f
                 val pulled = st.dragMode && hypot(st.x, st.y) > r * 0.38f
-                val happyEyes = effMode == BitMood.HAPPY || st.petting > 0.22f
+                val happyEyes = effMode == BitMood.HAPPY || st.petting > 0.22f || (effMode == BitMood.DANCING && audioEnergy > 0.62f)
 
                 // 腮红（揉搓或开心时）
                 val blush = max(st.petting * 0.55f, if (effMode == BitMood.HAPPY) 0.35f else 0f)
@@ -947,6 +1009,53 @@ private fun DrawScope.drawBit(
         }
     }
 
+    // 2.5) 打字状态：正面透视的电脑机盖背面 + 两只敲击小爪（绘制在 Bit 前方）
+    if (effMode == BitMood.TYPING && st.lapPop > 0.02f) {
+        val lapScale = st.lapPop.coerceIn(0f, 1.12f)
+        val lidW = r * 1.48f
+        val lidH = r * 0.92f
+        val lidCenterY = cy + r * 0.36f
+        val lidColor = Color(0xFF1B3830)
+        val lidHighlight = Color(0xFF244A3F)
+        val lipColor = Color(0xFFC7F9E8)
+
+        translate(cx, lidCenterY) {
+            scale(lapScale, lapScale, Offset.Zero) {
+                // 两只 #7CEBC6 圆形小爪从机盖左右边缘后方探出，反相高频上下敲击
+                val pawR = r * 0.135f
+                for (side in intArrayOf(-1, 1)) {
+                    val phase = if (side == -1) 0f else Math.PI.toFloat()
+                    val pawY = -r * 0.20f + sin(t * 26f + phase) * r * 0.06f
+                    drawCircle(bodyColor, pawR, Offset(side * r * 0.72f, pawY))
+                }
+                // 居中圆角机盖背面
+                val lidTop = -lidH / 2f
+                drawRoundRect(
+                    color = lidColor,
+                    topLeft = Offset(-lidW / 2f, lidTop),
+                    size = Size(lidW, lidH),
+                    cornerRadius = CornerRadius(r * 0.17f, r * 0.17f)
+                )
+                // 顶部扁平高光条
+                drawRoundRect(
+                    color = lidHighlight,
+                    topLeft = Offset(-r * 0.40f, lidTop + r * 0.13f),
+                    size = Size(r * 0.80f, r * 0.075f),
+                    cornerRadius = CornerRadius(r * 0.04f, r * 0.04f)
+                )
+                // 正中央 Bit 四角星徽标
+                drawFourStar(0f, 0f, r * 0.17f, 0f, bodyColor)
+                // 底部细长底座唇边
+                drawRoundRect(
+                    color = lipColor,
+                    topLeft = Offset(-r * 0.60f, lidH / 2f + r * 0.025f),
+                    size = Size(r * 1.20f, r * 0.10f),
+                    cornerRadius = CornerRadius(r * 0.05f, r * 0.05f)
+                )
+            }
+        }
+    }
+
     // 3) 伴随元素：甩晕三星 / 聆听声弧 / 搜索放大镜 / 常规四角星
     when (effMode) {
         BitMood.DIZZY -> {
@@ -957,29 +1066,43 @@ private fun DrawScope.drawBit(
                 drawFourStar(ox, oy, r * (0.14f + (sin(oa) + 1f) * 0.03f), t * 4f + k, accentColor)
             }
         }
+        BitMood.TYPING -> Unit
         BitMood.LISTENING -> {
+            // 歪头一侧 2 条扁平同心声波接收弧线，随节拍呼吸淡入淡出
             for (k in 0..1) {
-                val pulse = (sin(t * 7.5f - k * 1.1f) + 1f) * 0.5f
-                val arcR = r * (0.38f + k * 0.22f)
+                val pulse = (sin(t * 6.8f - k * 1.15f) + 1f) * 0.5f
+                val arcR = r * (0.42f + k * 0.20f)
                 drawArc(
-                    color = bodyColor.copy(alpha = 0.35f + pulse * 0.55f),
-                    startAngle = 140f, sweepAngle = 82f, useCenter = false,
-                    topLeft = Offset(cx - r * 0.72f - arcR, cy - r * 0.22f - arcR),
+                    color = bodyColor.copy(alpha = 0.22f + pulse * 0.46f),
+                    startAngle = -46f, sweepAngle = 92f, useCenter = false,
+                    topLeft = Offset(cx + r * 0.74f - arcR, cy - r * 0.10f - arcR),
                     size = Size(arcR * 2f, arcR * 2f),
-                    style = Stroke(max(2f, r * 0.065f), cap = StrokeCap.Round)
+                    style = Stroke(max(2f, r * 0.06f), cap = StrokeCap.Round)
                 )
             }
         }
         BitMood.SEARCHING -> {
-            val mx = cx + sin(t * 4.4f) * r * 0.58f
-            val my = cy + r * 0.14f + cos(t * 8.8f) * r * 0.18f
-            val mr = r * 0.28f
-            translate(mx, my) {
-                rotate(Math.toDegrees((-0.15f + sin(t * 4.4f) * 0.22f).toDouble()).toFloat(), Offset.Zero) {
-                    val sw = max(2.2f, mr * 0.28f)
-                    drawCircle(accentColor, mr * 0.72f, Offset.Zero)
-                    drawCircle(faceColor, mr * 0.72f, Offset.Zero, style = Stroke(sw))
-                    drawLine(faceColor, Offset(mr * 0.52f, mr * 0.52f), Offset(mr * 1.18f, mr * 1.18f), sw, StrokeCap.Round)
+            val magScale = st.magPop.coerceIn(0f, 1.12f)
+            if (magScale > 0.02f) {
+                val mx = cx + sin(t * 4.4f) * r * 0.58f
+                val my = cy + r * 0.14f + cos(t * 8.8f) * r * 0.18f
+                val mr = r * 0.28f
+                translate(mx, my) {
+                    scale(magScale, magScale, Offset.Zero) {
+                        rotate(Math.toDegrees((-0.15f + sin(t * 4.4f) * 0.22f).toDouble()).toFloat(), Offset.Zero) {
+                            val sw = max(2.4f, mr * 0.27f)
+                            // 浅薄荷实心镜片 + 深色粗圆角镜框与手柄
+                            drawCircle(accentColor, mr * 0.72f, Offset.Zero)
+                            drawCircle(faceColor, mr * 0.72f, Offset.Zero, style = Stroke(sw))
+                            drawLine(
+                                color = faceColor,
+                                start = Offset(mr * 0.52f, mr * 0.52f),
+                                end = Offset(mr * 1.18f, mr * 1.18f),
+                                strokeWidth = sw,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -1443,12 +1443,12 @@ class BitCoreActionProvider @Inject constructor(
             category = BitActionCategory.SYSTEM
         ) {
             val registry = registryProvider.get()
-            val summary = registry.categorySummary()
+            val summary = registry.enabledCategorySummary()
                 .joinToString("、") { "${it.first.displayName} ${it.second}" }
             val plugins = pluginManager.installed.value
             val enabled = plugins.count { it.enabled }
             BitActionResult(
-                "可调用动作 ${registry.actionCount} 个（$summary）；" +
+                "可调用动作 ${registry.enabledActionCount} 个（$summary）；" +
                     "插件 ${plugins.size} 个，其中已启用 $enabled 个。"
             )
         }

@@ -5,8 +5,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.theveloper.pixelplay.data.model.Album
+import com.theveloper.pixelplay.data.model.Artist
 import com.theveloper.pixelplay.data.model.ArtistRef
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.offline.CloudOfflineRepository
 import com.theveloper.pixelplay.data.model.SortOption
 import com.theveloper.pixelplay.data.netease.NeteaseAlbumDetail
 import com.theveloper.pixelplay.data.netease.NeteaseArtistSong
@@ -17,11 +19,18 @@ import com.theveloper.pixelplay.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,6 +48,7 @@ data class AlbumDetailUiState(
     val rawSongs: List<Song> = emptyList(),
     val songs: List<Song> = emptyList(),
     val isLoading: Boolean = false,
+    val isRemoved: Boolean = false,
     val error: String? = null,
     val albumId: String? = null,
     val currentSongsSortOption: SortOption = SortOption.SongDefaultOrder,
@@ -51,6 +61,7 @@ data class AlbumDetailUiState(
 class AlbumDetailViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val musicRepository: MusicRepository,
+    private val cloudOfflineRepository: CloudOfflineRepository,
     private val playlistPreferencesRepository: PlaylistPreferencesRepository,
     private val neteaseApi: PersonalFmApi,
     savedStateHandle: SavedStateHandle
@@ -58,6 +69,43 @@ class AlbumDetailViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(AlbumDetailUiState())
     val uiState: StateFlow<AlbumDetailUiState> = _uiState.asStateFlow()
+
+    /** The album's songs that are downloaded; an album without cloud songs watches nothing. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val completedOfflineUris: StateFlow<Set<String>> = uiState
+        .map { state -> CloudOfflineRepository.downloadCandidates(state.songs).map(Song::contentUriString) }
+        .distinctUntilChanged()
+        .flatMapLatest(cloudOfflineRepository::observeDownloaded)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** The album's artist, for the detail hero chip. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val albumArtist: StateFlow<Artist?> = uiState
+        .map { state ->
+            state.songs.firstNotNullOfOrNull { song ->
+                song.artists.firstOrNull { it.id != 0L && it.id != -1L }?.id
+                    ?: song.artistId.takeIf { it != 0L && it != -1L }
+            }
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { artistId ->
+            if (artistId == null) flowOf(null) else musicRepository.getArtistById(artistId)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun retry() {
+        _uiState.value.albumId?.toLongOrNull()?.let { loadAlbumData(it) }
+    }
+
+    fun downloadAlbum(songs: List<Song>) {
+        viewModelScope.launch { cloudOfflineRepository.enqueueAll(songs) }
+    }
+
+    fun removeAlbumDownloads(songs: List<Song>) {
+        val sourceUris = songs.filter(CloudOfflineRepository::isCloudSong)
+            .mapTo(HashSet()) { it.contentUriString }
+        viewModelScope.launch { cloudOfflineRepository.removeAll(sourceUris::contains) }
+    }
 
     init {
         val albumIdString: String? = savedStateHandle.get("albumId")

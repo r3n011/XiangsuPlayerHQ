@@ -274,6 +274,9 @@ class DualPlayerEngine @Inject constructor(
     /** What every player sends to the output, for the full-screen visualizer. */
     val visualizerTap = com.theveloper.pixelplay.data.service.player.visualizer.VisualizerTap()
 
+    /** 实时低频能量（0f..1f），供 Bit 跟随歌曲节拍舞动；来自常驻 PCM 分析器。 */
+    val bitDanceEnergy: StateFlow<Float> get() = audioVisualizer.lowEnergy
+
     @Volatile
     private var visualizerActive = false
 

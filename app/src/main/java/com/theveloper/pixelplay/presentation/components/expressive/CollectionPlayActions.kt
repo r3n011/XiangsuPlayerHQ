@@ -246,68 +246,27 @@ fun rememberCollectionPlayMenuActions(
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onPlayLast: () -> Unit,
-    onStartRadio: () -> Unit,
     onAddToPlaylist: () -> Unit,
     extra: List<DetailHeroMenuAction> = emptyList(),
 ): ImmutableList<DetailHeroMenuAction> {
     val playNext = stringResource(R.string.detail_hero_play_next)
     val addToQueue = stringResource(R.string.detail_hero_add_to_queue)
     val playLast = stringResource(R.string.queue_play_last)
-    val startRadio = stringResource(R.string.keep_playing_start_radio)
     val addToPlaylist = stringResource(R.string.detail_hero_add_to_playlist)
     return remember(
-        playNext, addToQueue, playLast, startRadio, addToPlaylist,
-        onPlayNext, onAddToQueue, onPlayLast, onStartRadio, onAddToPlaylist, extra
+        playNext, addToQueue, playLast, addToPlaylist,
+        onPlayNext, onAddToQueue, onPlayLast, onAddToPlaylist, extra
     ) {
         (
             listOf(
                 DetailHeroMenuAction(playNext, Icons.Rounded.SkipNext, onPlayNext),
                 DetailHeroMenuAction(addToQueue, Icons.AutoMirrored.Rounded.QueueMusic, onAddToQueue),
                 DetailHeroMenuAction(playLast, Icons.Rounded.VerticalAlignBottom, onPlayLast),
-                DetailHeroMenuAction(startRadio, Icons.Rounded.Radio, onStartRadio),
                 DetailHeroMenuAction(addToPlaylist, Icons.AutoMirrored.Rounded.PlaylistAdd, onAddToPlaylist),
             ) + extra
         ).toImmutableList()
     }
 }
-
-/**
- * Returns a starter for a collection radio: a few of the collection's songs play first, then
- * Keep playing adds similar songs for as long as the queue runs.
- */
-@Composable
-fun rememberCollectionRadioStarter(
-    playerViewModel: PlayerViewModel,
-    keepPlayingViewModel: KeepPlayingViewModel = hiltViewModel(),
-): (songs: List<Song>, collectionName: String) -> Unit {
-    val resources = LocalResources.current
-    return remember(playerViewModel, keepPlayingViewModel, resources) {
-        { songs, collectionName ->
-            val seeds = collectionRadioSeeds(songs)
-            seeds.firstOrNull()?.let { seed ->
-                keepPlayingViewModel.beginRadio(seed)
-                playerViewModel.playSongs(
-                    songsToPlay = seeds,
-                    startSong = seed,
-                    queueName = resources.getString(R.string.keep_playing_radio_queue_name, collectionName),
-                    mixWithLibrary = false
-                )
-            }
-        }
-    }
-}
-
-/** Songs a collection radio starts with, at most [count], in random order without repeats. */
-internal fun collectionRadioSeeds(
-    songs: List<Song>,
-    count: Int = CollectionRadioSeedCount,
-    random: Random = Random.Default,
-): List<Song> {
-    if (songs.isEmpty() || count <= 0) return emptyList()
-    return songs.distinctBy { it.id }.shuffled(random).take(count)
-}
-
-private const val CollectionRadioSeedCount = 5
 
 /**
  * Empty space inside a 24dp Material icon on its leading and trailing sides, in viewport

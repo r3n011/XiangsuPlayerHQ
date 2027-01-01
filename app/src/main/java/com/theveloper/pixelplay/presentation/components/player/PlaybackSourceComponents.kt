@@ -14,15 +14,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -92,7 +99,7 @@ private fun detectApproximateAudioOutput(
         else R.string.player_audio_output_this_phone
     )
     if (audioManager == null) {
-        return ApproximateAudioOutput(builtInLabel, Icons.Rounded.Speaker, isExternal = false)
+        return ApproximateAudioOutput(builtInLabel, Icons.Rounded.PhoneAndroid, isExternal = false)
     }
     val outputs = runCatching { audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }
         .getOrDefault(emptyArray())
@@ -108,7 +115,7 @@ private fun detectApproximateAudioOutput(
         outputs.maxByOrNull { it.outputPriority() }
     }
     val device = route ?: return ApproximateAudioOutput(
-        builtInLabel, Icons.Rounded.Speaker, isExternal = false
+        builtInLabel, Icons.Rounded.PhoneAndroid, isExternal = false
     )
     val productName = device.productName?.toString()?.trim()?.takeIf { it.isNotEmpty() }
     return when (device.type) {
@@ -146,7 +153,7 @@ private fun detectApproximateAudioOutput(
 
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> ApproximateAudioOutput(
             builtInLabel,
-            Icons.Rounded.Speaker,
+            Icons.Rounded.PhoneAndroid,
             isExternal = false,
         )
 
@@ -179,52 +186,71 @@ private fun AudioDeviceInfo.outputPriority(): Int = when (type) {
 }
 
 /**
- * Upstream-style "Playing from" header for the full player's top bar. Shows the queue source
- * above the player (with resolving/roaming status taking over while it matters).
+ * Upstream "Playing from" title for the full player's top bar. Falls back to [fallbackTitle]
+ * when the queue has no nameable source; tappable when [onClick] is set.
  */
 @Composable
 internal fun PlayingFromHeader(
-    sourceName: String,
-    statusText: String,
-    showSource: Boolean,
+    source: QueueSource,
+    fallbackTitle: String,
     contentColor: Color,
     secondaryContentColor: Color,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    if (showSource) {
-        Column(
-            modifier = modifier
-                .clip(RoundedCornerShape(14.dp))
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.player_playing_from),
-                style = MaterialTheme.typography.labelSmall,
-                color = secondaryContentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = sourceName,
-                    style = MaterialTheme.typography.labelLargeEmphasized,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    } else {
+    val label = source.label
+    if (label == null) {
         Text(
-            modifier = modifier.padding(start = 18.dp),
-            text = statusText,
+            text = fallbackTitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLargeEmphasized,
             fontWeight = FontWeight.SemiBold,
             color = contentColor,
+            modifier = modifier.padding(horizontal = 8.dp),
         )
+        return
+    }
+    val openLabel = stringResource(R.string.player_playing_from_open_cd, label)
+    Column(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(12.dp))
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(onClickLabel = openLabel, role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.player_playing_from),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelSmall,
+            color = secondaryContentColor,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLargeEmphasized,
+                fontWeight = FontWeight.SemiBold,
+                color = contentColor,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (onClick != null) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = secondaryContentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
     }
 }
 

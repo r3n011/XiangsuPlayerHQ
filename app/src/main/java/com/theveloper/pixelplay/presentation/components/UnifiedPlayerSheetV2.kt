@@ -84,9 +84,12 @@ import com.theveloper.pixelplay.presentation.components.scoped.rememberSheetModa
 import com.theveloper.pixelplay.presentation.components.scoped.rememberSheetOverlayState
 import com.theveloper.pixelplay.presentation.components.scoped.rememberSheetThemeState
 import com.theveloper.pixelplay.presentation.components.scoped.rememberSheetVisualState
+import com.theveloper.pixelplay.presentation.navigation.Screen
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
+import com.theveloper.pixelplay.presentation.viewmodel.PlaybackQueueSource
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerSheetState
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.PlaylistViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.StablePlayerState
 import com.theveloper.pixelplay.ui.theme.LocalPixelPlayDarkTheme
 import kotlinx.collections.immutable.persistentListOf
@@ -236,6 +239,30 @@ fun UnifiedPlayerSheetV2(
     val preparingSongId = playerUiSheetSlice.preparingSongId
 
     val currentSheetContentState by playerViewModel.sheetState.collectAsStateWithLifecycle()
+    val onQueueSourceClick: (PlaybackQueueSource) -> Unit = remember(navController, playerViewModel) {
+        { target ->
+            playerViewModel.collapsePlayerSheet()
+            when (target) {
+                is PlaybackQueueSource.Playlist -> navController.navigateSafely(
+                    Screen.PlaylistDetail.createRoute(target.playlistId)
+                )
+                is PlaybackQueueSource.Folder -> navController.navigateSafely(
+                    Screen.PlaylistDetail.createRoute(
+                        PlaylistViewModel.FOLDER_PLAYLIST_PREFIX + target.path
+                    )
+                )
+                is PlaybackQueueSource.Album -> navController.navigateSafely(
+                    Screen.AlbumDetail.createRoute(target.albumId)
+                )
+                is PlaybackQueueSource.Artist -> navController.navigateSafely(
+                    Screen.ArtistDetail.createRoute(target.artistId)
+                )
+                is PlaybackQueueSource.Genre -> navController.navigateSafely(
+                    Screen.GenreDetail.createRoute(target.genreName)
+                )
+            }
+        }
+    }
     val predictiveBackCollapseProgress by playerViewModel.predictiveBackCollapseFraction.collectAsStateWithLifecycle()
     val predictiveBackSwipeEdge by playerViewModel.predictiveBackSwipeEdge.collectAsStateWithLifecycle()
     val prewarmFullPlayer = rememberPrewarmFullPlayer(infrequentPlayerState.currentSong?.id)
@@ -917,6 +944,7 @@ fun UnifiedPlayerSheetV2(
                             onQueueDrag = sheetActionHandlers.dragQueueBy,
                             onQueueRelease = sheetActionHandlers.endQueueDrag,
                             onShowCastClicked = castSheetState.openCastSheet,
+                            onQueueSourceClick = onQueueSourceClick,
                             // ⚡ 右下角省略号：复用已有的「队列 + 歌曲信息」宿主
                             //   （selectedSongForInfo 一旦非空，宿主就会渲染 SongInfoBottomSheet，
                             //    其编辑/分享/收藏/加入歌单等回调早已接好，无需重复接线）。

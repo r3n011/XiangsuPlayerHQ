@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.Speaker
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.SpeakerGroup
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -46,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,6 +94,7 @@ fun DeviceEqScreen(
     val activeDeviceKey by viewModel.activeDeviceKey.collectAsStateWithLifecycle()
     val activeDeviceName by viewModel.activeDeviceName.collectAsStateWithLifecycle()
     var pickerProfile by remember { mutableStateOf<AudioDeviceEqProfile?>(null) }
+    LaunchedEffect(viewModel) { viewModel.refresh() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -189,6 +193,7 @@ fun DeviceEqScreen(
                         isActive = profile.key == activeDeviceKey,
                         onClick = { pickerProfile = profile },
                         onAutoSwitchChange = { enabled -> viewModel.setAutoSwitch(profile, enabled) },
+                        onDelete = { viewModel.deleteProfile(profile) },
                     )
                 }
             }
@@ -213,6 +218,7 @@ private fun DeviceEqCard(
     isActive: Boolean,
     onClick: () -> Unit,
     onAutoSwitchChange: (Boolean) -> Unit,
+    onDelete: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val displayName = deviceDisplayName(profile)
@@ -314,7 +320,20 @@ private fun DeviceEqCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
+            if (!profile.isNoDevice) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = stringResource(R.string.device_eq_delete_cd),
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
             Switch(
                 checked = profile.autoSwitchEnabled && !profile.presetName.isNullOrBlank(),
                 enabled = !profile.presetName.isNullOrBlank(),

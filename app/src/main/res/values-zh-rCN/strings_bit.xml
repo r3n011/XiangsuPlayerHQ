@@ -101,7 +101,9 @@
     <string name="bit_settings_capability_item">%1$d 个动作</string>
     <string name="bit_settings_show_all">查看全部 %1$d 类能力</string>
     <string name="bit_settings_collapse">收起</string>
-    <string name="bit_settings_section_session">会话</string>
+    <string name="bit_settings_section_session">会话与行为</string>
+    <string name="bit_settings_dance_title">跟随歌曲跳舞</string>
+    <string name="bit_settings_dance_detail">播放音乐时按节拍律动起舞</string>
     <string name="bit_settings_clear">清空对话记录</string>
     <string name="bit_settings_clear_empty">暂无对话</string>
     <string name="bit_settings_clear_count">当前 %1$d 条消息</string>

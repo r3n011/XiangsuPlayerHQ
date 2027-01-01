@@ -27,6 +27,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -76,17 +79,25 @@ import com.theveloper.pixelplay.presentation.screens.DailyRecommendScreen
 import com.theveloper.pixelplay.presentation.screens.AiMixScreen
 import com.theveloper.pixelplay.presentation.screens.SmartMixScreen
 import com.theveloper.pixelplay.presentation.bit.BitChatScreen
+import com.theveloper.pixelplay.presentation.bit.BitExecutionOverlay
+import com.theveloper.pixelplay.presentation.bit.BitExecutionState
 import com.theveloper.pixelplay.presentation.bit.BitHostBridge
 import com.theveloper.pixelplay.presentation.bit.BitSettingsScreen
 import com.theveloper.pixelplay.presentation.bit.BitStageHost
 import com.theveloper.pixelplay.presentation.bit.BitStageAnchors
-import com.theveloper.pixelplay.presentation.bit.BitStageHudHeight
-import com.theveloper.pixelplay.presentation.bit.BitStageOverlay
+import com.theveloper.pixelplay.presentation.bit.BitStageUiState
 import com.theveloper.pixelplay.presentation.bit.LocalBitStageBottomInset
+import com.theveloper.pixelplay.presentation.bit.bitExecutionBackdropScale
+import com.theveloper.pixelplay.presentation.bit.rememberBitExecutionController
 import com.theveloper.pixelplay.presentation.bit.rememberBitHost
+import com.theveloper.pixelplay.data.bit.BitActionCategory
 import com.theveloper.pixelplay.data.bit.BitStageController
+import com.theveloper.pixelplay.data.bit.BitStepState
+import com.theveloper.pixelplay.data.bit.BitTaskState
 import com.theveloper.pixelplay.data.bit.BitUiIntent
 import com.theveloper.pixelplay.data.bit.BitUiIntentBus
+import com.theveloper.pixelplay.ui.components.BitMood
+import com.theveloper.pixelplay.ui.components.rememberBitController
 import com.theveloper.pixelplay.presentation.components.LocalMiniPlayerSlotHeight
 import com.theveloper.pixelplay.presentation.screens.DotDeviceSettingsScreen
 import com.theveloper.pixelplay.presentation.screens.EditTransitionScreen
@@ -179,16 +190,62 @@ fun AppNavigation(
         previousRouteBeforeHome = currentNavRoute
     }
 
-    // ── Bit 智能体：进程级单例 + 真实桥接 + 执行舞台 ─────────────────────
+    // ── Bit 智能体：进程级单例 + 真实桥接 + 无边框全屏执行层 ─────────────────────
     val bitHost = rememberBitHost()
     val bitStageHost = remember { BitStageHost() }
     val bitStageState by bitStageHost.state.collectAsStateWithLifecycle()
-    val bitStageInsetTarget = if (bitStageState.visible) BitStageHudHeight else 0.dp
-    val bitStageInset by animateDpAsState(
-        targetValue = bitStageInsetTarget,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "bitStageBottomInset"
+    val bitSessionState by bitHost.session.state.collectAsStateWithLifecycle()
+    val bitStageInset = 0.dp
+    val executionBitController = rememberBitController()
+    val bitExecutionController = rememberBitExecutionController(
+        bitController = executionBitController
     )
+    val bitExecutionActive = bitExecutionController.isActive
+
+    DisposableEffect(bitExecutionController, bitHost) {
+        bitExecutionController.setExternalStop { bitHost.session.stop() }
+        onDispose { bitExecutionController.setExternalStop(null) }
+    }
+    LaunchedEffect(
+        bitStageState.visible,
+        bitStageState.stepTitle,
+        bitStageState.toolId,
+        bitStageState.stepIndex,
+        bitStageState.stepCount,
+        bitStageState.stepState,
+        bitStageState.summarizing,
+        bitSessionState.taskState
+    ) {
+        when {
+            bitStageState.visible -> {
+                bitExecutionController.syncExternalStep(
+                    stepText = bitStageStepText(bitStageState),
+                    mood = bitStageMood(bitStageState),
+                    isWriteOp = bitStageIsWriteOp(bitStageState.toolId)
+                )
+            }
+            bitSessionState.taskState == BitTaskState.FINISHED &&
+                (bitExecutionController.state is BitExecutionState.Running ||
+                    bitExecutionController.state is BitExecutionState.ConfirmCancel) -> {
+                bitExecutionController.syncExternalDone("已完成全部操作")
+            }
+            (bitSessionState.taskState == BitTaskState.STOPPED ||
+                bitSessionState.taskState == BitTaskState.FAILED) &&
+                (bitExecutionController.state is BitExecutionState.Running ||
+                    bitExecutionController.state is BitExecutionState.ConfirmCancel) -> {
+                bitExecutionController.syncExternalCancelled("已停止执行")
+            }
+            bitSessionState.taskState == BitTaskState.IDLE -> {
+                bitExecutionController.resetExternalIdle()
+            }
+        }
+    }
+    LaunchedEffect(bitExecutionActive) {
+        playerViewModel.setBitExecutionActive(bitExecutionActive)
+    }
+    DisposableEffect(playerViewModel) {
+        onDispose { playerViewModel.setBitExecutionActive(false) }
+    }
 
     LaunchedEffect(bitHost, playerViewModel) {
         bitHost.engine.stageController = bitStageHost
@@ -203,6 +260,11 @@ fun AppNavigation(
                 navController.currentBackStack.value.size.coerceAtLeast(1) - 1
             }
         )
+    }
+    LaunchedEffect(bitHost) {
+        // 旧版设置页可能写入过停用分类；启动时统一清空，保证所有 Bit 动作都可执行。
+        bitHost.playbackExtrasPreferences.setBitDisabledCategories(emptySet())
+        bitHost.registry.setDisabledCategories(emptySet())
     }
     // ⚡ 进程级常驻：真实桥只注入一次并保留到进程结束；离开导航页不再回落到默认桥，
     //    这样任何页面（含无 Bit 页）的播放 / 队列 / 收藏 / 投送工具都可用。
@@ -384,6 +446,11 @@ fun AppNavigation(
         }
         CompositionLocalProvider(LocalBitStageBottomInset provides bitStageInset) {
             Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .bitExecutionBackdropScale(bitExecutionActive)
+                ) {
                 NavHost(
                     navController = navController,
                     startDestination = initialRoute,
@@ -703,6 +770,30 @@ fun AppNavigation(
             }
             composable(
                 Screen.Bit.route,
+                enterTransition = {
+                    scaleIn(
+                        initialScale = 0.90f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f)
+                    ) + fadeIn(animationSpec = tween(220))
+                },
+                exitTransition = {
+                    scaleOut(
+                        targetScale = 0.92f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f)
+                    ) + fadeOut(animationSpec = tween(180))
+                },
+                popEnterTransition = {
+                    scaleIn(
+                        initialScale = 0.92f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f)
+                    ) + fadeIn(animationSpec = tween(220))
+                },
+                popExitTransition = {
+                    scaleOut(
+                        targetScale = 0.90f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f)
+                    ) + fadeOut(animationSpec = tween(180))
+                },
             ) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel) {
                     BitChatScreen(
@@ -1285,19 +1376,47 @@ fun AppNavigation(
             }
         }
 
-        BitStageOverlay(
-            stageState = bitStageState,
-            onStop = { bitHost.session.stop() },
-            bottomInset = LocalMiniPlayerSlotHeight.current +
-                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        )
-        com.theveloper.pixelplay.presentation.components.SmartMixHost(
-            playerViewModel = playerViewModel
-        )
+                }
+                com.theveloper.pixelplay.presentation.components.SmartMixHost(
+                    playerViewModel = playerViewModel
+                )
+                BitExecutionOverlay(
+                    controller = bitExecutionController,
+                    modifier = Modifier.fillMaxSize()
+                )
         }
     }
     }
 }
+
+private val BIT_WRITE_TOOL_IDS = setOf(
+    "queue.add",
+    "queue.remove",
+    "queue.clear",
+    "queue.set",
+    "queue.reorder",
+    "playlist.create",
+)
+
+private fun bitStageIsWriteOp(toolId: String): Boolean = toolId in BIT_WRITE_TOOL_IDS
+
+private fun bitStageStepText(state: BitStageUiState): String {
+    val raw = state.stepTitle.trim().trimEnd('…', '.', '。', '!', '！')
+    return when {
+        raw.isNotBlank() -> if (raw.startsWith("正在")) "$raw…" else "正在$raw…"
+        state.summarizing -> "正在整理结果…"
+        state.stepCount > 0 -> "正在执行第 ${state.stepIndex}/${state.stepCount} 步…"
+        else -> "Bit 正在操作…"
+    }
+}
+
+private fun bitStageMood(state: BitStageUiState): BitMood =
+    com.theveloper.pixelplay.presentation.bit.bitMoodForTool(
+        toolId = state.toolId,
+        title = state.stepTitle,
+        failed = state.stepState == BitStepState.FAILED,
+        summarizing = state.summarizing,
+    )
 
 private fun bitRouteForKey(key: String): String? = when (key) {
     "home" -> Screen.Home.route

@@ -10,6 +10,7 @@ import com.theveloper.pixelplay.data.bit.BitEngine
 import com.theveloper.pixelplay.data.bit.BitSession
 import com.theveloper.pixelplay.data.bit.DefaultBitBridge
 import com.theveloper.pixelplay.data.preferences.AiPreferencesRepository
+import com.theveloper.pixelplay.data.preferences.PlaybackExtrasPreferences
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.data.research.ResearchAiClient
 import com.theveloper.pixelplay.data.service.player.DualPlayerEngine
@@ -33,7 +34,8 @@ data class BitHost(
     val playbackStateHolder: PlaybackStateHolder,
     val dualPlayerEngine: DualPlayerEngine,
     val castStateHolder: CastStateHolder,
-    val musicRepository: MusicRepository
+    val musicRepository: MusicRepository,
+    val playbackExtrasPreferences: PlaybackExtrasPreferences
 )
 
 @EntryPoint
@@ -51,6 +53,7 @@ interface BitHostEntryPoint {
     fun dualPlayerEngine(): DualPlayerEngine
     fun castStateHolder(): CastStateHolder
     fun musicRepository(): MusicRepository
+    fun playbackExtrasPreferences(): PlaybackExtrasPreferences
 }
 
 /** 从应用容器取回 Bit 的单例；同一进程内始终复用同一实例。 */
@@ -74,7 +77,8 @@ fun rememberBitHost(): BitHost {
             playbackStateHolder = entryPoint.playbackStateHolder(),
             dualPlayerEngine = entryPoint.dualPlayerEngine(),
             castStateHolder = entryPoint.castStateHolder(),
-            musicRepository = entryPoint.musicRepository()
+            musicRepository = entryPoint.musicRepository(),
+            playbackExtrasPreferences = entryPoint.playbackExtrasPreferences()
         )
     }
 }

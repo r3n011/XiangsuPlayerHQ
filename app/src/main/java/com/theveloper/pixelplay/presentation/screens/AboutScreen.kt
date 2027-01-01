@@ -2088,10 +2088,16 @@ private fun openUrl(context: Context, url: String) {
  * 完整版显示 "1.6.3"。让用户在关于页一眼区分自己安装的是哪个版本。
  */
 private fun buildDisplayVersion(versionName: String): String {
-    val suffix = if (com.theveloper.pixelplay.BuildConfig.TELEGRAM_ENABLED) {
+    val normalized = versionName.lowercase()
+    val channelSuffix = when {
+        normalized.contains("dev") || normalized.contains("alpha") -> " Alpha"
+        normalized.contains("beta") -> " Beta"
+        else -> ""
+    }
+    val flavorSuffix = if (com.theveloper.pixelplay.BuildConfig.TELEGRAM_ENABLED) {
         ""
     } else {
         " Lite"
     }
-    return versionName + suffix
+    return versionName + channelSuffix + flavorSuffix
 }

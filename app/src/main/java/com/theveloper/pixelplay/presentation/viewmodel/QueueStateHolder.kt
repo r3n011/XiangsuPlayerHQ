@@ -8,7 +8,11 @@ import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.utils.QueueUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -39,7 +43,13 @@ class ShufflePlaybackCallbacks(
  */
 class PlaybackSourceCallbacks(
     val scope: CoroutineScope,
-    val playSongs: (songs: List<Song>, startSong: Song, queueName: String, playlistId: String?) -> Unit,
+    val playSongs: (
+        songs: List<Song>,
+        startSong: Song,
+        queueName: String,
+        playlistId: String?,
+        source: PlaybackQueueSource?,
+    ) -> Unit,
     val showSheet: () -> Unit,
 )
 
@@ -63,6 +73,12 @@ class QueueStateHolder @Inject constructor(
     // Original queue order before shuffle (for restoring when unshuffling)
     private var _originalQueueOrder: List<Song> = emptyList()
     val originalQueueOrder: List<Song> get() = _originalQueueOrder
+
+    /** Name and source page of the current queue, used by the player's "Playing from" header. */
+    private val _queueOrigin = MutableStateFlow(QueueOrigin())
+    val queueOrigin: StateFlow<QueueOrigin> = _queueOrigin.asStateFlow()
+
+    fun updateQueueOrigin(change: (QueueOrigin) -> QueueOrigin) = _queueOrigin.update(change)
     
     // Original queue name before shuffle
     private var _originalQueueName: String = "None"
@@ -253,7 +269,13 @@ class QueueStateHolder @Inject constructor(
                             .thenBy { it.title.lowercase() }
                     )
 
-                    callbacks.playSongs(sortedSongs, sortedSongs.first(), album.title, null)
+                    callbacks.playSongs(
+                        sortedSongs,
+                        sortedSongs.first(),
+                        album.title,
+                        null,
+                        PlaybackQueueSource.Album(album.id)
+                    )
                     callbacks.showSheet()
                 } else {
                     Timber.w("Album '%s' has no playable songs.", album.title)
@@ -275,7 +297,13 @@ class QueueStateHolder @Inject constructor(
                 }
 
                 if (songsList.isNotEmpty()) {
-                    callbacks.playSongs(songsList, songsList.first(), artist.name, null)
+                    callbacks.playSongs(
+                        songsList,
+                        songsList.first(),
+                        artist.name,
+                        null,
+                        PlaybackQueueSource.Artist(artist.id)
+                    )
                     callbacks.showSheet()
                 } else {
                     Timber.w("Artist '%s' has no playable songs.", artist.name)

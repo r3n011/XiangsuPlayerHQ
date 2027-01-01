@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="player_playing_from">播放来源</string>
+    <string name="player_playing_from_open_cd">打开 %1$s</string>
+    <string name="player_output_chip_cd">音频输出：%1$s。更改输出</string>
     <string name="player_audio_output_title">播放到</string>
     <string name="player_audio_output_this_phone">本机</string>
     <string name="player_audio_output_this_tablet">本平板</string>

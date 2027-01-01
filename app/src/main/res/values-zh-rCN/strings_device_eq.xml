@@ -12,6 +12,7 @@
     <string name="device_eq_preset_none">未配置 EQ 预设</string>
     <string name="device_eq_preset_assigned">自动切换预设：%1$s</string>
     <string name="device_eq_auto_switch_cd">连接时自动切换</string>
+    <string name="device_eq_delete_cd">删除设备记录</string>
     <string name="device_eq_picker_title">选择 EQ 预设</string>
     <string name="device_eq_picker_hint">连接该设备并成为当前输出时，会自动应用所选预设。</string>
     <string name="device_eq_picker_none">不自动切换</string>

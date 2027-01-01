@@ -91,6 +91,48 @@ class BitConsentStore @Inject constructor(
         }
     }
 
+    /** 单独授予或撤销 App 功能授权（保留 AI 授权）。 */
+    suspend fun setAgentGranted(granted: Boolean) {
+        val now = System.currentTimeMillis()
+        dataStore.edit { preferences ->
+            val matched = preferences[AGREEMENT_VERSION_KEY] == AGREEMENT_VERSION
+            if (!matched) {
+                preferences[AGENT_GRANTED] = false
+                preferences[AI_GRANTED] = false
+                preferences.remove(GRANTED_AT)
+            }
+            preferences[AGREEMENT_VERSION_KEY] = AGREEMENT_VERSION
+            preferences[AGENT_GRANTED] = granted
+            val ai = if (matched) preferences[AI_GRANTED] == true else false
+            if (granted || ai) {
+                if (preferences[GRANTED_AT] == null) preferences[GRANTED_AT] = now
+            } else {
+                preferences.remove(GRANTED_AT)
+            }
+        }
+    }
+
+    /** 单独授予或撤销 AI 配置使用权（保留 App 功能授权）。 */
+    suspend fun setAiGranted(granted: Boolean) {
+        val now = System.currentTimeMillis()
+        dataStore.edit { preferences ->
+            val matched = preferences[AGREEMENT_VERSION_KEY] == AGREEMENT_VERSION
+            if (!matched) {
+                preferences[AGENT_GRANTED] = false
+                preferences[AI_GRANTED] = false
+                preferences.remove(GRANTED_AT)
+            }
+            preferences[AGREEMENT_VERSION_KEY] = AGREEMENT_VERSION
+            preferences[AI_GRANTED] = granted
+            val agent = if (matched) preferences[AGENT_GRANTED] == true else false
+            if (granted || agent) {
+                if (preferences[GRANTED_AT] == null) preferences[GRANTED_AT] = now
+            } else {
+                preferences.remove(GRANTED_AT)
+            }
+        }
+    }
+
     /** 撤销全部授权：Bit 回到未授权态。 */
     suspend fun revokeAll() {
         dataStore.edit { preferences ->

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="easter_egg_rickroll_channel_name">Pixel Security Guard</string>
+    <string name="easter_egg_rickroll_channel_desc">Anti-scam alert easter egg when a certain song plays</string>
+    <string name="easter_egg_rickroll_title">Pixel Security Guard</string>
+    <string name="easter_egg_rickroll_text">Reminder: you might be getting scammed…</string>
+    <string name="easter_egg_rickroll_big_text">Pixel Security Guard reminds you: you might be getting scammed…\n\nJust to be clear, here is the official Sony Music MV of Never Gonna Give You Up:\nhttps://www.bilibili.com/video/BV1GJ411x7h7</string>
+    <string name="easter_egg_rickroll_action">Watch the MV on Bilibili</string>
+</resources>

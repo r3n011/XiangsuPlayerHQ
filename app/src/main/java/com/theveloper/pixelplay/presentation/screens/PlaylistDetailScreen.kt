@@ -135,6 +135,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
 import coil.size.Size
 import com.theveloper.pixelplay.R
+import com.theveloper.pixelplay.data.model.Playlist
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.presentation.components.AutoScrollingText
 import com.theveloper.pixelplay.presentation.components.DetailSongSelectionControls
@@ -153,7 +154,6 @@ import com.theveloper.pixelplay.presentation.components.HeroPlayState
 import com.theveloper.pixelplay.presentation.components.expressive.CollectionPlayActions
 import com.theveloper.pixelplay.presentation.components.expressive.LocateCurrentSongButton
 import com.theveloper.pixelplay.presentation.components.expressive.rememberCollectionPlayMenuActions
-import com.theveloper.pixelplay.presentation.components.expressive.rememberCollectionRadioStarter
 import com.theveloper.pixelplay.presentation.components.PlaylistCover
 import com.theveloper.pixelplay.presentation.components.PlayerSheetAwareBackHandler
 import com.theveloper.pixelplay.presentation.components.QueuePlaylistSongItem
@@ -170,9 +170,12 @@ import com.theveloper.pixelplay.presentation.components.subcomps.TightWrapText
 import com.theveloper.pixelplay.presentation.components.resolveNavBarOccupiedHeight
 import com.theveloper.pixelplay.presentation.navigation.Screen
 import com.theveloper.pixelplay.presentation.selection.DetailSongSelection
+import com.theveloper.pixelplay.presentation.viewmodel.LxMusicViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.PlaybackQueueSource
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.PlaylistViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.CloudDownloadsViewModel
+import com.theveloper.pixelplay.utils.AppLocaleManager
 import com.theveloper.pixelplay.data.offline.CloudOfflineRepository
 import com.theveloper.pixelplay.presentation.viewmodel.PlaylistViewModel.Companion.FOLDER_PLAYLIST_PREFIX
 import com.theveloper.pixelplay.presentation.utils.LocalAppHapticsConfig
@@ -258,7 +261,32 @@ fun PlaylistDetailScreen(
     val sortSheetTitle = stringResource(R.string.presentation_batch_b_sort_songs)
     val toastAddedToQueue = stringResource(R.string.toast_added_to_queue)
     val toastPlayingNext = stringResource(R.string.toast_playing_next)
-    val currentPlaylist = uiState.currentPlaylistDetails
+    // ⚡ 在线歌单：用「online_playlist:」伪 id 复用本页做只读展示（不落库，歌曲懒加载）
+    val onlinePlaylist = remember(playlistId) { PlaylistViewModel.parseOnlinePlaylistId(playlistId) }
+    val isOnlinePlaylist = onlinePlaylist != null
+    val onlineLxViewModel: LxMusicViewModel? =
+        if (isOnlinePlaylist) hiltViewModel<LxMusicViewModel>() else null
+    val onlineLxUiState = if (onlineLxViewModel != null) {
+        onlineLxViewModel.uiState.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    var onlineSongs by remember(playlistId) { mutableStateOf<List<Song>>(emptyList()) }
+    var onlineSongsLoading by remember(playlistId) { mutableStateOf(isOnlinePlaylist) }
+    var onlineSongsError by remember(playlistId) { mutableStateOf<String?>(null) }
+    val currentPlaylist: Playlist? = if (onlinePlaylist != null) {
+        remember(onlinePlaylist) {
+            Playlist(
+                id = playlistId,
+                name = onlinePlaylist.name.ifBlank { AppLocaleManager.getString(R.string.ui_online_playlist) },
+                songIds = emptyList(),
+                coverImageUri = onlinePlaylist.cover.ifBlank { null },
+                source = "ONLINE"
+            )
+        }
+    } else {
+        uiState.currentPlaylistDetails
+    }
     // A new server playlist gets another id once the server has it; the route keeps the first one.
     val shownPlaylistId = currentPlaylist?.id ?: playlistId
     val isFolderPlaylist = shownPlaylistId.startsWith(FOLDER_PLAYLIST_PREFIX)
@@ -266,7 +294,7 @@ fun PlaylistDetailScreen(
     val readOnlyServerPlaylistIds by playlistViewModel.readOnlyServerPlaylistIds.collectAsStateWithLifecycle()
     // Navidrome/Subsonic playlists of other users, and server smart playlists.
     val isReadOnlyServerPlaylist = currentPlaylist?.id in readOnlyServerPlaylistIds
-    val isEditablePlaylist = !isFolderPlaylist && !isSmartPlaylist && !isReadOnlyServerPlaylist
+    val isEditablePlaylist = !isFolderPlaylist && !isOnlinePlaylist && !isSmartPlaylist && !isReadOnlyServerPlaylist
     val deletePlaylistConfirmBody = when {
         currentPlaylist?.id?.startsWith(NavidromePlaylistWriteBack.APP_PLAYLIST_PREFIX) == true ->
             stringResource(R.string.subsonic_playlist_delete_confirm_body, currentPlaylist.name)
@@ -274,13 +302,32 @@ fun PlaylistDetailScreen(
             stringResource(R.string.jellyfin_playlist_delete_confirm_body, currentPlaylist.name)
         else -> localDeleteConfirmBody
     }
-    val songsInPlaylist = uiState.currentPlaylistSongs
+    val songsInPlaylist = if (isOnlinePlaylist) onlineSongs else uiState.currentPlaylistSongs
     val cloudSongsInPlaylist = remember(songsInPlaylist) {
         CloudOfflineRepository.downloadCandidates(songsInPlaylist)
     }
 
     LaunchedEffect(playlistId) {
-        playlistViewModel.loadPlaylistDetails(playlistId)
+        if (onlinePlaylist != null) {
+            // 在线歌单不写媒体库，也不把自己的伪 id 交给播放器做「当前歌单」标记
+            playerViewModel.setCurrentPlaylistId(null)
+            onlineSongsLoading = true
+            onlineSongsError = null
+            val seeds = onlineLxViewModel?.fetchPlaylistSeeds(onlinePlaylist).orEmpty()
+            val songs = seeds.mapNotNull { seed ->
+                playerViewModel.buildCloudSong(
+                    seed.url, seed.title, seed.artist, seed.cover, seed.songId
+                )
+            }
+            onlineSongs = songs
+            if (songs.isEmpty()) {
+                onlineSongsError = AppLocaleManager.getString(R.string.ui_could_not_load_playlist_songs_please_try_again_later)
+            }
+            onlineSongsLoading = false
+        } else {
+            playlistViewModel.loadPlaylistDetails(playlistId)
+            playerViewModel.setCurrentPlaylistId(playlistId)
+        }
     }
 
     var showAddSongsSheet by remember { mutableStateOf(false) }
@@ -321,7 +368,6 @@ fun PlaylistDetailScreen(
     var showPlaylistBottomSheet by remember { mutableStateOf(false) }
     // "Add to playlist" from the play split button: the whole playlist, not one song.
     var showCollectionPlaylistSheet by remember { mutableStateOf(false) }
-    val startCollectionRadio = rememberCollectionRadioStarter(playerViewModel)
     // Gives every copy of a song a key that survives reordering, removals and synced changes. The
     // rows themselves are read next to the list only: a drag changes them at every row it passes.
     val rowsState = rememberAcrossRecreation("rows_$playlistId") { QueueRowsState() }
@@ -433,16 +479,20 @@ fun PlaylistDetailScreen(
     // The cover would leave no room for the songs on short (landscape phone) windows.
     val hasRoomForCover = LocalWindowInfo.current.containerDpSize.height >= 560.dp
     // The same first songs the library thumbnail uses, so the collage matches it.
-    val coverSongs = remember(currentPlaylist?.songIds, songsInPlaylist) {
-        val songsById = songsInPlaylist.associateBy { it.id }
-        currentPlaylist?.songIds.orEmpty().asSequence()
-            .mapNotNull(songsById::get)
-            .take(4)
-            .toImmutableList()
+    val coverSongs = remember(currentPlaylist?.songIds, songsInPlaylist, isOnlinePlaylist) {
+        if (isOnlinePlaylist) {
+            songsInPlaylist.take(4).toImmutableList()
+        } else {
+            val songsById = songsInPlaylist.associateBy { it.id }
+            currentPlaylist?.songIds.orEmpty().asSequence()
+                .mapNotNull(songsById::get)
+                .take(4)
+                .toImmutableList()
+        }
     }
     // Smart playlists are filled from the library, and a folder has no songs of its own to miss.
     val unavailableSongCount = when {
-        currentPlaylist == null || isFolderPlaylist || isSmartPlaylist -> 0
+        currentPlaylist == null || isFolderPlaylist || isSmartPlaylist || isOnlinePlaylist -> 0
         else -> currentPlaylist.songIds.size - songsInPlaylist.size
     }
     var showRemoveUnavailableDialog by remember { mutableStateOf(false) }
@@ -529,18 +579,20 @@ fun PlaylistDetailScreen(
                     )
                 },
                 actions = {
-                    IconButton(
-                        enabled = !isSelectionMode && currentPlaylist != null,
-                        onClick = {
-                            playerViewModel.showSortingSheet() 
+                    if (!isOnlinePlaylist) {
+                        IconButton(
+                            enabled = !isSelectionMode && currentPlaylist != null,
+                            onClick = {
+                                playerViewModel.showSortingSheet() 
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                contentDescription = sortSongsLabel
+                            )
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Sort,
-                            contentDescription = sortSongsLabel
-                        )
                     }
-                    if (!isFolderPlaylist) {
+                    if (!isFolderPlaylist && !isOnlinePlaylist) {
                         FilledTonalIconButton(
                             enabled = !isSelectionMode && currentPlaylist != null,
                             modifier = Modifier.padding(end = 10.dp),
@@ -560,7 +612,19 @@ fun PlaylistDetailScreen(
         val belowTopBar = remember(innerPadding) {
             DeferredPaddingValues(top = innerPadding::calculateTopPadding)
         }
-        if (uiState.playlistNotFound) {
+        val onlineError = onlineSongsError
+        if (isOnlinePlaylist && onlineSongsLoading) {
+            Box(Modifier.fillMaxSize().padding(belowTopBar), Alignment.Center) { DelayedLoadingIndicator() }
+        } else if (isOnlinePlaylist && onlineError != null) {
+            Box(Modifier.fillMaxSize().padding(belowTopBar), Alignment.Center) {
+                Text(
+                    text = onlineError,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
+            }
+        } else if (uiState.playlistNotFound && !isOnlinePlaylist) {
             Box(Modifier.fillMaxSize().padding(belowTopBar), Alignment.Center) {
                 Text(stringResource(id = R.string.playlist_not_found))
             }
@@ -598,7 +662,6 @@ fun PlaylistDetailScreen(
                     onPlayLast = {
                         if (songsInPlaylist.isNotEmpty()) playerViewModel.addSelectedLast(songsInPlaylist)
                     },
-                    onStartRadio = { startCollectionRadio(songsInPlaylist, currentPlaylist.name) },
                     onAddToPlaylist = { showCollectionPlaylistSheet = true }
                 )
                 Row(
@@ -617,8 +680,9 @@ fun PlaylistDetailScreen(
                                 playerViewModel.playSongsShuffled(
                                     songsToPlay = songsInPlaylist,
                                     queueName = currentPlaylist.name,
-                                    playlistId = currentPlaylist.id,
+                                    playlistId = if (isOnlinePlaylist) null else currentPlaylist.id,
                                     startAtZero = true,
+                                    source = if (isOnlinePlaylist) null else PlaybackQueueSource.Playlist(currentPlaylist.id),
                                 )
                             }
                         },
@@ -631,8 +695,9 @@ fun PlaylistDetailScreen(
                                     songsInPlaylist,
                                     songsInPlaylist.first(),
                                     currentPlaylist.name,
-                                    currentPlaylist.id,
+                                    if (isOnlinePlaylist) null else currentPlaylist.id,
                                     startUnshuffled = true,
+                                    source = if (isOnlinePlaylist) null else PlaybackQueueSource.Playlist(currentPlaylist.id),
                                 )
                             }
                         },
@@ -640,6 +705,30 @@ fun PlaylistDetailScreen(
                         enabled = playbackEnabled,
                         modifier = Modifier.weight(1f)
                     )
+                    if (isOnlinePlaylist) {
+                        val isSavingOnline = onlineLxUiState?.savingPlaylistId != null
+                        Spacer(Modifier.width(8.dp))
+                        FilledTonalButton(
+                            onClick = {
+                                val vm = onlineLxViewModel
+                                val pl = onlinePlaylist
+                                if (vm != null && pl != null) {
+                                    vm.savePlaylistToLocal(pl) { _, msg ->
+                                        playerViewModel.sendToast(msg)
+                                    }
+                                }
+                            },
+                            enabled = !isSavingOnline,
+                            shape = RoundedCornerShape(28.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            modifier = Modifier.height(56.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ui_save_locally),
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
 
                 // Editing actions step aside while searching: reordering a filtered subset is
@@ -975,8 +1064,9 @@ fun PlaylistDetailScreen(
                                                         List(rows.size, rows::songAt),
                                                         song,
                                                         currentPlaylist.name,
-                                                        currentPlaylist.id,
-                                                        startIndex = row
+                                                        if (isOnlinePlaylist) null else currentPlaylist.id,
+                                                        startIndex = row,
+                                                        source = if (isOnlinePlaylist) null else PlaybackQueueSource.Playlist(currentPlaylist.id)
                                                     )
                                                 }
                                             },
@@ -1438,7 +1528,9 @@ fun PlaylistDetailScreen(
                     playerViewModel.generateAiMetadata(currentSong, fields)
                 },
                 removeFromListTrigger = {
-                    playlistViewModel.removeSongFromPlaylist(shownPlaylistId, currentSong.id)
+                    if (!isOnlinePlaylist) {
+                        playlistViewModel.removeSongFromPlaylist(shownPlaylistId, currentSong.id)
+                    }
                 }
             )
             if (showPlaylistBottomSheet) {

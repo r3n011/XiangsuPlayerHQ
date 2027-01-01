@@ -2,6 +2,7 @@
 <resources>
     <string name="artist_page_collapse_all_albums">全部收起</string>
     <string name="artist_page_expand_all_albums">全部展开</string>
+    <string name="cloud_album_download">下载专辑</string>
     <string name="cloud_album_remove_downloads">移除下载</string>
     <string name="cloud_playlist_download">下载歌单</string>
     <string name="detail_hero_add_to_playlist">添加到歌单</string>

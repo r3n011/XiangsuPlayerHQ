@@ -1,11 +1,20 @@
 package com.theveloper.pixelplay.presentation.bit
 
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,26 +27,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,11 +56,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -62,13 +76,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.R
+import com.theveloper.pixelplay.data.ai.provider.AiProvider
 import com.theveloper.pixelplay.data.bit.BitCardAction
 import com.theveloper.pixelplay.data.bit.BitConsentState
 import com.theveloper.pixelplay.data.bit.BitMessage
 import com.theveloper.pixelplay.data.bit.BitMessageState
+import com.theveloper.pixelplay.data.bit.BitRole
 import com.theveloper.pixelplay.data.bit.BitSongRef
 import com.theveloper.pixelplay.data.bit.BitTaskState
-import com.theveloper.pixelplay.data.ai.provider.AiProvider
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.ui.components.BitAction
@@ -77,17 +92,65 @@ import com.theveloper.pixelplay.ui.components.BitMood
 import com.theveloper.pixelplay.ui.components.rememberBitController
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
-/** Bit 全屏对话页。 */
+private enum class BitChatMode { MUSIC, LIBRARY, TAGS }
+
+@Composable
+private fun BitChatMode.label(): String = stringResource(
+    when (this) {
+        BitChatMode.MUSIC -> R.string.bit_chat_mode_music
+        BitChatMode.LIBRARY -> R.string.bit_chat_mode_library
+        BitChatMode.TAGS -> R.string.bit_chat_mode_tags
+    }
+)
+
+/** Bit 全屏对话页（纯 M3E：翡翠色阶、零描边、零外发光、Spatial Spring 转场）。 */
 @Composable
 fun BitChatScreen(
     host: BitHost,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSettingsCategory: (String) -> Unit,
-    modifier: Modifier = Modifier
-) = BitTheme {
-    BitChatContent(host, onBack, onOpenSettings, onOpenSettingsCategory, modifier)
+    modifier: Modifier = Modifier,
+) = BitChatTheme {
+    val visuals = LocalBitVisuals.current
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val enterScale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.90f,
+        animationSpec = BitSpatialSpring,
+        label = "bitChatEnterScale",
+    )
+    val enterCorner by animateDpAsState(
+        targetValue = if (entered) 0.dp else 32.dp,
+        animationSpec = BitSpatialDpSpring,
+        label = "bitChatEnterCorner",
+    )
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(visuals.pageBackground),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = enterScale
+                    scaleY = enterScale
+                }
+                .clip(RoundedCornerShape(enterCorner.coerceAtLeast(0.dp))),
+        ) {
+            BitChatContent(
+                host = host,
+                onBack = onBack,
+                onOpenSettings = onOpenSettings,
+                onOpenSettingsCategory = onOpenSettingsCategory,
+            )
+        }
+    }
 }
 
 @Composable
@@ -96,25 +159,37 @@ private fun BitChatContent(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSettingsCategory: (String) -> Unit,
-    modifier: Modifier
 ) {
     val visuals = LocalBitVisuals.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val session = host.session
-    val consent by host.consentStore.state.collectAsStateWithLifecycle(
-        initialValue = BitConsentState()
-    )
+    val consent by host.consentStore.state.collectAsStateWithLifecycle(initialValue = BitConsentState())
     val state by session.state.collectAsStateWithLifecycle()
-    val dialogBitController = rememberBitController()
     val pendingPrompt by BitPromptRelay.pendingPrompt.collectAsStateWithLifecycle()
-    val dialogMood = when {
-        state.taskState == BitTaskState.THINKING -> {
-            val text = state.inputText
-            if (text.contains("搜") || text.contains("相似") || text.contains("找")) BitMood.SEARCHING else BitMood.THINKING
-        }
-        state.taskState == BitTaskState.RUNNING -> BitMood.SCANNING
-        state.taskState == BitTaskState.FINISHED -> BitMood.HAPPY
-        else -> BitMood.IDLE
-    }
+    val playerState by host.playbackStateHolder.stablePlayerState.collectAsStateWithLifecycle()
+    val currentSong = playerState.currentSong
+    val isPlaying = playerState.isPlaying
+    val audioEnergy by host.dualPlayerEngine.bitDanceEnergy.collectAsStateWithLifecycle(initialValue = 0f)
+    val danceEnabled by host.playbackExtrasPreferences.bitDanceEnabled
+        .collectAsStateWithLifecycle(initialValue = true)
+    val dialogBitController = rememberBitController()
+
+    var mode by rememberSaveable { mutableStateOf(BitChatMode.MUSIC) }
+    var modeMenuExpanded by remember { mutableStateOf(false) }
+    var contextEnabled by rememberSaveable { mutableStateOf(true) }
+    var isListening by remember { mutableStateOf(false) }
+    var lastSubmittedPrompt by remember { mutableStateOf("") }
+
+    val dialogMood = bitMoodForSession(
+        taskState = state.taskState,
+        inputText = state.inputText.ifBlank { lastSubmittedPrompt },
+        runningStepTitle = state.runningStepTitle,
+        isListening = isListening,
+        isPlaying = isPlaying,
+        danceEnabled = danceEnabled,
+    )
+
     LaunchedEffect(state.taskState) {
         when (state.taskState) {
             BitTaskState.FINISHED -> dialogBitController.perform(BitAction.CELEBRATE)
@@ -122,19 +197,23 @@ private fun BitChatContent(
             else -> Unit
         }
     }
+    var previousSongId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentSong?.id) {
+        val id = currentSong?.id
+        if (previousSongId != null && id != null && id != previousSongId) {
+            dialogBitController.perform(BitAction.SWIPE_RIGHT)
+        }
+        previousSongId = id
+    }
     LaunchedEffect(pendingPrompt, consent.agentGranted) {
         if (pendingPrompt != null && consent.agentGranted) {
             val prompt = BitPromptRelay.consume()
             if (prompt != null && !state.isBusy) session.send(prompt)
         }
     }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var showMenu by remember { mutableStateOf(false) }
+
     // Provider 可用性：活动代理可用，或当前 Provider 已配置 Key。
-    val aiProviderKey by host.aiPreferences.aiProvider.collectAsStateWithLifecycle(
-        initialValue = ""
-    )
+    val aiProviderKey by host.aiPreferences.aiProvider.collectAsStateWithLifecycle(initialValue = "")
     var aiAvailable by remember { mutableStateOf(true) }
     fun refreshAiAvailability() {
         scope.launch {
@@ -148,7 +227,6 @@ private fun BitChatContent(
         }
     }
     LaunchedEffect(aiProviderKey) { refreshAiAvailability() }
-    // 从 AI 设置页配置完 Key 返回时刷新引导卡状态。
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -157,21 +235,44 @@ private fun BitChatContent(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val suggestions = listOf(
-        stringResource(R.string.bit_suggestion_coding),
-        stringResource(R.string.bit_suggestion_playlist),
-        stringResource(R.string.bit_suggestion_shuffle),
-        stringResource(R.string.bit_suggestion_equalizer)
-    )
 
-    LaunchedEffect(state.taskState, state.didHideForStage) {
-        if (state.taskState == BitTaskState.RUNNING && !state.didHideForStage) {
-            session.markHiddenForStage()
-            onBack()
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        isListening = false
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+        if (!spoken.isNullOrBlank()) session.updateInput(spoken)
+    }
+    fun toggleVoiceInput() {
+        if (isListening) {
+            isListening = false
+            return
+        }
+        isListening = true
+        dialogBitController.perform(BitAction.PEEK)
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag())
+        }
+        runCatching { voiceLauncher.launch(intent) }.onFailure {
+            isListening = false
+        }
+    }
+
+    fun sendPrompt(prompt: String) {
+        if (prompt.isNotBlank() && !state.isBusy) {
+            lastSubmittedPrompt = prompt
+            dialogBitController.perform(
+                if (bitLooksLikeSearchText(prompt)) BitAction.SEARCH else BitAction.NOD
+            )
+            session.send(prompt)
         }
     }
 
     fun handleAction(action: BitCardAction) {
+        dialogBitController.perform(BitAction.CELEBRATE)
         scope.launch {
             when (action.routeKey) {
                 "grantAI" -> host.consentStore.grantAi()
@@ -184,6 +285,7 @@ private fun BitChatContent(
     }
 
     fun playSong(ref: BitSongRef) {
+        dialogBitController.perform(BitAction.CELEBRATE)
         scope.launch {
             val song = resolveBitSong(host.musicRepository, ref)
             if (song == null) {
@@ -205,317 +307,366 @@ private fun BitChatContent(
         }
     }
 
+    LaunchedEffect(state.taskState, state.didHideForStage) {
+        if (state.taskState == BitTaskState.RUNNING && !state.didHideForStage) {
+            session.markHiddenForStage()
+            onBack()
+        }
+    }
+
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(visuals.pageBackground)
-            // ⚡ 顶栏让出状态栏：旧实现顶栏贴屏幕顶，会被通知栏/状态栏压住。
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 6.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(visuals.cardElevated)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.bit_settings_back),
-                    tint = visuals.textPrimary,
-                    modifier = Modifier.size(18.dp)
+        BitChatTopBar(
+            mode = mode,
+            menuExpanded = modeMenuExpanded,
+            onBack = onBack,
+            onNewChat = {
+                session.clearConversation()
+                dialogBitController.perform(BitAction.REFRESH)
+            },
+            onMenuExpandedChange = { modeMenuExpanded = it },
+            onModeSelected = { selected ->
+                mode = selected
+                modeMenuExpanded = false
+                dialogBitController.perform(
+                    if (selected == BitChatMode.MUSIC) BitAction.NOD else BitAction.SCAN
                 )
-            }
-            BitMascotCanvas(
-                modifier = Modifier.size(52.dp),
-                mood = dialogMood,
-                controller = dialogBitController,
-                radiusFactor = 0.33f,
-                enableSensors = state.isBusy
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.bit_title),
-                        color = visuals.textPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = state.taskState.displayName,
-                        color = if (state.isBusy) visuals.accentText else visuals.textSecondary,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (state.isBusy) {
-                                    visuals.accent.copy(alpha = 0.14f)
-                                } else {
-                                    visuals.divider
-                                }
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                Text(
-                    text = stringResource(
-                        if (state.isBusy) R.string.bit_chat_subtitle_busy else R.string.bit_chat_subtitle_idle
-                    ),
-                    color = visuals.textSecondary,
-                    fontSize = 10.5.sp
-                )
-            }
-            Box {
-                IconButton(
-                    onClick = { showMenu = true },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(visuals.cardElevated)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = null,
-                        tint = visuals.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bit_menu_clear)) },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Delete, contentDescription = null)
-                        },
-                        onClick = {
-                            session.clearConversation()
-                            dialogBitController.perform(BitAction.REFRESH)
-                            showMenu = false
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.bit_menu_settings)) },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Settings, contentDescription = null)
-                        },
-                        onClick = {
-                            showMenu = false
-                            onOpenSettings()
-                        }
-                    )
-                }
-            }
-        }
+            },
+            danceEnabled = danceEnabled,
+            onDanceEnabledChange = { enabled ->
+                scope.launch { host.playbackExtrasPreferences.setBitDanceEnabled(enabled) }
+                // 设置开关只做轻微点头微弹 + 单次眨眼，不旋转/不夸大动作
+                dialogBitController.perform(BitAction.NOD)
+            },
+        )
 
         if (!consent.agentGranted) {
             BitConsentScreen(
                 consentStore = host.consentStore,
                 onEnabled = { },
                 onBack = null,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
         } else {
-            val listState = rememberLazyListState()
-        val lastCardsCount = state.messages.lastOrNull()?.cards?.size ?: 0
-        LaunchedEffect(state.messages.size, lastCardsCount, state.taskState) {
-            val target = if (state.messages.isEmpty()) 0 else state.messages.size
-            runCatching { listState.animateScrollToItem(target) }
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 10.dp,
-                bottom = 18.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (state.messages.isEmpty()) {
-                item(key = "bit.empty") {
-                    BitEmptyState(
-                        orbActive = state.isBusy,
-                        suggestions = suggestions,
-                        showProviderGuide = !aiAvailable,
-                        onConfigureAi = { onOpenSettingsCategory("ai_integration") },
-                        onSuggestion = { session.updateInput(it) }
-                    )
-                }
-            } else {
-                state.messages.forEach { message ->
-                    item(key = message.id) {
-                        BitMessageView(
-                            message = message,
-                            onAction = ::handleAction,
-                            onPlaySong = ::playSong
-                        )
-                    }
-                }
-            }
-            item(key = "bit.bottom") {
-                Spacer(Modifier.height(1.dp))
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(visuals.pageBackground)
-                // ⚡ 输入区跟随输入法/导航栏：旧实现没有 inset，键盘弹出时输入框被挡住。
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+            val stageHeight by animateDpAsState(
+                targetValue = if (state.messages.isEmpty()) 196.dp else 102.dp,
+                animationSpec = BitSpatialDpSpring,
+                label = "bitStageHeight",
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
-                    .background(visuals.divider)
-            )
-            if (!state.isBusy && state.messages.isNotEmpty()) {
-                BitSuggestionChips(
-                    suggestions = suggestions.take(2),
-                    onSuggestion = { session.updateInput(it) }
+                    .height(stageHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                BitMascotCanvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(stageHeight),
+                    mood = dialogMood,
+                    controller = dialogBitController,
+                    radiusFactor = 0.29f,
+                    bodyColor = visuals.accent,
+                    faceColor = visuals.onAccent,
+                    accentColor = visuals.hudText,
+                    enableSensors = true,
+                    danceBpm = 96f,
+                    audioEnergy = if (isPlaying) audioEnergy else 0f,
                 )
             }
-            BitComposer(
-                inputText = state.inputText,
-                taskState = state.taskState,
-                runningStepIndex = state.runningStepIndex,
-                runningStepCount = state.runningStepCount,
-                onInputChange = session::updateInput,
-                onSend = { session.send() },
-                onStop = { session.stop() }
-            )
-            }
-        }
-    }
-}
 
-@Composable
-private fun BitMessageView(
-    message: BitMessage,
-    onAction: (BitCardAction) -> Unit,
-    onPlaySong: (BitSongRef) -> Unit
-) {
-    if (message.role == com.theveloper.pixelplay.data.bit.BitRole.USER) {
-        val visuals = LocalBitVisuals.current
-        // ⚡ 用户消息右对齐：旧实现把气泡放在 weight(4f, fill=false) 的加权槽里，
-        //    文字实际落在槽首（20% 处）= 视觉居中/偏左。改为 Arrangement.End +
-        //    最大宽度约束；圆角对齐播放器卡片的 22dp（配色仍用 Bit 自己的）。
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            Text(
-                text = message.cards.firstOrNull()?.text.orEmpty(),
-                color = visuals.textPrimary,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+            val listState = rememberLazyListState()
+            val lastCardsCount = state.messages.lastOrNull()?.cards?.size ?: 0
+            LaunchedEffect(state.messages.size, lastCardsCount, state.taskState) {
+                val target = if (state.messages.isEmpty()) 0 else state.messages.size
+                runCatching { listState.animateScrollToItem(target) }
+            }
+
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
-                    .widthIn(max = 300.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(visuals.cardElevated)
-                    .border(1.dp, visuals.accent.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            )
-        }
-    } else {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            message.cards.forEach { card ->
-                BitCardView(
-                    card = card,
-                    onAction = onAction,
-                    onPlaySong = onPlaySong
-                )
-            }
-            if (message.state == BitMessageState.STOPPED) {
-                val visuals = LocalBitVisuals.current
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(start = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Stop,
-                        contentDescription = null,
-                        tint = visuals.warning,
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.bit_status_stopped),
-                        color = visuals.warning,
-                        fontSize = 11.sp
-                    )
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                if (state.messages.isEmpty()) {
+                    item(key = "bit.welcome") {
+                        BitWelcome(
+                            currentSong = currentSong,
+                            showProviderGuide = !aiAvailable,
+                            onConfigureAi = { onOpenSettingsCategory("ai_integration") },
+                            onSuggestion = { sendPrompt(it) },
+                        )
+                    }
+                } else {
+                    state.messages.forEach { message ->
+                        item(key = message.id) {
+                            BitMessageRow(
+                                message = message,
+                                onAction = ::handleAction,
+                                onPlaySong = ::playSong,
+                            )
+                        }
+                    }
                 }
+                item(key = "bit.bottom") { Spacer(Modifier.height(1.dp)) }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(visuals.pageBackground)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 8.dp, bottom = 10.dp),
+            ) {
+                BitComposer(
+                    inputText = state.inputText,
+                    taskState = state.taskState,
+                    runningStepIndex = state.runningStepIndex,
+                    runningStepCount = state.runningStepCount,
+                    contextTitle = currentSong?.title,
+                    contextArtist = currentSong?.displayArtist,
+                    contextEnabled = contextEnabled,
+                    isListening = isListening,
+                    onToggleContext = {
+                        contextEnabled = !contextEnabled
+                        dialogBitController.perform(BitAction.NOD)
+                    },
+                    onToggleListening = ::toggleVoiceInput,
+                    onInputChange = session::updateInput,
+                    onSend = { session.send() },
+                    onStop = { session.stop() },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BitEmptyState(
-    orbActive: Boolean,
-    suggestions: List<String>,
-    showProviderGuide: Boolean,
-    onConfigureAi: () -> Unit,
-    onSuggestion: (String) -> Unit
+private fun BitChatTopBar(
+    mode: BitChatMode,
+    menuExpanded: Boolean,
+    onBack: () -> Unit,
+    onNewChat: () -> Unit,
+    onMenuExpandedChange: (Boolean) -> Unit,
+    onModeSelected: (BitChatMode) -> Unit,
+    danceEnabled: Boolean,
+    onDanceEnabledChange: (Boolean) -> Unit,
 ) {
     val visuals = LocalBitVisuals.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(horizontal = 10.dp),
+    ) {
+        BitPressCircleButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.CenterStart),
+            size = 38.dp,
+            containerColor = Color.Transparent,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(R.string.bit_settings_back),
+                tint = visuals.textPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Box(
+            modifier = Modifier.align(Alignment.Center),
+            contentAlignment = Alignment.Center,
+        ) {
+            BitPressPill(
+                onClick = { onMenuExpandedChange(!menuExpanded) },
+                containerColor = visuals.cardBackground,
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.height(34.dp),
+            ) {
+                Text(
+                    text = "Bit · ${mode.label()}",
+                    color = visuals.hudText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDropDown,
+                    contentDescription = stringResource(R.string.bit_chat_mode_toggle_cd),
+                    tint = visuals.textSecondary,
+                    modifier = Modifier
+                        .padding(start = 2.dp)
+                        .size(18.dp),
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { onMenuExpandedChange(false) },
+                modifier = Modifier.width(232.dp),
+                shape = RoundedCornerShape(22.dp),
+                containerColor = visuals.cardBackground,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                BitChatMode.entries.forEach { item ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = item.label(),
+                                color = visuals.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = if (item == mode) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = when (item) {
+                                    BitChatMode.MUSIC -> Icons.Rounded.MusicNote
+                                    BitChatMode.LIBRARY -> Icons.Rounded.Search
+                                    BitChatMode.TAGS -> Icons.Rounded.Build
+                                },
+                                contentDescription = null,
+                                tint = if (item == mode) visuals.accent else visuals.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        trailingIcon = if (item == mode) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = visuals.accent,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = { onModeSelected(item) },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.bit_chat_dance),
+                            color = visuals.textPrimary,
+                            fontSize = 14.sp,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = if (danceEnabled) visuals.accent else visuals.textSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = {
+                        Switch(
+                            checked = danceEnabled,
+                            onCheckedChange = null,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = visuals.onAccent,
+                                checkedTrackColor = visuals.accent,
+                                uncheckedThumbColor = visuals.textSecondary,
+                                uncheckedTrackColor = visuals.cardElevated,
+                                uncheckedBorderColor = Color.Transparent,
+                                checkedBorderColor = Color.Transparent,
+                            ),
+                        )
+                    },
+                    onClick = { onDanceEnabledChange(!danceEnabled) },
+                )
+            }
+        }
+
+        BitPressCircleButton(
+            onClick = onNewChat,
+            modifier = Modifier.align(Alignment.CenterEnd),
+            size = 38.dp,
+            containerColor = Color.Transparent,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AddComment,
+                contentDescription = stringResource(R.string.bit_chat_new),
+                tint = visuals.textPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BitWelcome(
+    currentSong: Song?,
+    showProviderGuide: Boolean,
+    onConfigureAi: () -> Unit,
+    onSuggestion: (String) -> Unit,
+) {
+    val visuals = LocalBitVisuals.current
+    val quickPrompts = listOf(
+        stringResource(R.string.bit_chat_quick_continue) to stringResource(R.string.bit_chat_prompt_continue),
+        stringResource(R.string.bit_chat_quick_similar) to stringResource(R.string.bit_chat_prompt_similar),
+        stringResource(R.string.bit_chat_quick_queue) to stringResource(R.string.bit_chat_prompt_queue),
+        stringResource(R.string.bit_chat_quick_tags) to stringResource(R.string.bit_chat_prompt_tags),
+    )
+    val subtitle = currentSong?.title?.takeIf { it.isNotBlank() }?.let { title ->
+        stringResource(R.string.bit_chat_welcome_subtitle_playing, title)
+    } ?: stringResource(R.string.bit_chat_welcome_subtitle_idle)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+            .padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(150.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                BitOrb(size = 76.dp, glowIntensity = 1f, isActive = orbActive)
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = stringResource(R.string.bit_empty_title),
-                color = visuals.textPrimary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold
+                text = stringResource(R.string.bit_chat_welcome_title),
+                color = visuals.hudText,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
             )
             Text(
-                text = stringResource(R.string.bit_empty_subtitle),
+                text = subtitle,
                 color = visuals.textSecondary,
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 28.sp,
             )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            quickPrompts.forEach { (label, prompt) ->
+                BitPressPill(
+                    onClick = { onSuggestion(prompt) },
+                    containerColor = visuals.cardBackground,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Text(
+                        text = label,
+                        color = visuals.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
         if (showProviderGuide) {
             Column(
@@ -523,125 +674,134 @@ private fun BitEmptyState(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .background(visuals.cardBackground)
-                    .border(
-                        1.dp,
-                        visuals.accent.copy(alpha = 0.35f),
-                        RoundedCornerShape(18.dp)
-                    )
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = stringResource(R.string.bit_provider_guide_title),
                     color = visuals.textPrimary,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = stringResource(R.string.bit_provider_guide_detail),
                     color = visuals.textSecondary,
                     fontSize = 11.5.sp,
-                    lineHeight = 17.sp
+                    lineHeight = 17.sp,
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(visuals.accent)
-                        .clickable(onClick = onConfigureAi),
-                    contentAlignment = Alignment.Center
+                BitPressPill(
+                    onClick = onConfigureAi,
+                    containerColor = visuals.accentDeep,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.height(34.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.bit_provider_guide_action),
-                        color = visuals.onAccent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                        color = visuals.hudText,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
         }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(visuals.cardBackground)
-                .border(1.dp, visuals.stroke, RoundedCornerShape(18.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            BitCapabilityRow(
-                icon = Icons.Rounded.PlayArrow,
-                title = stringResource(R.string.bit_capability_playback_title),
-                detail = stringResource(R.string.bit_capability_playback_detail)
-            )
-            BitCapabilityRow(
-                icon = Icons.Rounded.MusicNote,
-                title = stringResource(R.string.bit_capability_library_title),
-                detail = stringResource(R.string.bit_capability_library_detail)
-            )
-            BitCapabilityRow(
-                icon = Icons.Rounded.Extension,
-                title = stringResource(R.string.bit_capability_plugin_title),
-                detail = stringResource(R.string.bit_capability_plugin_detail)
-            )
-            BitCapabilityRow(
-                icon = Icons.Rounded.Home,
-                title = stringResource(R.string.bit_capability_nav_title),
-                detail = stringResource(R.string.bit_capability_nav_detail)
-            )
-        }
-        BitSuggestionChips(
-            suggestions = suggestions,
-            onSuggestion = onSuggestion
-        )
     }
 }
 
 @Composable
-private fun BitCapabilityRow(
-    icon: ImageVector,
-    title: String,
-    detail: String
+private fun BitMessageRow(
+    message: BitMessage,
+    onAction: (BitCardAction) -> Unit,
+    onPlaySong: (BitSongRef) -> Unit,
 ) {
+    if (message.role == BitRole.USER) {
+        val visuals = LocalBitVisuals.current
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val maxBubbleWidth = maxWidth * 0.82f
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Text(
+                    text = message.cards.firstOrNull()?.text.orEmpty(),
+                    color = visuals.textPrimary,
+                    fontSize = 14.5.sp,
+                    lineHeight = 22.sp,
+                    modifier = Modifier
+                        .widthIn(max = maxBubbleWidth)
+                        .clip(
+                            RoundedCornerShape(
+                                topStart = 22.dp,
+                                topEnd = 22.dp,
+                                bottomEnd = 6.dp,
+                                bottomStart = 22.dp,
+                            )
+                        )
+                        .background(visuals.cardElevated)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+    } else {
+        val visuals = LocalBitVisuals.current
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            BitReplyMark(modifier = Modifier.padding(top = 2.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                message.cards.forEach { card ->
+                    BitCardView(
+                        card = card,
+                        onAction = onAction,
+                        onPlaySong = onPlaySong,
+                    )
+                }
+                if (message.state == BitMessageState.STOPPED) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Stop,
+                            contentDescription = null,
+                            tint = visuals.warning,
+                            modifier = Modifier.size(11.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.bit_status_stopped),
+                            color = visuals.warning,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 24dp 翡翠圆形四角星标识。 */
+@Composable
+private fun BitReplyMark(modifier: Modifier = Modifier) {
     val visuals = LocalBitVisuals.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(visuals.accent.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = visuals.accent,
-                modifier = Modifier.size(15.dp)
-            )
+    Canvas(modifier = modifier.size(24.dp)) {
+        val radius = size.minDimension / 2f
+        drawCircle(color = visuals.accent, radius = radius, center = center)
+        val outer = radius * 0.56f
+        val inner = outer * 0.30f
+        val path = Path()
+        for (i in 0 until 8) {
+            val angle = -PI / 2 + i * PI / 4
+            val r = if (i % 2 == 0) outer else inner
+            val x = center.x + (cos(angle) * r).toFloat()
+            val y = center.y + (sin(angle) * r).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
-            Text(
-                text = title,
-                color = visuals.textPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = detail,
-                color = visuals.textSecondary,
-                fontSize = 10.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        path.close()
+        drawPath(path, color = visuals.onAccent)
     }
 }
 

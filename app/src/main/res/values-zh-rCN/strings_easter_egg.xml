@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="easter_egg_rickroll_channel_name">像素安全卫士</string>
+    <string name="easter_egg_rickroll_channel_desc">播放特定歌曲时的防诈骗提醒彩蛋</string>
+    <string name="easter_egg_rickroll_title">像素安全卫士</string>
+    <string name="easter_egg_rickroll_text">提醒你，你可能正在遭受诈骗…………</string>
+    <string name="easter_egg_rickroll_big_text">像素安全卫士提醒你，你可能正在遭受诈骗…………\n\n为了证明这只是一个恶作剧，附上 Never Gonna Give You Up 索尼音乐官方 MV：\nhttps://www.bilibili.com/video/BV1GJ411x7h7</string>
+    <string name="easter_egg_rickroll_action">去 B 站看 MV</string>
+</resources>

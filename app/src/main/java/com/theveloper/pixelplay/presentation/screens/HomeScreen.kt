@@ -509,6 +509,11 @@ fun HomeScreen(
     val bitConsent by bitHost.consentStore.state.collectAsStateWithLifecycle(
         initialValue = BitConsentState()
     )
+    val bitSessionState by bitHost.session.state.collectAsStateWithLifecycle()
+    val bitDanceEnabled by bitHost.playbackExtrasPreferences.bitDanceEnabled
+        .collectAsStateWithLifecycle(initialValue = true)
+    val bitAudioEnergy by bitHost.dualPlayerEngine.bitDanceEnergy
+        .collectAsStateWithLifecycle(initialValue = 0f)
     val homeCardOrder by settingsViewModel.homeCardOrder.collectAsStateWithLifecycle()
     val defaultHomeCardOrder = listOf(
         "banner", "bit", "discover", "pinned", "continue_listening", "daily_recommend", "for_you", "today_trending", "today_hot",
@@ -753,8 +758,17 @@ fun HomeScreen(
             )
 
             "bit" -> BitEntryCard(
-                mood = if (isPlaying) BitMood.GROOVE else BitMood.IDLE,
+                mood = com.theveloper.pixelplay.presentation.bit.bitMoodForSession(
+                    taskState = bitSessionState.taskState,
+                    inputText = bitSessionState.inputText,
+                    runningStepTitle = bitSessionState.runningStepTitle,
+                    isPlaying = isPlaying,
+                    danceEnabled = bitDanceEnabled,
+                ),
                 controller = bitController,
+                danceEnabled = bitDanceEnabled,
+                danceBpm = 96f,
+                audioEnergy = if (isPlaying) bitAudioEnergy else 0f,
                 onOpenDialog = { navController.navigateSafely(Screen.Bit.route) },
                 onQuickPrompt = { prompt ->
                     BitPromptRelay.request(prompt)

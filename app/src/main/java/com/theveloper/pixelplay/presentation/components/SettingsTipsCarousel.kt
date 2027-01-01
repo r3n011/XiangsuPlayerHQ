@@ -3,7 +3,9 @@ package com.theveloper.pixelplay.presentation.components
 import com.theveloper.pixelplay.utils.AppLocaleManager
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -266,22 +269,39 @@ fun SettingsTipsCarousel(
             }
         }
 
-        // 指示点
+        // M3E 胶囊指示点：固定 6dp 高度并垂直居中，选中只横向伸长，圆心不会下移
         Row(
-            modifier = Modifier.padding(top = 8.dp),
-            horizontalArrangement = Arrangement.Center
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .height(6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             repeat(itemsCount) { i ->
                 val selected = i == pagerState.currentPage
+                val dotWidth by animateDpAsState(
+                    targetValue = if (selected) 18.dp else 6.dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "settingsTipDotWidth"
+                )
+                val dotColor by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                    },
+                    label = "settingsTipDotColor"
+                )
                 Box(
-                    Modifier
+                    modifier = Modifier
                         .padding(horizontal = 3.dp)
-                        .size(if (selected) 8.dp else 6.dp)
+                        .height(6.dp)
+                        .width(dotWidth)
                         .clip(CircleShape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                        )
+                        .background(dotColor)
                 )
             }
         }

@@ -46,6 +46,13 @@ class DeviceEqViewModel @Inject constructor(
 
     init {
         manager.start()
+        manager.refreshConnectedDevices()
+    }
+
+    /** Forces a device rescan when the Device EQ screen becomes visible. */
+    fun refresh() {
+        manager.start()
+        manager.refreshConnectedDevices()
     }
 
     fun setPreset(profile: AudioDeviceEqProfile, presetName: String?) {

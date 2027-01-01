@@ -88,6 +88,8 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
     onQueueDrag: (Float) -> Unit,
     onQueueRelease: (Float, Float) -> Unit,
     onShowCastClicked: () -> Unit,
+    /** 点击播放器的「播放来源」头，跳回专辑 / 歌手 / 歌单等来源页 */
+    onQueueSourceClick: (com.theveloper.pixelplay.presentation.viewmodel.PlaybackQueueSource) -> Unit = {},
     /** 播放器右下角省略号：打开歌曲信息 */
     onShowSongInfo: () -> Unit = {},
     navBarStyle: String = NavBarStyle.DEFAULT
@@ -358,6 +360,7 @@ internal fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     onQueueDrag = onQueueDrag,
                     onQueueRelease = onQueueRelease,
                     onShowCastClicked = onShowCastClicked,
+                    onQueueSourceClick = onQueueSourceClick,
                     onShuffleToggle = onShuffleToggle,
                     onRepeatToggle = onRepeatToggle,
                     onFavoriteToggle = onFavoriteToggle,

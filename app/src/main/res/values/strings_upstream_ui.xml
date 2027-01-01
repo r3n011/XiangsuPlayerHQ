@@ -2,6 +2,7 @@
 <resources>
     <string name="artist_page_collapse_all_albums">Collapse all</string>
     <string name="artist_page_expand_all_albums">Expand all</string>
+    <string name="cloud_album_download">Download album</string>
     <string name="cloud_album_remove_downloads">Remove downloads</string>
     <string name="cloud_playlist_download">Download playlist</string>
     <string name="detail_hero_add_to_playlist">Add to playlist</string>

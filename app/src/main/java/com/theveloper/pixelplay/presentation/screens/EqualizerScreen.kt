@@ -135,6 +135,7 @@ fun EqualizerScreen(
         }
     }
 
+    if (!showAdvancedAudio && !showHeadphoneCorrection && !showDeviceEq) {
     Box(Modifier.fillMaxSize()) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
@@ -212,7 +213,7 @@ fun EqualizerScreen(
                 Spacer(Modifier.height(SegmentedRowGap))
                 AdvancedAudioRow(
                     active = state.sound.advanced,
-                    onClick = { openSheet = OpenSheet.ADVANCED },
+                    onClick = { showAdvancedAudio = true },
                 )
                 Spacer(Modifier.height(SegmentedRowGap))
                 DeviceEqRow(onClick = { showDeviceEq = true })
@@ -237,6 +238,7 @@ fun EqualizerScreen(
             onDismiss = { openSheet = null },
         )
         OpenSheet.ADVANCED, null -> Unit
+    }
     }
     }
 
@@ -282,18 +284,33 @@ fun EqualizerScreen(
         )
     }
     if (showAdvancedAudio) {
-        com.theveloper.pixelplay.presentation.equalizer.AdvancedAudioScreen(
-            onBack = { showAdvancedAudio = false },
-            onOpenHeadphoneCorrection = { showHeadphoneCorrection = true },
-        )
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            com.theveloper.pixelplay.presentation.equalizer.AdvancedAudioScreen(
+                onBack = { showAdvancedAudio = false },
+                onOpenHeadphoneCorrection = { showHeadphoneCorrection = true },
+            )
+        }
     }
     if (showHeadphoneCorrection) {
-        com.theveloper.pixelplay.presentation.equalizer.HeadphoneCorrectionScreen(
-            onBack = { showHeadphoneCorrection = false },
-        )
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            com.theveloper.pixelplay.presentation.equalizer.HeadphoneCorrectionScreen(
+                onBack = { showHeadphoneCorrection = false },
+            )
+        }
     }
     if (showDeviceEq) {
-        DeviceEqScreen(onBack = { showDeviceEq = false })
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            DeviceEqScreen(onBack = { showDeviceEq = false })
+        }
     }
 
 }

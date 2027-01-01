@@ -259,8 +259,8 @@ private fun AnnualReportWebView(
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
-                        // 网易样式年度回顾（assets/annual2027）在注入 HTML 时已带入本地 JSON，
-                        // 页面自己根据数据决定展示哪些章节；这里只需要收起进度浮层。
+                        // 单文件报告（AnnualReport2027.html）在注入 HTML 时已带入本地 JSON，
+                        // 页面同步完成首屏渲染；这里收起进度浮层。
                         appliedJson = jsonRef
                         loadProgress = 100
                         view?.postDelayed({ pageRendered = true }, 420L)
@@ -308,12 +308,11 @@ private fun AnnualReportWebView(
             }
         },
         update = { web ->
-            // AI 文案回填后同步给页面变量；网易样式报告首次加载时已读取，重新进入会使用最新数据。
+            // AI 文案回填后重新调用页面自带的 renderReport；首次加载由页面 boot 读取注入的 __REPORT__。
             val latest = jsonRef
             if (latest != appliedJson) {
                 appliedJson = latest
-                val safeJson = latest.replace("</", "<\\/")
-                web.evaluateJavascript("window.__PP_LOCAL_REPORT__=$safeJson;", null)
+                web.evaluateJavascript(renderReportScript(latest), null)
             }
         }
     )
@@ -435,10 +434,14 @@ private fun serveReportAssetFile(context: Context, rel: String): WebResourceResp
     }
 }
 
-/** 网易样式年度回顾（本地播放数据版）：HTML 内直接注入 AnnualReportPayload。 */
+/**
+ * 年度回顾：使用完全离线、自带 window.renderReport 的 AnnualReport2027.html。
+ * 之前的网易复刻页依赖大量分包脚本 / 本地 API 拦截 / blob XHR，在部分 Android WebView
+ * 上会停在空白页；这里改回单文件渲染，AI 文案更新继续调用 window.renderReport。
+ */
 private fun buildReportHtml(context: Context, json: String): String {
     val raw = runCatching {
-        context.assets.open("$REPORT_ASSET_DIR/index.html").bufferedReader().use { it.readText() }
+        context.assets.open("AnnualReport2027.html").bufferedReader().use { it.readText() }
     }.getOrElse {
         return "<html><body style='background:#F7F0E7;color:#4A4038;padding:40px'>年度回顾资源缺失</body></html>"
     }

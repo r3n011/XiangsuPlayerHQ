@@ -2165,9 +2165,7 @@ fun QueuePlaylistSongItem(
                 .graphicsLayer {
                     translationX = currentOffsetPx
                     shadowElevation = if (isDragging) 4.dp.toPx() else 0f
-                }
-                .then(dismissGestureModifier)
-                .clickable(enabled = currentOffsetPx == 0f, onClick = onClick),
+                },
             shape = rowShape,
             color = colors.surfaceContainerLowest,
             tonalElevation = 0.dp,
@@ -2181,43 +2179,53 @@ fun QueuePlaylistSongItem(
                     Box(Modifier.padding(start = 2.dp)) { dragHandle() }
                 }
                 Spacer(Modifier.width(if (isDragHandleVisible) 6.dp else 12.dp))
-                SmartImage(
-                    model = song.albumArtUriString,
-                    contentDescription = song.title,
-                    shape = RoundedCornerShape(artCorner.coerceAtLeast(0.dp)),
-                    targetSize = Size(126, 126),
-                    modifier = Modifier.size(42.dp)
-                )
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = song.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = if (isCurrentSong) colors.primary else colors.onSurface,
-                        fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Normal,
-                        style = MaterialTheme.typography.bodyLarge
+                // 点击与滑动删除只挂在主体内容区：左侧拖拽把手不在任何 clickable /
+                // horizontalDrag pointerInput 的子树里，避免手势被父级抢占。
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(dismissGestureModifier)
+                        .clickable(enabled = currentOffsetPx == 0f, onClick = onClick),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SmartImage(
+                        model = song.albumArtUriString,
+                        contentDescription = song.title,
+                        shape = RoundedCornerShape(artCorner.coerceAtLeast(0.dp)),
+                        targetSize = Size(126, 126),
+                        modifier = Modifier.size(42.dp)
                     )
-                    val artistColor = if (isCurrentSong) colors.primary.copy(alpha = 0.8f) else colors.onSurfaceVariant
-                    Text(
-                        text = song.displayArtist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = artistColor
-                    )
-                }
-                if (isCurrentSong && isPlaying != null) {
-                    PlayingEqIcon(
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .size(width = 18.dp, height = 16.dp),
-                        color = colors.secondary,
-                        isPlaying = isPlaying
-                    )
-                    Spacer(Modifier.width(4.dp))
-                } else {
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = song.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (isCurrentSong) colors.primary else colors.onSurface,
+                            fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Normal,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        val artistColor = if (isCurrentSong) colors.primary.copy(alpha = 0.8f) else colors.onSurfaceVariant
+                        Text(
+                            text = song.displayArtist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = artistColor
+                        )
+                    }
+                    if (isCurrentSong && isPlaying != null) {
+                        PlayingEqIcon(
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .size(width = 18.dp, height = 16.dp),
+                            color = colors.secondary,
+                            isPlaying = isPlaying
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    } else {
+                        Spacer(Modifier.width(8.dp))
+                    }
                 }
                 if (isFromPlaylist) {
                     FilledIconButton(

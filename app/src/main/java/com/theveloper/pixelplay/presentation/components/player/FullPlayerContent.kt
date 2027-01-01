@@ -41,6 +41,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.theveloper.pixelplay.presentation.components.pressMorphClip
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.toggleable
@@ -245,6 +248,7 @@ import com.theveloper.pixelplay.presentation.components.subcomps.PlayingEqIcon
 import com.theveloper.pixelplay.presentation.viewmodel.LyricsSearchUiState
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerSheetState
 import com.theveloper.pixelplay.presentation.viewmodel.RadioViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.PlaybackQueueSource
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.AutoEqViewModel
 import com.theveloper.pixelplay.data.autoeq.AutoEQProfile
@@ -398,6 +402,8 @@ fun FullPlayerContent(
     onSpeedSet: (Float) -> Unit = {},
     /** 右下角省略号：打开歌曲信息卡片 */
     onShowSongInfo: () -> Unit = {},
+    /** 点击「播放来源」跳回队列来源页（专辑 / 歌手 / 歌单 / 文件夹 / 流派） */
+    onQueueSourceClick: (PlaybackQueueSource) -> Unit = {},
 ) {
     val isExpanded by remember(expansionFractionProvider) {
         derivedStateOf { expansionFractionProvider() > 0.35f }
@@ -424,6 +430,20 @@ fun FullPlayerContent(
     }
 
     val song = currentSong ?: retainedSong ?: return // Keep the player visible while transitioning
+    val queueOrigin by playerViewModel.queueOrigin.collectAsStateWithLifecycle()
+    val resolvedQueueSource = remember(
+        queueOrigin,
+        currentQueueSourceName,
+        currentPlaybackQueue,
+        currentSong,
+    ) {
+        resolveQueueSource(
+            queueName = queueOrigin.name.ifBlank { currentQueueSourceName },
+            recordedSource = queueOrigin.source,
+            queue = currentPlaybackQueue,
+            currentSong = currentSong,
+        )
+    }
     // 广播电台实时流：隐藏进度条、上一首/下一首、随机/循环、歌词、评论、下载等不可用功能
     val isRadioPlayback = song.id.startsWith("radio://")
     var showSongInfoBottomSheet by remember { mutableStateOf(false) }
@@ -1434,20 +1454,24 @@ fun FullPlayerContent(
                                                 stringResource(R.string.setcat_now_playing)
                                             }
                                     }
-                                    val sourceName = currentQueueSourceName.trim()
-                                    val showSource = sourceStatus.phase ==
-                                        com.theveloper.pixelplay.data.playback.SourceResolvePhase.IDLE &&
-                                        !isRoamingMode &&
-                                        sourceName.isNotEmpty() &&
-                                        sourceName != "None" &&
-                                        sourceName != "Current Context"
+                                    val sourceIdle = sourceStatus.phase ==
+                                        com.theveloper.pixelplay.data.playback.SourceResolvePhase.IDLE
                                     val topContentColor = LocalMaterialTheme.current.onPrimaryContainer
+                                    val headerSource = if (sourceIdle && !isRoamingMode) {
+                                        resolvedQueueSource
+                                    } else {
+                                        QueueSource(label = null, target = null)
+                                    }
+                                    val sourceTarget = resolvedQueueSource.target
+                                        .takeIf { sourceIdle && !isRoamingMode }
                                     PlayingFromHeader(
-                                        sourceName = sourceName,
-                                        statusText = statusText,
-                                        showSource = showSource,
+                                        source = headerSource,
+                                        fallbackTitle = statusText,
                                         contentColor = topContentColor,
-                                        secondaryContentColor = topContentColor.copy(alpha = 0.72f),
+                                        secondaryContentColor = topContentColor.copy(alpha = 0.85f),
+                                        onClick = sourceTarget?.let { target ->
+                                            { onQueueSourceClick(target) }
+                                        },
                                     )
 
                                     if (currentSong != null && (currentSong.telegramChatId != null || currentSong.contentUriString.startsWith("telegram:"))) {
@@ -1495,16 +1519,11 @@ fun FullPlayerContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // ⚡ lite（no-gms）没有投屏能力（CastContext 不可用，CastStateHolder
-                            //    在 lite 上是空转），而下方的 UnifiedPlayerCastLayer 也按
-                            //    GMS 门控不渲染 sheet —— 旧实现只门了 sheet 没门按钮，
-                            //    lite 用户点投放 = 完全没反应（真机复现）。lite 下隐藏按钮，
-                            //    播放列表按钮顺带补上左侧全圆角。
+                            // 对齐上游：输出设备胶囊（本机 / 蓝牙 / 有线 / 投屏）常驻显示；
+                            // 点击打开输出/投放面板，按下时圆角由全圆平滑收缩到 16dp。
                             val castEnabled = com.theveloper.pixelplay.BuildConfig.GMS_ENABLED
                             val isBluetoothActive =
                                 isBluetoothEnabled && !bluetoothName.isNullOrEmpty() && !isRemotePlaybackActive && !isCastConnecting
-                            // Always show a rough current output source (cast / Bluetooth / wired / USB / this phone).
-                            val showCastLabel = true
                             val castButtonLabel = when {
                                 isCastConnecting -> stringResource(R.string.presentation_batch_g_player_connecting)
                                 isRemotePlaybackActive -> selectedRouteName ?: approximateAudioOutput.label
@@ -1516,20 +1535,9 @@ fun FullPlayerContent(
                                 isBluetoothActive -> painterResource(R.drawable.rounded_bluetooth_24)
                                 else -> painterResource(R.drawable.rounded_mobile_speaker_24)
                             }
-                            val castCornersExpanded = 50.dp
-                            val castCornersCompact = 6.dp
-                            val castTopStart = castCornersExpanded
-                            val castTopEnd by animateDpAsState(
-                                targetValue = if (showCastLabel) castCornersExpanded else castCornersCompact,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-                            )
-                            val castBottomStart = castCornersExpanded
-                            val castBottomEnd by animateDpAsState(
-                                targetValue = if (showCastLabel) castCornersExpanded else castCornersCompact,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-                            )
                             val castContainerColor = playerOnAccentColor.copy(alpha = 0.7f)
-                            if (castEnabled) Box(
+                            val outputInteraction = remember { MutableInteractionSource() }
+                            Box(
                                 modifier = Modifier
                                     .height(42.dp)
                                     .align(Alignment.CenterVertically)
@@ -1539,115 +1547,95 @@ fun FullPlayerContent(
                                             stiffness = Spring.StiffnessLow
                                         )
                                     )
-                                    .widthIn(
-                                        min = 50.dp,
-                                        max = if (showCastLabel) 190.dp else 58.dp
-                                    )
-                                    .clip(
-                                        RoundedCornerShape(
-                                            topStart = castTopStart.coerceAtLeast(0.dp),
-                                            topEnd = castTopEnd.coerceAtLeast(0.dp),
-                                            bottomStart = castBottomStart.coerceAtLeast(0.dp),
-                                            bottomEnd = castBottomEnd.coerceAtLeast(0.dp)
+                                    .widthIn(min = 50.dp, max = 190.dp)
+                                    .semantics {
+                                        contentDescription = context.getString(
+                                            R.string.player_output_chip_cd,
+                                            castButtonLabel
                                         )
+                                    }
+                                    .pressMorphClip(
+                                        interactionSource = outputInteraction,
+                                        restCorner = 50.dp,
+                                        pressedCorner = 16.dp
                                     )
                                     .background(castContainerColor)
-                                    .clickable { onShowCastClicked() },
+                                    .clickable(
+                                        interactionSource = outputInteraction,
+                                        indication = LocalIndication.current,
+                                        onClickLabel = stringResource(R.string.player_audio_output_title),
+                                        onClick = { onShowCastClicked() }
+                                    ),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .padding(start = 14.dp),
+                                    modifier = Modifier.padding(start = 10.dp, end = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Start
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
                                         painter = castIconPainter,
-                                        contentDescription = when {
-                                            isCastConnecting || isRemotePlaybackActive -> stringResource(R.string.presentation_batch_g_player_cd_cast)
-                                            isBluetoothActive -> stringResource(R.string.presentation_batch_g_player_cd_bluetooth)
-                                            else -> stringResource(R.string.presentation_batch_g_player_cd_local_playback)
-                                        },
-                                        tint = playerAccentColor
+                                        contentDescription = null,
+                                        tint = playerAccentColor,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    AnimatedVisibility(visible = showCastLabel) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Spacer(Modifier.width(8.dp))
-                                            AnimatedContent(
-                                                targetState = castButtonLabel,
-                                                transitionSpec = {
-                                                    fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(120))
-                                                },
-                                                label = "castButtonLabel"
-                                            ) { label ->
-                                                Row(
-                                                    modifier = Modifier.padding(end = 16.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                                ) {
-                                                    Text(
-                                                        text = label,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = playerAccentColor,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f, fill = false)
-                                                    )
-                                                    AnimatedVisibility(visible = isCastConnecting) {
-                                                        CircularProgressIndicator(
-                                                            modifier = Modifier
-                                                                .size(14.dp),
-                                                            strokeWidth = 2.dp,
-                                                            color = playerAccentColor
-                                                        )
-                                                    }
-                                                    if (isRemotePlaybackActive && !isCastConnecting) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(8.dp)
-                                                                .clip(CircleShape)
-                                                                .background(LocalMaterialTheme.current.onTertiaryContainer)
-                                                        )
-                                                    }
-                                                }
+                                    AnimatedContent(
+                                        targetState = castButtonLabel,
+                                        transitionSpec = {
+                                            fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(120))
+                                        },
+                                        label = "castButtonLabel"
+                                    ) { label ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = playerAccentColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (isCastConnecting) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(14.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = playerAccentColor
+                                                )
+                                            }
+                                            if (isRemotePlaybackActive && !isCastConnecting) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(LocalMaterialTheme.current.onTertiaryContainer)
+                                                )
                                             }
                                         }
                                     }
                                 }
                             }
 
-                            if (!castEnabled) {
-                                Box(
-                                    modifier = Modifier
-                                        .height(42.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(playerOnAccentColor.copy(alpha = 0.7f))
-                                        .padding(horizontal = 2.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    ApproximateOutputChip(
-                                        output = approximateAudioOutput,
-                                        containerColor = Color.Transparent,
-                                        contentColor = playerAccentColor,
-                                    )
-                                }
-                            }
-
                             // Queue Button（广播电台播放时不显示：实时流没有播放列表）
+                            // 与输出胶囊一致：静息为全圆角胶囊，按下时圆角平滑收缩到 12dp。
                             if (!isRadioPlayback) {
+                                val queueInteraction = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
                                         .size(height = 42.dp, width = 50.dp)
-                                        .clip(
-                                            RoundedCornerShape(
-                                                topStart = 6.dp,
-                                                topEnd = 50.dp,
-                                                bottomStart = 6.dp,
-                                                bottomEnd = 50.dp
-                                            )
+                                        .pressMorphClip(
+                                            interactionSource = queueInteraction,
+                                            restCorner = 50.dp,
+                                            pressedCorner = 12.dp
                                         )
                                         .background(playerOnAccentColor.copy(alpha = 0.7f))
-                                        .clickable {
+                                        .clickable(
+                                            interactionSource = queueInteraction,
+                                            indication = LocalIndication.current
+                                        ) {
                                             showSongInfoBottomSheet = true
                                             onShowQueueClicked()
                                         },

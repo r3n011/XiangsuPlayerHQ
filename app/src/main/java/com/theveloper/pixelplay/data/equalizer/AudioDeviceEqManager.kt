@@ -129,6 +129,13 @@ class AudioDeviceEqManager @Inject constructor(
         }
     }
 
+    /** Re-scans and records all currently connected external outputs. */
+    fun refreshConnectedDevices() {
+        appScope.launch {
+            syncDevices(notifyOnChange = false, forceApply = true)
+        }
+    }
+
     private suspend fun syncDevices(notifyOnChange: Boolean, forceApply: Boolean) {
         syncMutex.withLock {
             runCatching {

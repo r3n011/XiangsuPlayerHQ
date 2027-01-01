@@ -18,6 +18,17 @@ class BitActionRegistry @Inject constructor(
     private var snapshot: Map<String, BitAction> = emptyMap()
     private var orderedIds: List<String> = emptyList()
 
+    /**
+     * 保留兼容入口：设置页能力卡片仅用于展示/交互反馈，不再停用真实动作。
+     * 之前停用的分类会持久化并导致 Bit 无法执行大量操作，现在统一恢复为全部可用。
+     */
+    fun setDisabledCategories(@Suppress("UNUSED_PARAMETER") categories: Set<BitActionCategory>) {
+        // Intentionally no-op.
+    }
+
+    /** 分类当前是否启用（全部能力始终启用）。 */
+    fun isCategoryEnabled(@Suppress("UNUSED_PARAMETER") category: BitActionCategory): Boolean = true
+
     /** 当前动作快照。 */
     val allActions: List<BitAction>
         get() = orderedIds.mapNotNull { snapshot[it] }
@@ -54,6 +65,13 @@ class BitActionRegistry @Inject constructor(
             if (count <= 0) null else category to count
         }
     }
+
+    /** 当前可执行动作数量（所有分类始终启用）。 */
+    val enabledActionCount: Int
+        get() = actionCount
+
+    /** 当前可执行动作分类统计。 */
+    fun enabledCategorySummary(): List<Pair<BitActionCategory, Int>> = categorySummary()
 
     /** 生成给模型的完整工具清单。 */
     fun promptCatalog(): String {

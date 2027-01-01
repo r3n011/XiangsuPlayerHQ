@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bit_chat_mode_music">音乐模式</string>
+    <string name="bit_chat_mode_library">曲库分析</string>
+    <string name="bit_chat_mode_tags">标签修复</string>
+    <string name="bit_chat_mode_toggle_cd">切换模式</string>
+    <string name="bit_chat_new">新对话</string>
+    <string name="bit_chat_dance">跟随歌曲跟跳</string>
+    <string name="bit_chat_welcome_title">你好，我是 Bit</string>
+    <string name="bit_chat_welcome_subtitle_playing">正在听《%1$s》，想怎么接着放？</string>
+    <string name="bit_chat_welcome_subtitle_idle">想听点什么？</string>
+    <string name="bit_chat_quick_continue">同频续播</string>
+    <string name="bit_chat_quick_similar">搜相似歌曲</string>
+    <string name="bit_chat_quick_queue">评估队列连贯度</string>
+    <string name="bit_chat_quick_tags">补全 FLAC 标签</string>
+    <string name="bit_chat_placeholder">问问 Bit…</string>
+    <string name="bit_chat_context_song">♪ %1$s · %2$s</string>
+    <string name="bit_chat_context_none">♪ 当前歌曲</string>
+    <string name="bit_chat_listen">语音聆听</string>
+    <string name="bit_chat_play_all">播放全部</string>
+    <string name="bit_chat_prompt_continue">根据我现在听的歌曲，帮我续播一组同频歌单</string>
+    <string name="bit_chat_prompt_similar">帮我找和当前歌曲风格相似的歌</string>
+    <string name="bit_chat_prompt_queue">帮我评估当前播放队列的连贯性与 BPM 过渡</string>
+    <string name="bit_chat_prompt_tags">帮我补全曲库里缺失的 FLAC 标签</string>
+</resources>

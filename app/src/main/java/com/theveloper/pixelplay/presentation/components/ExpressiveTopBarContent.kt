@@ -72,16 +72,19 @@ fun ExpressiveTopBarContent(
     // ⚡ 收起态标题胶囊：collapseFraction 后段在标题背后淡入一个胶囊底（毛玻璃顶栏样式用）
     collapsedTitleCapsule: Boolean = false,
     // ⚡ 标题只在收起后出现（展开态交给页面自己的大标题，避免同一书名显示两遍）
-    titleOnlyWhenCollapsed: Boolean = false
+    titleOnlyWhenCollapsed: Boolean = false,
+    // 上游详情页的 docking hero 自己控制标题/副标题透明度，避免与 hero 标题同时出现
+    titleAlphaOverride: (() -> Float)? = null,
+    subtitleAlphaOverride: (() -> Float)? = null
 ) {
     val clampedFraction = collapseFraction.coerceIn(0f, 1f)
     val titleScale = lerp(titleScaleRange.first, titleScaleRange.second, clampedFraction)
-    val titleAlpha = if (titleOnlyWhenCollapsed) clampedFraction else 1f
+    val titleAlpha = titleAlphaOverride?.invoke() ?: if (titleOnlyWhenCollapsed) clampedFraction else 1f
     val titlePaddingStart = lerp(expandedTitleStartPadding, collapsedTitleStartPadding, clampedFraction)
     val titlePaddingEnd = lerp(expandedTitleEndPadding, collapsedTitleEndPadding, clampedFraction)
     val titleVerticalBiasTarget = collapsedTitleVerticalBias
     val titleContainerHeight = lerp(containerHeightRange.first, containerHeightRange.second, clampedFraction)
-    val subtitleAlpha = if (fadeSubtitleOnCollapse) 1f - clampedFraction else 1f
+    val subtitleAlpha = subtitleAlphaOverride?.invoke() ?: if (fadeSubtitleOnCollapse) 1f - clampedFraction else 1f
     val subtitleMaxLines = if (clampedFraction < 0.5f) expandedSubtitleMaxLines else collapsedSubtitleMaxLines
     // ⚡ 胶囊淡入：收起最后 45% 行程内出现（0.55→1.0），带轻微下坠回正（ease-out）
     val capsuleRaw = ((clampedFraction - 0.55f) / 0.45f).coerceIn(0f, 1f)

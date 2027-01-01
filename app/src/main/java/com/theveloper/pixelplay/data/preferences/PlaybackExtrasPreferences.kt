@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.theveloper.pixelplay.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -177,6 +178,8 @@ class PlaybackExtrasPreferences @Inject constructor(
         val AUTOPLAY_ON_SKIP = booleanPreferencesKey("autoplay_on_skip")
         val PREVIOUS_BUTTON_BEHAVIOR = stringPreferencesKey("previous_button_behavior")
         val CHAPTER_SKIP = booleanPreferencesKey("chapter_skip_enabled")
+        val BIT_DANCE_ENABLED = booleanPreferencesKey("bit_dance_enabled")
+        val BIT_DISABLED_CATEGORIES = stringSetPreferencesKey("bit_disabled_categories")
     }
 
     val miniPlayerSwipeToSkip: Flow<Boolean> = dataStore.data.map { it[Keys.MINI_PLAYER_SWIPE_TO_SKIP] ?: true }
@@ -192,6 +195,10 @@ class PlaybackExtrasPreferences @Inject constructor(
         PreviousButtonBehavior.fromStorageKey(it[Keys.PREVIOUS_BUTTON_BEHAVIOR])
     }
     val chapterSkipEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.CHAPTER_SKIP] ?: true }
+    val bitDanceEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.BIT_DANCE_ENABLED] ?: true }
+    val bitDisabledCategories: Flow<Set<String>> = dataStore.data.map {
+        it[Keys.BIT_DISABLED_CATEGORIES] ?: emptySet()
+    }
 
     val keepScreenAwakeWhilePlaying: Flow<Boolean> = dataStore.data.map { it[Keys.KEEP_SCREEN_AWAKE] ?: false }
     val loudnessAnalysisEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.LOUDNESS_ANALYSIS] ?: false }
@@ -289,6 +296,11 @@ class PlaybackExtrasPreferences @Inject constructor(
     suspend fun setPreviousButtonBehavior(behavior: PreviousButtonBehavior) =
         dataStore.edit { it[Keys.PREVIOUS_BUTTON_BEHAVIOR] = behavior.storageKey }
     suspend fun setChapterSkipEnabled(enabled: Boolean) = put(Keys.CHAPTER_SKIP, enabled)
+    suspend fun setBitDanceEnabled(enabled: Boolean) = put(Keys.BIT_DANCE_ENABLED, enabled)
+    suspend fun setBitDisabledCategories(categories: Set<String>) = dataStore.edit {
+        if (categories.isEmpty()) it.remove(Keys.BIT_DISABLED_CATEGORIES)
+        else it[Keys.BIT_DISABLED_CATEGORIES] = categories
+    }
 
     private suspend fun <T> put(key: Preferences.Key<T>, value: T) {
         dataStore.edit { it[key] = value }

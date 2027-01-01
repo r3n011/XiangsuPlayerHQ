@@ -12,6 +12,7 @@
     <string name="device_eq_preset_none">No EQ preset configured</string>
     <string name="device_eq_preset_assigned">Auto-switch preset: %1$s</string>
     <string name="device_eq_auto_switch_cd">Auto switch when connected</string>
+    <string name="device_eq_delete_cd">Delete device record</string>
     <string name="device_eq_picker_title">Choose an EQ preset</string>
     <string name="device_eq_picker_hint">The selected preset is applied automatically when this device becomes the active output.</string>
     <string name="device_eq_picker_none">No auto switch</string>

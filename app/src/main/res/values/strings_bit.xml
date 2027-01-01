@@ -101,7 +101,9 @@
     <string name="bit_settings_capability_item">%1$d actions</string>
     <string name="bit_settings_show_all">Show all %1$d categories</string>
     <string name="bit_settings_collapse">Collapse</string>
-    <string name="bit_settings_section_session">Session</string>
+    <string name="bit_settings_section_session">Session &amp; behavior</string>
+    <string name="bit_settings_dance_title">Dance to the music</string>
+    <string name="bit_settings_dance_detail">Groove along to the beat while music is playing</string>
     <string name="bit_settings_clear">Clear conversation</string>
     <string name="bit_settings_clear_empty">No conversation yet</string>
     <string name="bit_settings_clear_count">%1$d messages</string>
