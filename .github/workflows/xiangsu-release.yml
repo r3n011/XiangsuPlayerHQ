@@ -1,0 +1,121 @@
+name: XiangsuPlayer Auto Package
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: xiangsu-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Ensure Android SDK platform 37
+        run: |
+          if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" >/dev/null || true
+          fi
+
+      - name: Prepare signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.XIANGSU_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.XIANGSU_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.XIANGSU_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.XIANGSU_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > vz-pixelplay.jks
+            printf 'storePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+          else
+            keytool -genkeypair -v -keystore vz-pixelplay.jks \
+              -alias xiangsu-ci -keyalg RSA -keysize 4096 -validity 10000 \
+              -storepass xiangsu-ci-pass -keypass xiangsu-ci-pass \
+              -dname "CN=XiangsuPlayer CI, OU=Dev, O=XiangsuPlayer, L=Local, C=CN"
+            printf 'storePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "xiangsu-ci-pass" "xiangsu-ci" "xiangsu-ci-pass" > keystore.properties
+          fi
+
+      - name: Build Full Release APKs
+        run: ./gradlew :app:assembleFullRelease --console=plain --no-daemon
+
+      - name: Collect APKs and checksums
+        id: meta
+        run: |
+          rm -rf ci-dist
+          mkdir -p ci-dist
+          cp app/build/outputs/apk/full/release/*.apk ci-dist/
+          cd ci-dist
+          sha256sum *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          VERSION=$(grep -E 'versionName = ' ../app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/' || echo unknown)
+          CODE=$(grep -E 'versionCode = ' ../app/build.gradle.kts | head -1 | sed -E 's/[^0-9]*([0-9]+).*/\1/' || echo 0)
+          if printf '%s %s' "$VERSION" "${{ github.ref_name }}" | grep -qiE 'alpha|beta|dev'; then
+            CHANNEL="alpha"
+          else
+            CHANNEL="stable"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## XiangsuPlayer ${CHANNEL} package"
+            echo ""
+            echo "- Version: \`${VERSION}\` (\`${CODE}\`)"
+            echo "- Channel: \`${CHANNEL}\`"
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Trigger: \`${{ github.event_name }}\`"
+            echo ""
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release APK artifacts
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: XiangsuPlayer-${{ steps.meta.outputs.channel }}-${{ steps.meta.outputs.version }}-${{ github.sha }}
+          path: |
+            ci-dist/*.apk
+            ci-dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Publish GitHub prerelease assets on tag
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          EXTRA_FLAGS=""
+          if [ "$CHANNEL" = "alpha" ]; then
+            EXTRA_FLAGS="--prerelease"
+          fi
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release upload "${{ github.ref_name }}" ci-dist/*.apk ci-dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "${{ github.ref_name }}" ci-dist/*.apk ci-dist/SHA256SUMS.txt \
+              --title "XiangsuPlayer ${{ github.ref_name }} (${CHANNEL})" $EXTRA_FLAGS --generate-notes
+          fi
