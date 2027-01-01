@@ -36,6 +36,8 @@
     <string name="presentation_batch_b_delete_playlist">删除播放列表</string>
     <string name="presentation_batch_b_set_default_transition">设为默认过渡效果</string>
     <string name="presentation_batch_b_export_playlist">导出播放列表</string>
+    <string name="presentation_batch_b_share_playlist_link">导出在线歌单链接</string>
+    <string name="presentation_batch_b_no_online_songs_to_share">该歌单没有在线歌曲可导出链接</string>
     <string name="presentation_batch_b_delete_playlist_confirm_title">删除播放列表？</string>
     <string name="presentation_batch_b_delete_playlist_confirm_body">确定要删除这个播放列表吗？</string>
     <string name="presentation_batch_b_rename_playlist_dialog_title">重命名播放列表</string>

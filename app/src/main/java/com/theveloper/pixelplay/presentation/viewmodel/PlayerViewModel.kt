@@ -8036,6 +8036,32 @@ class PlayerViewModel @Inject constructor(
         if (effectiveNeteaseId == null && lxSource == "wy") {
             effectiveNeteaseId = platformSongId?.toLongOrNull()?.takeIf { it > 0 }
         }
+        val normalizedLxSource = lxSource?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        val resolvedCloudSource = normalizedLxSource ?: when {
+            !bilibiliBvid.isNullOrBlank() -> "bilibili"
+            effectiveNeteaseId != null -> "wy"
+            contentUri.startsWith("kgaudio://") -> "kg"
+            contentUri.startsWith("kw://") -> "kw"
+            contentUri.startsWith("qq://") || contentUri.startsWith("qqmusic://") -> "tx"
+            contentUri.startsWith("bilibili://") -> "bilibili"
+            contentUri.startsWith("netease://") -> "wy"
+            contentUri.startsWith("cloud://lx/") -> runCatching {
+                val raw = contentUri.removePrefix("cloud://lx/")
+                val decoded = java.net.URLDecoder.decode(raw, "UTF-8")
+                org.json.JSONObject(decoded).optString("source").takeIf { it.isNotBlank() }
+            }.getOrNull()
+            else -> null
+        }
+        val resolvedSourceType = when (resolvedCloudSource) {
+            "wy", "netease" -> com.theveloper.pixelplay.data.database.SourceType.NETEASE
+            "tx", "qq", "qqmusic" -> com.theveloper.pixelplay.data.database.SourceType.QQMUSIC
+            "bilibili" -> com.theveloper.pixelplay.data.database.SourceType.BILIBILI
+            null -> com.theveloper.pixelplay.data.database.SourceType.fromContentUri(contentUri)
+            else -> com.theveloper.pixelplay.data.database.SourceType.CLOUD_LX
+        }
+        val resolvedCloudId = platformSongId?.takeIf { it.isNotBlank() }
+            ?: effectiveNeteaseId?.toString()
+            ?: id.takeIf { it.isNotBlank() && !it.startsWith("cloud://") }
         return Song(
             id = id,
             title = title.ifBlank { "Cloud Track" },
@@ -8051,7 +8077,10 @@ class PlayerViewModel @Inject constructor(
             bitrate = null,
             sampleRate = null,
             neteaseId = effectiveNeteaseId,
-            bilibiliBvid = bilibiliBvid?.takeIf { it.isNotBlank() }
+            bilibiliBvid = bilibiliBvid?.takeIf { it.isNotBlank() },
+            sourceType = resolvedSourceType,
+            cloudSource = resolvedCloudSource,
+            cloudId = resolvedCloudId
         )
     }
 

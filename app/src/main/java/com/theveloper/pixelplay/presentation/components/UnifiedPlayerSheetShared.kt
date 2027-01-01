@@ -338,23 +338,34 @@ internal fun MiniPlayerContentInternal(
                         gradientEdgeColor = primaryContainer,
                         canScroll = canScroll
                     )
-                    AutoScrollingText(
-                        text = if (isPreparingPlayback) AppLocaleManager.getString(R.string.ui_please_wait_a_moment) else song.displayArtist,
-                        style = artistStyle,
-                        gradientEdgeColor = primaryContainer,
-                        canScroll = canScroll
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AutoScrollingText(
+                            text = if (isPreparingPlayback) AppLocaleManager.getString(R.string.ui_please_wait_a_moment) else song.displayArtist,
+                            style = artistStyle,
+                            gradientEdgeColor = primaryContainer,
+                            canScroll = canScroll,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val platformBadge = com.theveloper.pixelplay.presentation.components.subcomps.resolvePlatformBadge(song)
+                        if (platformBadge != null) {
+                            Spacer(modifier = Modifier.width(5.dp))
+                            com.theveloper.pixelplay.presentation.components.subcomps.PlatformBadgeChip(badge = platformBadge)
+                        }
+                    }
                 }
-                // ⚡ 智能过渡进度：M3E 波浪进度条，位于歌名右侧、播放键左侧
-                //    （替代旧的在迷你条上/下方叠画的过渡丝带）
+                // ⚡ 智能过渡进度：用稳定的线性进度条；智能过渡结束时该节点会被移除，
+                //    Material3 Expressive 波浪进度条在动画/销毁切换时存在崩溃风险。
                 if (transitionMixState.mixing) {
                     val transitProgress = transitionMixState.progress.coerceIn(0f, 1f)
                     Spacer(modifier = Modifier.width(6.dp))
-                    LinearWavyProgressIndicator(
+                    LinearProgressIndicator(
                         progress = { transitProgress },
                         modifier = Modifier
                             .width(56.dp)
-                            .height(14.dp)
+                            .height(4.dp)
                             .semantics {
                                 contentDescription = "Transition progress"
                             },
@@ -612,31 +623,42 @@ private fun ExpressiveMiniPlayerContent(
                             canScroll = canScroll
                         )
                         if (isTablet) Spacer(modifier = Modifier.height(2.dp))
-                        AutoScrollingText(
-                            text = if (isPreparingPlayback) {
-                                AppLocaleManager.getString(R.string.ui_please_wait_a_moment)
-                            } else {
-                                song.displayArtist
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = if (isTablet) 12.sp else 13.sp,
-                                fontFamily = LocalAppFontFamily.current,
-                                color = scheme.onSurfaceVariant
-                            ),
-                            gradientEdgeColor = scheme.surfaceContainer,
-                            canScroll = canScroll
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AutoScrollingText(
+                                text = if (isPreparingPlayback) {
+                                    AppLocaleManager.getString(R.string.ui_please_wait_a_moment)
+                                } else {
+                                    song.displayArtist
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = if (isTablet) 12.sp else 13.sp,
+                                    fontFamily = LocalAppFontFamily.current,
+                                    color = scheme.onSurfaceVariant
+                                ),
+                                gradientEdgeColor = scheme.surfaceContainer,
+                                canScroll = canScroll,
+                                modifier = Modifier.weight(1f)
+                            )
+                            val platformBadge = com.theveloper.pixelplay.presentation.components.subcomps.resolvePlatformBadge(song)
+                            if (platformBadge != null) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                com.theveloper.pixelplay.presentation.components.subcomps.PlatformBadgeChip(badge = platformBadge)
+                            }
+                        }
                     }
 
-                    // ⚡ 智能过渡进度：M3E 波浪进度条（歌名右侧、播放键左侧）
+                    // ⚡ 智能过渡进度：用稳定的线性进度条，避免过渡完成移除波浪进度条时崩溃
                     if (transitionMixState.mixing) {
                         val transitProgress = transitionMixState.progress.coerceIn(0f, 1f)
                         Spacer(modifier = Modifier.width(6.dp))
-                        LinearWavyProgressIndicator(
+                        LinearProgressIndicator(
                             progress = { transitProgress },
                             modifier = Modifier
                                 .width(52.dp)
-                                .height(14.dp)
+                                .height(4.dp)
                                 .semantics {
                                     contentDescription = "Transition progress"
                                 },

@@ -74,6 +74,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -137,6 +138,9 @@ import coil.size.Size
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Playlist
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.share.ShareLinkCodec
+import android.widget.Toast
+import android.content.Intent
 import com.theveloper.pixelplay.presentation.components.AutoScrollingText
 import com.theveloper.pixelplay.presentation.components.DetailSongSelectionControls
 import com.theveloper.pixelplay.presentation.components.DetailSongSelectionControlsHeight
@@ -254,6 +258,8 @@ fun PlaylistDetailScreen(
     val deletePlaylistLabel = stringResource(R.string.presentation_batch_b_delete_playlist)
     val setDefaultTransitionLabel = stringResource(R.string.presentation_batch_b_set_default_transition)
     val exportPlaylistLabel = stringResource(R.string.presentation_batch_b_export_playlist)
+    val sharePlaylistLinkLabel = stringResource(R.string.presentation_batch_b_share_playlist_link)
+    val noOnlineSongsToShare = stringResource(R.string.presentation_batch_b_no_online_songs_to_share)
     val downloadPlaylistLabel = stringResource(R.string.cloud_playlist_download)
     val playlistEqPresetLabel = stringResource(R.string.playlist_action_eq_preset)
     val deletePlaylistConfirmTitle = stringResource(R.string.presentation_batch_b_delete_playlist_confirm_title)
@@ -316,7 +322,14 @@ fun PlaylistDetailScreen(
             val seeds = onlineLxViewModel?.fetchPlaylistSeeds(onlinePlaylist).orEmpty()
             val songs = seeds.mapNotNull { seed ->
                 playerViewModel.buildCloudSong(
-                    seed.url, seed.title, seed.artist, seed.cover, seed.songId
+                    seed.url,
+                    seed.title,
+                    seed.artist,
+                    seed.cover,
+                    seed.songId,
+                    bilibiliBvid = seed.bilibiliBvid,
+                    lxSource = seed.source,
+                    platformSongId = seed.platformSongId
                 )
             }
             onlineSongs = songs
@@ -1326,6 +1339,34 @@ fun PlaylistDetailScreen(
                                 currentPlaylist?.name ?: fallbackPlaylistName
                             )
                             sheetCloser.close { m3uExportLauncher.launch("$sanitizedName.m3u") }
+                        }
+                    )
+                    SegmentedActionItem(
+                        icon = rememberVectorPainter(Icons.Rounded.Link),
+                        label = sharePlaylistLinkLabel,
+                        onClick = {
+                            val playlistName = currentPlaylist?.name ?: fallbackPlaylistName
+                            val onlineSongs = songsInPlaylist.filter { it.isOnline }
+                            val link = ShareLinkCodec.encodeOnlinePlaylist(onlineSongs, playlistName)
+                            sheetCloser.close {
+                                if (link.isNullOrBlank()) {
+                                    Toast.makeText(context, noOnlineSongsToShare, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val shareText = buildString {
+                                        append("《$playlistName》共 ${onlineSongs.size} 首在线歌曲")
+                                        append("\n$link")
+                                    }
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    runCatching {
+                                        context.startActivity(Intent.createChooser(sendIntent, null))
+                                    }.onFailure {
+                                        Toast.makeText(context, noOnlineSongsToShare, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
                         }
                     )
                     // The server wouldn't let go of a read-only playlist.

@@ -450,6 +450,7 @@ fun BitMascotCanvas(
     val context = LocalContext.current
     val haptics = remember(context) { BitHaptics(context) }
     val st = remember { BitPhysicsState() }
+    val holiday = remember(BitHolidayPreviewState.settingKey) { BitHolidayPreviewState.resolve() }
     val currentMood by rememberUpdatedState(mood)
     val currentBpm by rememberUpdatedState(danceBpm.coerceIn(60f, 180f))
     val currentEnergy by rememberUpdatedState(audioEnergy.coerceIn(0f, 1f))
@@ -662,7 +663,7 @@ fun BitMascotCanvas(
         val tick = frameTick
         st.canvasW = size.width
         st.canvasH = size.height
-        drawBit(st, elapsedSec, currentMood, radiusFactor, currentEnergy, bodyColor, faceColor, accentColor)
+        drawBit(st, elapsedSec, currentMood, radiusFactor, currentEnergy, bodyColor, faceColor, accentColor, holiday)
     }
 }
 
@@ -897,7 +898,8 @@ private fun DrawScope.drawBit(
     audioEnergy: Float,
     bodyColor: Color,
     faceColor: Color,
-    accentColor: Color
+    accentColor: Color,
+    holiday: BitHoliday? = null
 ) {
     val w = size.width; val h = size.height
     val r = min(w, h) * radiusFactor
@@ -1106,7 +1108,16 @@ private fun DrawScope.drawBit(
                 }
             }
         }
-        else -> drawFourStar(w / 2f + st.ax, h / 2f + st.ay, r * 0.21f * st.`as`, st.arot, accentColor)
+        else -> {
+            val starX = w / 2f + st.ax
+            val starY = h / 2f + st.ay
+            val starR = r * 0.21f * st.`as`
+            if (holiday != null) {
+                drawHolidayCompanionStar(holiday, starX, starY, starR, st.arot)
+            } else {
+                drawFourStar(starX, starY, starR, st.arot, accentColor)
+            }
+        }
     }
 
     // 4) 轻柔 M3E 状态层触摸涟漪

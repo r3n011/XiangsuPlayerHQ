@@ -122,6 +122,12 @@ fun TransitionSettingsScreen(
                         )
                     },
                 )
+                SwitchSettingItem(
+                    title = stringResource(R.string.transition_haptics_title),
+                    subtitle = stringResource(R.string.transition_haptics_subtitle),
+                    checked = preferences.transitionHaptics,
+                    onCheckedChange = viewModel::setTransitionHaptics,
+                )
             }
 
             ModeSection(

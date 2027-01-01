@@ -137,10 +137,8 @@ android {
         }
 
 
-        resConfigs(
-            "en", "zh-rCN",
-            "de", "es", "fr", "in", "it", "ko", "nb", "ru", "tr"
-        )
+        // 体积优化：仅打包英文与简体中文资源，裁剪其余 9 种语言的字符串/资源表。
+        resConfigs("en", "zh-rCN")
 
         val telegramApiId = localProperties.getProperty("TELEGRAM_API_ID")?.ifEmpty { null }
             ?: "2040"
@@ -159,18 +157,20 @@ android {
     productFlavors {
         create("full") {
             dimension = "build"
-            // 完整版：Telegram（TDLib）+ 全部 Google Play 服务
+            // 完整版：Telegram（TDLib）+ 全部 Google Play 服务 + 本地 AI 引擎
             buildConfigField("Boolean", "TELEGRAM_ENABLED", "true")
             buildConfigField("Boolean", "GMS_ENABLED", "true")
+            buildConfigField("Boolean", "ONDEVICE_AI_ENABLED", "true")
         }
         create("lite") {
             dimension = "build"
             // 精简版（no-telegram + no-gms）：不打包 libtdjni.so 与任何 Google Play
             // 服务；GMS 触碰类隔离在 src/full 或不打包（liteCompileOnly），UI 入口由
             // BuildConfig.GMS_ENABLED=false 门控隐藏。
-            // 端侧 AI 引擎（ONNX Runtime）两个风味都带：原生库压缩后约 11–16MB/ABI。
+            // B 方案：Lite 不打包 ONNX Runtime（本地 AI 仅在 Full 提供），用于满足 ≤30MB。
             buildConfigField("Boolean", "TELEGRAM_ENABLED", "false")
             buildConfigField("Boolean", "GMS_ENABLED", "false")
+            buildConfigField("Boolean", "ONDEVICE_AI_ENABLED", "false")
             // ⚡ lite 专属 keep：防止 R8 常量折叠后把门控死分支引用的 GMS 类剥掉
             //    （运行时残余引用会 NoClassDefFoundError，见 proguard-lite.pro 注释）
             proguardFile("proguard-lite.pro")
@@ -271,6 +271,14 @@ androidComponents {
         // 置 nativeLibraryLoaded=false，运行时安全降级），so 是体积大头，排除即可。
         if (variant.flavorName == "lite") {
             variant.packaging.jniLibs.excludes.add("**/libtdjni.so")
+            // B 方案：Lite 不带本地 AI（ONNX Runtime ~11–16MB/ABI）。
+            variant.packaging.jniLibs.excludes.add("**/libonnxruntime.so")
+            variant.packaging.jniLibs.excludes.add("**/libonnxruntime4j_jni.so")
+        }
+        // Full x86_64（模拟器）保留本地 AI，但排除体积最大的 TDLib 原生库以控制 ≤45MB；
+        // Telegram 层在缺少 native 库时会按既有降级路径置 nativeLibraryLoaded=false。
+        if (variant.flavorName == "full") {
+            variant.packaging.jniLibs.excludes.add("**/x86_64/libtdjni.so")
         }
 
         variant.outputs.forEach { output ->

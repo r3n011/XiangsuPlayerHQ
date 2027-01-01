@@ -44,11 +44,21 @@ class MultiProviderLyricsOrchestrator @Inject constructor(
         providers: List<LyricsProvider>,
     ): LyricsProviderCandidate? {
         val prefs = apiProviderPreferences.current()
-        val ordered = orderProviders(providers, prefs)
+        val preferredIds = preferredLyricsProvidersFor(query.song)
+        val ordered = orderProviders(providers, prefs, preferredIds)
         if (ordered.isEmpty()) return null
+        val preferredSet = preferredIds.toSet()
+        val preferredProviders = ordered.filter { it.id in preferredSet }
+        val fallbackProviders = ordered.filter { it.id !in preferredSet }
+        // 平台首选来源优先：命中即返回（不因关键词源更快而抢走错词）；失败后再进入原有策略回退。
+        if (preferredProviders.isNotEmpty()) {
+            val platformHit = fetchByPriority(query, preferredProviders, preferSynced = false)
+            if (platformHit != null) return platformHit
+        }
+        if (fallbackProviders.isEmpty()) return null
         return when (prefs.searchStrategy) {
-            LyricsSearchStrategy.AUTO_FASTEST -> fetchFastest(query, ordered, prefs.preferSyncedLyrics)
-            LyricsSearchStrategy.PRIORITY_ORDER -> fetchByPriority(query, ordered, prefs.preferSyncedLyrics)
+            LyricsSearchStrategy.AUTO_FASTEST -> fetchFastest(query, fallbackProviders, prefs.preferSyncedLyrics)
+            LyricsSearchStrategy.PRIORITY_ORDER -> fetchByPriority(query, fallbackProviders, prefs.preferSyncedLyrics)
         }
     }
 
@@ -58,7 +68,7 @@ class MultiProviderLyricsOrchestrator @Inject constructor(
         providers: List<LyricsProvider>,
     ): List<ScoredLyricsCandidate> {
         val prefs = apiProviderPreferences.current()
-        val ordered = orderProviders(providers, prefs)
+        val ordered = orderProviders(providers, prefs, preferredLyricsProvidersFor(query.song))
         if (ordered.isEmpty()) return emptyList()
 
         val raw = collectAllCandidates(query, ordered)
@@ -81,7 +91,7 @@ class MultiProviderLyricsOrchestrator @Inject constructor(
         providers: List<LyricsProvider>,
     ): List<LyricsProviderCandidate> {
         val prefs = apiProviderPreferences.current()
-        val ordered = orderProviders(providers, prefs)
+        val ordered = orderProviders(providers, prefs, preferredLyricsProvidersFor(query.song))
         if (ordered.isEmpty()) return emptyList()
 
         val raw = collectAllCandidates(query, ordered)
@@ -100,13 +110,18 @@ class MultiProviderLyricsOrchestrator @Inject constructor(
     private fun orderProviders(
         providers: List<LyricsProvider>,
         prefs: ApiProviderSnapshot,
+        preferredIds: List<LyricsProviderId> = emptyList(),
     ): List<LyricsProvider> {
         val byId = providers.associateBy { it.id }
         val enabled = prefs.enabledLyricsProviders
         val orderedIds = prefs.lyricsProviderOrder
         val ordered = orderedIds.filter { it in enabled }.mapNotNull { byId[it] }
         // 顺序里没有登记的实现（例如新增但未写进偏好）补到末尾，避免静默丢失。
-        return ordered + providers.filter { it.id !in orderedIds && it.id in enabled }
+        val base = ordered + providers.filter { it.id !in orderedIds && it.id in enabled }
+        if (preferredIds.isEmpty()) return base
+        val preferred = preferredIds.filter { it in enabled }.mapNotNull { byId[it] }
+        val preferredSet = preferred.map { it.id }.toSet()
+        return preferred + base.filter { it.id !in preferredSet }
     }
 
     private suspend fun fetchByPriority(

@@ -57,8 +57,8 @@ jobs:
               "xiangsu-ci-pass" "xiangsu-ci" "xiangsu-ci-pass" > keystore.properties
           fi
 
-      - name: Build Full Release APKs
-        run: ./gradlew :app:assembleFullRelease --console=plain --no-daemon
+      - name: Build Full + Lite Release APKs
+        run: ./gradlew :app:assembleFullRelease :app:assembleLiteRelease --console=plain --no-daemon
 
       - name: Collect APKs and checksums
         id: meta
@@ -66,6 +66,7 @@ jobs:
           rm -rf ci-dist
           mkdir -p ci-dist
           cp app/build/outputs/apk/full/release/*.apk ci-dist/
+          cp app/build/outputs/apk/lite/release/*.apk ci-dist/
           cd ci-dist
           sha256sum *.apk > SHA256SUMS.txt
           cat SHA256SUMS.txt

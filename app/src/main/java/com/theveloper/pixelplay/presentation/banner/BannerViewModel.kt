@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.presentation.banner
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.theveloper.pixelplay.data.banner.BannerActionPayload
 import com.theveloper.pixelplay.data.banner.BannerItem
 import com.theveloper.pixelplay.data.banner.BannerRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,7 +20,22 @@ class BannerViewModel @Inject constructor(
     private val repository: BannerRepository
 ) : ViewModel() {
 
-    private val _banners = MutableStateFlow<List<BannerItem>>(emptyList())
+    /** 本地年度报告入口：不依赖服务端 Banner 接口，离线也一定展示当前年份的年度总结。 */
+    private fun localAnnualReportBanner(): BannerItem {
+        val year = java.time.Year.now().value
+        return BannerItem(
+            id = localAnnualReportBannerId(year),
+            title = "${year} 年度听歌报告",
+            subtitle = "回顾这一年的音乐旅程",
+            badge = "年度总结",
+            kind = "card",
+            cardAction = "open_report",
+            dismissible = false,
+            actionPayload = BannerActionPayload(year = year),
+        )
+    }
+
+    private val _banners = MutableStateFlow(listOf(localAnnualReportBanner()))
     val banners: StateFlow<List<BannerItem>> = _banners.asStateFlow()
 
     init {
@@ -34,8 +50,18 @@ class BannerViewModel @Inject constructor(
      */
     fun refresh() {
         viewModelScope.launch {
-            // 双保险：任何网络异常都折叠成空列表，Banner 整块隐藏，不让首页崩。
-            _banners.value = runCatching { repository.fetch() }.getOrDefault(emptyList())
+            val year = java.time.Year.now().value
+            val server = runCatching { repository.fetch() }.getOrDefault(emptyList())
+            val hasCurrentYearReport = server.any { item ->
+                item.id.contains("report", ignoreCase = true) &&
+                    (item.actionPayload?.year == year || item.title.contains(year.toString()))
+            }
+            // 服务端已下发当年报告就用服务端；否则在列表前面补本地入口，保证 2027 年度总结始终能进。
+            _banners.value = if (hasCurrentYearReport) server else listOf(localAnnualReportBanner()) + server
         }
+    }
+
+    companion object {
+        fun localAnnualReportBannerId(year: Int): String = "local_annual_report_$year"
     }
 }

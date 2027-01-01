@@ -53,16 +53,24 @@ object ShareLinkCodec {
 
     /**
      * 将歌曲列表编码为分享链接
+     *
+     * @param onlineOnly 为 true 时只保留在线歌曲（本地歌曲及其下载副本不写入分享链接）
      */
-    fun encode(songs: List<Song>, name: String, type: String = "playlist"): String? {
-        if (songs.isEmpty()) return null
+    fun encode(
+        songs: List<Song>,
+        name: String,
+        type: String = "playlist",
+        onlineOnly: Boolean = false
+    ): String? {
+        val filtered = if (onlineOnly) songs.filter { it.isOnline } else songs
+        if (filtered.isEmpty()) return null
 
-        val items = songs.map { songToShareItem(it) }
+        val items = filtered.map { songToShareItem(it) }
         val metadata = ShareMetadata(
             v = 1,
-            tp = if (songs.size == 1) "song" else type,
+            tp = if (type == "song" && filtered.size == 1) "song" else type,
             nm = name,
-            cv = songs.firstOrNull()?.albumArtUriString ?: "",
+            cv = filtered.firstOrNull()?.albumArtUriString ?: "",
             it = items
         )
 
@@ -75,6 +83,11 @@ object ShareLinkCodec {
             Timber.tag(TAG).e(e, "Encode share link failed")
             null
         }
+    }
+
+    /** 歌单导出：只编码在线歌曲，本地歌曲不会出现在分享链接里。 */
+    fun encodeOnlinePlaylist(songs: List<Song>, name: String): String? {
+        return encode(songs, name, type = "playlist", onlineOnly = true)
     }
 
     /**
@@ -99,12 +112,40 @@ object ShareLinkCodec {
 
     private fun mapSourceAndId(song: Song): Pair<String, String> {
         val uri = song.contentUriString
+        val cloudSource = song.cloudSource?.trim()?.lowercase()
+        val cloudId = song.cloudId?.trim().orEmpty()
         return when {
-            song.neteaseId != null -> "netease" to song.neteaseId.toString()
-            song.qqMusicMid != null -> "qqMusic" to song.qqMusicMid!!
-            song.navidromeId != null -> "navidrome" to song.navidromeId!!
-            song.jellyfinId != null -> "jellyfin" to song.jellyfinId!!
+            song.sourceType == SourceType.NETEASE || song.neteaseId != null ||
+                cloudSource in setOf("wy", "netease") ||
+                uri.startsWith("netease://") ->
+                "netease" to (song.neteaseId?.toString() ?: cloudId)
+            song.sourceType == SourceType.QQMUSIC || song.qqMusicMid != null ||
+                cloudSource in setOf("tx", "qq", "qqmusic") ||
+                uri.startsWith("qqmusic://") || uri.startsWith("qq://") ->
+                "qqMusic" to (song.qqMusicMid ?: cloudId)
+            song.sourceType == SourceType.NAVIDROME || song.navidromeId != null ||
+                cloudSource == "navidrome" || uri.startsWith("navidrome://") ->
+                "navidrome" to (song.navidromeId ?: cloudId)
+            song.sourceType == SourceType.JELLYFIN || song.jellyfinId != null ||
+                cloudSource == "jellyfin" || uri.startsWith("jellyfin://") ->
+                "jellyfin" to (song.jellyfinId ?: cloudId)
+            song.sourceType == SourceType.BILIBILI || song.bilibiliBvid != null ||
+                cloudSource == "bilibili" || uri.startsWith("bilibili://") ->
+                "bilibili" to (song.bilibiliBvid ?: cloudId)
+            cloudSource in setOf("kg", "kugou") || uri.startsWith("kgaudio://") ->
+                "kugou" to (cloudId.ifBlank { song.id })
+            cloudSource in setOf("kw", "kuwo") || uri.startsWith("kw://") ->
+                "kuwo" to (cloudId.ifBlank { song.id })
+            cloudSource in setOf("mg", "migu") || uri.startsWith("migu://") ->
+                "migu" to (cloudId.ifBlank { song.id })
+            song.sourceType == SourceType.GDRIVE || cloudSource == "gdrive" ||
+                uri.startsWith("gdrive://") ->
+                "gdrive" to (song.gdriveFileId ?: cloudId)
+            song.sourceType == SourceType.TELEGRAM || cloudSource == "telegram" ||
+                song.telegramFileId != null || uri.startsWith("telegram://") ->
+                "telegram" to cloudId
             uri.startsWith("cloud://lx/") -> extractLxSourceAndId(song)
+            song.isOnline -> "cloudLx" to (cloudId.ifBlank { song.id })
             else -> "local" to ""
         }
     }
@@ -132,8 +173,10 @@ object ShareLinkCodec {
                     val eid = songmid?.ifBlank { null } ?: lxId ?: ""
                     if (eid.isNotBlank()) "qqMusic" to eid else "cloudLx" to (lxId ?: song.id)
                 }
-                "kw" -> "cloudLx" to (lxId ?: song.id)
-                "kg" -> "cloudLx" to (lxId ?: song.id)
+                "kw" -> "kuwo" to (lxId ?: songmid ?: song.id)
+                "kg" -> "kugou" to (songmid ?: lxId ?: song.id)
+                "mg" -> "migu" to (songmid ?: lxId ?: song.id)
+                "bilibili" -> "bilibili" to (songmid ?: lxId ?: song.id)
                 else -> "cloudLx" to (lxId ?: songmid ?: song.id)
             }
         } catch (_: Exception) {

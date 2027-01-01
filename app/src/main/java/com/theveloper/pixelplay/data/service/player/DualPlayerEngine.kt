@@ -3678,7 +3678,11 @@ class DualPlayerEngine @Inject constructor(
                             "Deferred Hi-Fi float output update (speed ${desiredPlaybackSpeed}x)"
                         )
                     }
-                    onTransitionFinishedListeners.forEach { it() }
+                    onTransitionFinishedListeners.toList().forEach { listener ->
+                        runCatching { listener() }.onFailure { error ->
+                            Timber.tag("TransitionDebug").w(error, "transition finished listener failed")
+                        }
+                    }
                 }
             }
         }
@@ -3807,7 +3811,11 @@ class DualPlayerEngine @Inject constructor(
         addMasterPlayerListeners(playerA)
         if (playerA.playWhenReady) requestAudioFocus()
 
-        onPlayerSwappedListeners.forEach { it(playerA) }
+        onPlayerSwappedListeners.toList().forEach { listener ->
+            runCatching { listener(playerA) }.onFailure { error ->
+                Timber.tag("TransitionDebug").w(error, "player swap listener failed")
+            }
+        }
         _activeAudioSessionId.value = playerA.audioSessionId
 
         // ⚡ 完整队列回填：auxiliary 预加载的是窗口队列（队列 > 200 首时），直接作为新
@@ -3961,7 +3969,11 @@ class DualPlayerEngine @Inject constructor(
             clearManagedTransitionDsp()
             restoreMasterVolumeAfterAbortedTransition()
             setPauseAtEndOfMediaItems(false)
-            onTransitionFinishedListeners.forEach { it() }
+            onTransitionFinishedListeners.toList().forEach { listener ->
+                runCatching { listener() }.onFailure { error ->
+                    Timber.tag("TransitionDebug").w(error, "transition finished listener failed")
+                }
+            }
             return
         }
 
@@ -3982,7 +3994,11 @@ class DualPlayerEngine @Inject constructor(
                 "Deferred Hi-Fi float output update after managed transition"
             )
         }
-        onTransitionFinishedListeners.forEach { it() }
+        onTransitionFinishedListeners.toList().forEach { listener ->
+                        runCatching { listener() }.onFailure { error ->
+                            Timber.tag("TransitionDebug").w(error, "transition finished listener failed")
+                        }
+                    }
     }
 
     /** 中止手动交叉：停备机、还原 master 音量并通知过渡结束。 */
@@ -4003,7 +4019,11 @@ class DualPlayerEngine @Inject constructor(
         overlapSnapshot = null
         incomingTrackReplayGainVolume = null
         setPauseAtEndOfMediaItems(false)
-        onTransitionFinishedListeners.forEach { it() }
+        onTransitionFinishedListeners.toList().forEach { listener ->
+                        runCatching { listener() }.onFailure { error ->
+                            Timber.tag("TransitionDebug").w(error, "transition finished listener failed")
+                        }
+                    }
     }
 
     /**

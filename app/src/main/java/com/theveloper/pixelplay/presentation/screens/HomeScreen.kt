@@ -760,10 +760,15 @@ fun HomeScreen(
             "bit" -> BitEntryCard(
                 mood = com.theveloper.pixelplay.presentation.bit.bitMoodForSession(
                     taskState = bitSessionState.taskState,
-                    inputText = bitSessionState.inputText,
+                    // 首页没有输入框：不要用会话草稿把首页待机 Bit 切成电脑打字，
+                    // 只有 Bit 对话页的输入框正在输入时才显示 TYPING。
+                    inputText = "",
                     runningStepTitle = bitSessionState.runningStepTitle,
                     isPlaying = isPlaying,
                     danceEnabled = bitDanceEnabled,
+                    isAssistantStreaming = bitSessionState.messages.any {
+                        it.state == com.theveloper.pixelplay.data.bit.BitMessageState.STREAMING
+                    },
                 ),
                 controller = bitController,
                 danceEnabled = bitDanceEnabled,

@@ -1,5 +1,7 @@
 pluginManagement {
     repositories {
+        // GitHub Actions 海外网络访问部分镜像不稳定时回退到腾讯云公共镜像。
+        maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/")
         maven("https://maven.aliyun.com/repository/google") {
             content {
                 includeGroupByRegex("com\\.android.*")
@@ -33,6 +35,7 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/")
         maven("https://maven.aliyun.com/repository/google") {
             content {
                 includeGroupByRegex("com\\.android.*")

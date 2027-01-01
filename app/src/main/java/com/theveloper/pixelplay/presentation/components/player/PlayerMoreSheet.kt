@@ -184,15 +184,23 @@ fun PlayerMoreSheet(
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text(
-                        text = song.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontFamily = LocalAppFontFamily.current,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = song.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontFamily = LocalAppFontFamily.current,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        val platformBadge = com.theveloper.pixelplay.presentation.components.subcomps.resolvePlatformBadge(song)
+                        if (platformBadge != null) {
+                            Spacer(Modifier.width(6.dp))
+                            com.theveloper.pixelplay.presentation.components.subcomps.PlatformBadgeChip(badge = platformBadge)
+                        }
+                    }
                     Text(
                         text = song.displayArtist,
                         style = MaterialTheme.typography.bodyMedium,

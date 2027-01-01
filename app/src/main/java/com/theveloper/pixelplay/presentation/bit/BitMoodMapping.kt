@@ -14,18 +14,34 @@ fun bitMoodForSession(
     isListening: Boolean = false,
     isPlaying: Boolean = false,
     danceEnabled: Boolean = false,
+    submittedPrompt: String = "",
+    isAssistantStreaming: Boolean = false,
 ): BitMood {
     if (isListening) return BitMood.LISTENING
+    val draft = inputText.trim()
     return when (taskState) {
-        BitTaskState.THINKING ->
-            if (bitLooksLikeSearchText(inputText)) BitMood.SEARCHING else BitMood.THINKING
+        BitTaskState.THINKING -> {
+            val prompt = submittedPrompt.trim().ifBlank { draft }
+            if (bitLooksLikeSearchText(prompt)) BitMood.SEARCHING else BitMood.THINKING
+        }
 
-        BitTaskState.RUNNING ->
-            bitMoodForTool(toolId = "", title = runningStepTitle)
+        BitTaskState.RUNNING -> when {
+            // 只有 Bit 正在输出回复（流式文本）时才显示笔记本电脑打字
+            isAssistantStreaming -> BitMood.TYPING
+            else -> bitMoodForTool(toolId = "", title = runningStepTitle)
+        }
 
-        BitTaskState.FINISHED -> BitMood.HAPPY
-        BitTaskState.STOPPED, BitTaskState.FAILED -> BitMood.IDLE
+        // 完成/停止/失败后不再把 HAPPY 表情固定住；待机回到播放律动或 IDLE
+        BitTaskState.FINISHED, BitTaskState.STOPPED, BitTaskState.FAILED -> when {
+            draft.isNotBlank() -> BitMood.LISTENING
+            isPlaying && danceEnabled -> BitMood.DANCING
+            isPlaying -> BitMood.GROOVE
+            else -> BitMood.IDLE
+        }
+
         BitTaskState.IDLE -> when {
+            // 用户在 Bit 输入框输入时是聆听（准备接收指令），不是电脑打字
+            draft.isNotBlank() -> BitMood.LISTENING
             isPlaying && danceEnabled -> BitMood.DANCING
             isPlaying -> BitMood.GROOVE
             else -> BitMood.IDLE
@@ -77,8 +93,8 @@ private fun bitIsTypingTool(id: String): Boolean {
     if (id.isBlank()) return false
     return when {
         id == "library.toggleFavorite" -> true
-        id == "playback.setVolume" || id == "playback.setMode" || id == "playback.sleepTimer" -> true
-        id.startsWith("queue.") && id != "queue.read" -> true
+        id.startsWith("playback.set") || id == "playback.sleepTimer" -> true
+        id.startsWith("queue.") && id !in setOf("queue.read", "queue.jump") -> true
         id.startsWith("playlist.") && id != "playlist.open" -> true
         id.startsWith("settings.") && id != "settings.open" -> true
         id.startsWith("ui.set") -> true
@@ -92,7 +108,10 @@ private fun bitLooksLikeTypingText(text: String): Boolean {
         "队列", "歌单", "设置", "收藏", "音量", "倍速", "定时", "睡眠",
         "模式", "字体", "主题", "保存", "创建", "新建", "添加", "加入",
         "移除", "清空", "调整", "排序", "改名", "重命名", "删除", "编辑",
-        "启用", "停用", "切换", "设置"
+        "启用", "停用", "切换", "设置",
+        "queue", "playlist", "setting", "favorite", "volume", "speed",
+        "timer", "sleep", "save", "create", "add", "remove", "clear",
+        "sort", "rename", "delete", "edit", "enable", "disable", "set"
     )
-    return keywords.any { text.contains(it) }
+    return keywords.any { text.contains(it, ignoreCase = true) }
 }

@@ -94,10 +94,18 @@ class ShareLinkHandler @Inject constructor(
 
     private fun matchByExternalId(song: Song, source: String, eid: String): Boolean {
         return when (source) {
-            "netease" -> song.neteaseId?.toString() == eid
-            "qqMusic" -> song.qqMusicMid == eid
+            "netease" -> song.neteaseId?.toString() == eid ||
+                (song.cloudSource in setOf("wy", "netease") && song.cloudId == eid)
+            "qqMusic" -> song.qqMusicMid == eid ||
+                (song.cloudSource in setOf("tx", "qq", "qqmusic") && song.cloudId == eid)
             "navidrome" -> song.navidromeId == eid
             "jellyfin" -> song.jellyfinId == eid
+            "bilibili" -> song.bilibiliBvid == eid || song.cloudId == eid
+            "kugou" -> song.cloudSource in setOf("kg", "kugou") && song.cloudId == eid
+            "kuwo" -> song.cloudSource in setOf("kw", "kuwo") && song.cloudId == eid
+            "migu" -> song.cloudSource in setOf("mg", "migu") && song.cloudId == eid
+            "gdrive" -> song.gdriveFileId == eid || song.cloudId == eid
+            "telegram" -> song.cloudId == eid
             else -> false
         }
     }
@@ -114,6 +122,15 @@ class ShareLinkHandler @Inject constructor(
                     OnlineImportResult(item, null, AppLocaleManager.getString(R.string.ui_connect_to_the_server_first, (item.sc).toString()))
                 }
                 "cloudLx" -> importBySearch(item, "wy")
+                "kugou" -> importBySearch(item, "kg")
+                "kuwo" -> importBySearch(item, "kw")
+                "migu" -> importBySearch(item, "mg")
+                "bilibili" -> importBySearch(item, null)
+                "gdrive", "telegram" -> OnlineImportResult(
+                    item,
+                    null,
+                    AppLocaleManager.getString(R.string.ui_connect_to_the_server_first, item.sc)
+                )
                 "local" -> OnlineImportResult(item, null, AppLocaleManager.getString(R.string.ui_local_songs_cannot_be_imported_across_devices))
                 else -> importBySearch(item, null)
             }

@@ -561,6 +561,11 @@ class MainActivity : ComponentActivity() {
             val isCarModeEnabled by userPreferencesRepository.carModeEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
             val uiScale by userPreferencesRepository.uiScaleFlow
                 .collectAsStateWithLifecycle(initialValue = UserPreferencesRepository.UI_SCALE_DEFAULT)
+            val bitHolidayPreview by playbackExtrasPreferences.bitHolidayPreview
+                .collectAsStateWithLifecycle(initialValue = "auto")
+            LaunchedEffect(bitHolidayPreview) {
+                com.theveloper.pixelplay.ui.components.BitHolidayPreviewState.settingKey = bitHolidayPreview
+            }
             val globalColorSchemePair by themeStateHolder.activeGlobalColorSchemePair.collectAsStateWithLifecycle()
             // 插件 ui.applySkin：强调色覆盖（实时生效，reset 后回落）
             val pluginAccent by xsThemeOverlay.accent.collectAsStateWithLifecycle()
@@ -717,8 +722,15 @@ class MainActivity : ComponentActivity() {
                     ) {
                         if (!firstFrameDrawn) return@LaunchedEffect
                         if (!isBenchmarkMode) {
-                            val contentReady = onboardingComposed ||
-                                (mainContentComposed && startDestinationComposed.value)
+                            // 冷启动品牌页：系统启动画面在品牌页首帧绘制完成后就放行，
+                            // 主界面推迟到品牌动画播完再组合，避免首页整棵 ViewModel/布局
+                            // 与上游开启动画抢主线程造成掉帧；动画本身完全保持上游实现。
+                            val contentReady = if (showBrandSplash) {
+                                true
+                            } else {
+                                onboardingComposed ||
+                                    (mainContentComposed && startDestinationComposed.value)
+                            }
                             if (contentReady) {
                                 withFrameNanos { }
                             } else {
@@ -728,6 +740,15 @@ class MainActivity : ComponentActivity() {
                         isContentReady = true
                         // 没有品牌页（热启动 / benchmark）：主内容首帧已出，闸门立即开放
                         if (!brandSplashVisible) startupGate.open()
+                    }
+
+                    // 品牌页结束且主界面/引导页完成首帧组合后，再放行一次性后台初始化；
+                    // 避免它们与进入动画争抢主线程。
+                    LaunchedEffect(brandSplashVisible, mainContentComposed, onboardingComposed) {
+                        if (!brandSplashVisible && (mainContentComposed || onboardingComposed)) {
+                            withFrameNanos { }
+                            startupGate.open()
+                        }
                     }
 
                     // 启动完成后上报 fully-drawn，便于用 TTFD 指标量化冷启动
@@ -762,20 +783,23 @@ class MainActivity : ComponentActivity() {
                                 null -> Unit
 
                                 false -> {
-                                    val onboardingScope = rememberCoroutineScope()
-                                    androidx.compose.runtime.SideEffect { onboardingComposed = true }
-                                    OnboardingScreen(
-                                        themePreferencesRepository = themePreferencesRepository,
-                                        userPreferencesRepository = userPreferencesRepository,
-                                        onFinished = {
-                                            onboardingScope.launch {
-                                                userPreferencesRepository.setInitialSetupDone(true)
+                                    // 冷启动品牌动画期间不组合主界面，动画播完后再显示引导页
+                                    if (!showBrandSplash || enterAnimationStarted) {
+                                        val onboardingScope = rememberCoroutineScope()
+                                        androidx.compose.runtime.SideEffect { onboardingComposed = true }
+                                        OnboardingScreen(
+                                            themePreferencesRepository = themePreferencesRepository,
+                                            userPreferencesRepository = userPreferencesRepository,
+                                            onFinished = {
+                                                onboardingScope.launch {
+                                                    userPreferencesRepository.setInitialSetupDone(true)
+                                                }
                                             }
-                                        }
-                                    )
+                                        )
+                                    }
                                 }
 
-                                true -> StartupEnterGate(
+                                true -> if (!showBrandSplash || enterAnimationStarted) StartupEnterGate(
                                     style = startupAnimationStyle,
                                     // ⚡ 等品牌页「完全淡出」再启动主界面进入动画：
                                     //   衔接但不被淡出层遮蔽（见上方 enterAnimationStarted 的说明）
@@ -811,8 +835,8 @@ class MainActivity : ComponentActivity() {
                                     onFinished = {
                                         brandSplashVisible = false
                                         enterAnimationStarted = true
-                                        // 品牌页播完：放行全曲库加载 / WorkManager / JS 预热等与首屏无关的工作
-                                        startupGate.open()
+                                        // 品牌页播完：主界面开始组合；启动闸门等主界面首帧完成后再放行
+                                        // 全曲库加载 / WorkManager / JS 预热，避免拖慢进入动画。
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -3170,13 +3194,21 @@ private fun ShareLinkDialog(
                                     }
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = song.title,
-                                            style = typography.bodyMedium,
-                                            color = colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = song.title,
+                                                style = typography.bodyMedium,
+                                                color = colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            val platformBadge = com.theveloper.pixelplay.presentation.components.subcomps.resolvePlatformBadge(song)
+                                            if (platformBadge != null) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                com.theveloper.pixelplay.presentation.components.subcomps.PlatformBadgeChip(badge = platformBadge)
+                                            }
+                                        }
                                         Text(
                                             text = song.displayArtist,
                                             style = typography.bodySmall,

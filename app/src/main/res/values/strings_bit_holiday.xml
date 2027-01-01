@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setcat_bit_holiday_title">Bit holiday effects</string>
+    <string name="setcat_bit_holiday_subtitle">Preview or force a festival look for Bit (current: %1$s)</string>
+    <string name="setcat_bit_holiday_dialog_title">Bit holiday preview</string>
+    <string name="bit_holiday_auto">Auto (current date)</string>
+    <string name="bit_holiday_off">Off</string>
+    <string name="bit_holiday_spring_festival">Spring Festival · greeting nod</string>
+    <string name="bit_holiday_national_day">National Day · fireworks</string>
+    <string name="bit_holiday_mid_autumn">Mid-Autumn · moon &amp; osmanthus</string>
+    <string name="bit_holiday_dragon_boat">Dragon Boat · zongzi &amp; ripples</string>
+    <string name="bit_holiday_halloween">Halloween · orbiting stars</string>
+    <string name="bit_holiday_christmas">Christmas · snowflake &amp; scarf</string>
+    <string name="bit_holiday_birthday">Birthday · candy stars</string>
+</resources>

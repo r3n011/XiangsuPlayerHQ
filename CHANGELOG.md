@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### 歌单链接导出、平台来源、启动与体积优化（2027-01-02）
+- **歌单导出为 URL Scheme（xiangsuplayer://share?d=...）**：在播放列表选项菜单新增「导出在线歌单链接」，只编码在线歌曲（本地歌曲与其下载副本不写入链接），与现有 `ShareLinkCodec` 解析/`ShareLinkHandler` 导入完全互逆；补齐酷狗/酷我/咪咕/B 站等平台的音源与外部 ID 映射，并同步收窄 Bit「分享当前歌单」为仅分享在线歌曲。
+- **歌曲平台来源恢复全场景显示**：`resolvePlatformBadge` 改为优先读取 `sourceType` / `cloudSource` / `cloudId` / 各平台 ID，再回退 URI 解析；LX 在线歌曲在构建时写入云来源与平台 ID，在线歌单种子透传音源与平台歌曲 ID；补齐队列、歌单详情、当前播放高亮行、首页/搜索/媒体库列表、迷你播放器、全屏播放器（经典与 Expressive）、分享链接弹窗、下载选择页、播放更多菜单与 LX 搜索行的平台徽标。
+- **修复智能过渡结束播放器界面崩溃**：过渡进度条从 Material3 Expressive 波浪进度条换成稳定的原生 `LinearProgressIndicator`，避免过渡结束移除该节点时的绘制/销毁异常；同时对播放器对调与过渡结束监听器增加异常隔离，单个监听器失败不再中断播放器界面。
+- **B 方案分包体积控制**：Full 保留本地 AI（ONNX Runtime）与 Telegram，Lite 排除 ONNX Runtime 与 TDLib；支持资源语言裁剪为 `en` / `zh-CN`、R8 序列化/反射 keep 规则收窄与类重打包；Full x86_64 模拟器分包排除 TDLib native 以控制 45MB 上限。
+- **流畅启动优化（启动动画 100% 保持上游 PixelPlayerSplash）**：完整恢复上游开启动画的形状、节拍、Morph、光环与挖洞揭幕效果，不做任何视觉改动；冷启动时系统启动画面在品牌页首帧完成后立即放行，主界面组合与一次性后台工作推迟到品牌动画结束、主界面首帧完成后再执行，消除首页 ViewModel/布局与开启动画争抢主线程造成的严重掉帧，同时缩短进入主界面的等待。
+- **2027 年度总结入口本地兜底**：首页 Banner 不再只依赖服务端接口；本地固定提供当前年份（2027）年度听歌报告入口并排在最前，离线/接口失败也能进入年度总结页面，单文件 `AnnualReport2027.html` 离线渲染与 `window.renderReport` AI 文案回填保持正常。
+- **GitHub Actions KSP 解析修复**：`settings.gradle.kts` 插件仓库与依赖仓库加入腾讯云 Maven 公共镜像，修复 CI 寻找 `com.google.devtools.ksp:2.3.9` 失败。
+- **智能过渡震动可关闭**：智能过渡偏好新增 `transitionHaptics` 开关与设置页「过渡震动」开关；关闭后 TransitionMixEngine 的节拍/切点震动完全停止，不再受全局触感反馈牵连。
+- **音乐触感全机型可用**：保留 Android 12+ `HapticGenerator` 硬件音频联动路径；对没有 HapticGenerator 或创建失败的机型（旧系统/部分 ROM）自动降级为软件节拍震动——监听播放 PCM 实时低频能量做 onset 检测，通过系统 Vibrator 输出随能量变化的短脉冲，所有带振动马达的 Android 机型都能生效。
+- **Bit 输入与对话动作完善**：Bit 输入框有草稿内容时（含播放中）优先显示笔记本电脑打字 `TYPING` 形象；发送、停止、返回、菜单、上下文、语音、授权/设置/研究卡片等对话操作均映射到对应 `BitAction`/表情状态；搜索/写入步进标题匹配更完整的工具 ID 与中英文关键词。
+- **Bit 节日限定伴星与专属动作**：实现春节（双层四角星+双连点头）、国庆（五角星+几何礼花）、中秋（纯矢量弯月+仰望/月晕）、端午（圆角粽子+水波）、万圣（双星椭圆公转+Wink）、圣诞（六瓣雪花+围巾+初雪）、生日（糖果三星）七套节日外观、轮廓光、腮红、专属待机动作与轻点粒子；开发者选项新增「Bit 节日效果」切换器（自动/关闭/七种节日强制预览）。
+- **歌词平台优先加载**：新增平台→首选歌词源映射：网易云优先网易云 API/AMLL，QQ/酷我/咪咕优先内置源，酷狗优先 KRC 逐字与内置源，B 站优先字幕；多源编排器改为先尝试平台首选来源（命中即返回），失败后再按用户配置的并发/顺序策略回退，避免通用关键词源抢先返回错词；为 cloudSource + cloudId 的在线歌曲补齐内置源请求参数还原。
+- **均衡器回退到 1.9.9 并保留设备 EQ 自动切换**：高级音频上滑折叠标题体验不佳，均衡器主界面/视图模式/音效控制/AutoEQ 菜单整体回退到 1.9.9 版本；保留 AutoEQ 配置文件直接选为 10 段预设并保存为自定义预设，保留「设备 EQ」入口与 `AudioDeviceEqManager` 按连接设备自动切换预设。
+- **修复 AutoEQ 配置打包丢失**：保留 `assets/autoeq_profiles.json` 并将上游 `assets/autoeq/autoeq_profiles.tsv.gzip` 与 `tools/autoeq/build_autoeq_asset.py` 一并纳入仓库，避免打包后 AutoEQ 数据缺失；同时关闭新版「耳机校正」入口。
+- **Bit 行为修正**：Bit 输入框输入时显示聆听 `LISTENING`，只有 Bit 流式输出回复时显示电脑打字 `TYPING`；任务完成/停止/失败后不再固定停留在 HAPPY 表情（修复首页/对话卡表情）；节日限定只替换伴星外观，不改变 Bit 本体、表情与待机/跳舞动画。
+
 ### 切歌暂停修复与 Never Gonna Give You Up 彩蛋（2027-01-01）
 - **修复进入 Bit 聊天页时负圆角崩溃**：`BitChatScreen` 的进场圆角动画从 32dp 弹簧回弹到 0dp 时会短暂越过 0，触发 `Corner size in Px can't be negative`。圆角现在 `coerceAtLeast(0.dp)`，`BitPressCircleButton` 与 `BitPressPill` 的按压圆角也加上同样的下限保护。
 - **修复播放中按下一曲会变成暂停**：`MusicService` 的 `onVolumeChanged` 在开启「音量为 0 时暂停」后会因播放器音量降到 0 而调用 `pause()`；手动切歌短淡入淡出与过渡动画会把 master 音量临时压到 0，于是按下一曲时新曲停在暂停态。现在仅当不在内部淡入、手动切歌淡入淡出、交叉淡化或智能混音过渡期间，才响应播放器 0 音量暂停；系统媒体音量为 0 时的暂停逻辑保持不变。

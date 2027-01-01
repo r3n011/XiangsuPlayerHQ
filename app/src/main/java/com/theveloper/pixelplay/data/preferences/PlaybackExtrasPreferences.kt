@@ -180,6 +180,7 @@ class PlaybackExtrasPreferences @Inject constructor(
         val CHAPTER_SKIP = booleanPreferencesKey("chapter_skip_enabled")
         val BIT_DANCE_ENABLED = booleanPreferencesKey("bit_dance_enabled")
         val BIT_DISABLED_CATEGORIES = stringSetPreferencesKey("bit_disabled_categories")
+        val BIT_HOLIDAY_PREVIEW = stringPreferencesKey("bit_holiday_preview")
     }
 
     val miniPlayerSwipeToSkip: Flow<Boolean> = dataStore.data.map { it[Keys.MINI_PLAYER_SWIPE_TO_SKIP] ?: true }
@@ -196,6 +197,8 @@ class PlaybackExtrasPreferences @Inject constructor(
     }
     val chapterSkipEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.CHAPTER_SKIP] ?: true }
     val bitDanceEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.BIT_DANCE_ENABLED] ?: true }
+    /** Bit 节日效果开发者预览：auto / off / spring_festival / national_day / mid_autumn / dragon_boat / halloween / christmas / birthday */
+    val bitHolidayPreview: Flow<String> = dataStore.data.map { it[Keys.BIT_HOLIDAY_PREVIEW] ?: "auto" }
     val bitDisabledCategories: Flow<Set<String>> = dataStore.data.map {
         it[Keys.BIT_DISABLED_CATEGORIES] ?: emptySet()
     }
@@ -248,6 +251,7 @@ class PlaybackExtrasPreferences @Inject constructor(
     suspend fun setLoudnessAnalysisEnabled(enabled: Boolean) = put(Keys.LOUDNESS_ANALYSIS, enabled)
     suspend fun setSkipSilenceEnabled(enabled: Boolean) = put(Keys.SKIP_SILENCE, enabled)
     suspend fun setRhythmHapticsEnabled(enabled: Boolean) = put(Keys.RHYTHM_HAPTICS, enabled)
+    suspend fun setBitHolidayPreview(value: String) = put(Keys.BIT_HOLIDAY_PREVIEW, value)
     suspend fun setBluetoothAutoPlay(enabled: Boolean) = put(Keys.BLUETOOTH_AUTO_PLAY, enabled)
     suspend fun setBluetoothAutoPlaySource(source: AutoPlaySource) =
         dataStore.edit { it[Keys.BLUETOOTH_AUTO_PLAY_SOURCE] = source.storageKey }

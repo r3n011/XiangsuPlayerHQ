@@ -546,7 +546,7 @@ class LyricsRepositoryImpl @Inject constructor(
             )
         }
 
-        val songInfo = parseCloudLxSongInfo(song) ?: return null
+        val songInfo = parseCloudLxSongInfo(song) ?: buildLxSongInfoFromCloudFields(song) ?: return null
         val source = songInfo.source.takeIf { it.isNotBlank() } ?: parseCloudLxSource(song) ?: return null
 
         // ① 用户 JS 音源优先：lx userApi 的 lyric 动作（大多数脚本不实现，失败就继续内置源）
@@ -598,6 +598,36 @@ class LyricsRepositoryImpl @Inject constructor(
         // ② 内置源（酷我/QQ/酷狗/咪咕/网易云）兜底
         if (!builtInSourceSearchApi.isSupported(source)) return null
         return fetchBuiltInLyrics(source, songInfo)
+    }
+
+    /**
+     * 对已落库/已下载但 contentUri 不是 cloud://lx 的在线歌曲，用 cloudSource + cloudId
+     * 还原 LxSongInfo，保证 QQ/酷我/咪咕/酷狗仍能走对应平台的内置歌词接口。
+     */
+    private fun buildLxSongInfoFromCloudFields(song: Song): LxSongInfo? {
+        val platform = com.theveloper.pixelplay.data.network.lyrics.providers
+            .resolveLyricsPlatformSource(song) ?: return null
+        val source = when (platform) {
+            "tx" -> "tx"
+            "kg" -> "kg"
+            "kw" -> "kw"
+            "mg" -> "mg"
+            else -> return null
+        }
+        val rawId: String? = song.cloudId?.takeIf { it.isNotBlank() }
+            ?: if (source == "tx") song.qqMusicMid else null
+        val id: String = rawId?.takeIf { it.isNotBlank() } ?: return null
+        return LxSongInfo(
+            id = id,
+            songmid = if (source == "tx") id else "",
+            hash = if (source == "kg") id else "",
+            name = song.title,
+            singer = song.displayArtist,
+            albumName = song.album,
+            duration = song.duration,
+            pic = song.albumArtUriString.orEmpty(),
+            source = source,
+        )
     }
 
     /** 统一的内建源取词入口：请求 → 解析 → 校验 */
@@ -779,6 +809,8 @@ class LyricsRepositoryImpl @Inject constructor(
     private fun buildLyricsProviders(song: Song): List<LyricsProvider> {
         val cloudLx = song.contentUriString.startsWith("cloud://lx/", ignoreCase = true)
         val qqMusicUri = song.contentUriString.startsWith("qqmusic://", ignoreCase = true)
+        val builtInPlatform = com.theveloper.pixelplay.data.network.lyrics.providers
+            .isBuiltInLyricsPlatformSong(song)
         val neteaseSpecific = isTrueNeteaseSong(song)
         val hasNeteaseId = resolveNeteaseSongId(song) != null
 
@@ -796,7 +828,7 @@ class LyricsRepositoryImpl @Inject constructor(
             InlineLyricsProvider(
                 id = LyricsProviderId.BUILT_IN,
                 timeoutMs = 8_000L,
-                isAvailable = { cloudLx || qqMusicUri },
+                isAvailable = { cloudLx || qqMusicUri || builtInPlatform },
             ) { fetchLyricsFromBuiltInSource(song) },
             InlineLyricsProvider(
                 id = LyricsProviderId.LRCLIB,

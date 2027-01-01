@@ -3034,6 +3034,49 @@ fun SettingsCategoryScreen(
                             var lanzouTestRunning by remember { mutableStateOf(false) }
                             var lanzouTestReport by remember { mutableStateOf<String?>(null) }
                             var lanzouTestFirstUrl by remember { mutableStateOf<String?>(null) }
+                            var showBitHolidayPicker by remember { mutableStateOf(false) }
+                            val bitHolidayOptions = listOf(
+                                "auto" to stringResource(R.string.bit_holiday_auto),
+                                "off" to stringResource(R.string.bit_holiday_off),
+                                "spring_festival" to stringResource(R.string.bit_holiday_spring_festival),
+                                "national_day" to stringResource(R.string.bit_holiday_national_day),
+                                "mid_autumn" to stringResource(R.string.bit_holiday_mid_autumn),
+                                "dragon_boat" to stringResource(R.string.bit_holiday_dragon_boat),
+                                "halloween" to stringResource(R.string.bit_holiday_halloween),
+                                "christmas" to stringResource(R.string.bit_holiday_christmas),
+                                "birthday" to stringResource(R.string.bit_holiday_birthday)
+                            )
+                            val bitHolidayCurrent = bitHolidayOptions.firstOrNull {
+                                it.first == uiState.bitHolidayPreview
+                            }?.second ?: stringResource(R.string.bit_holiday_auto)
+
+                            if (showBitHolidayPicker) {
+                                androidx.compose.material3.AlertDialog(
+                                    onDismissRequest = { showBitHolidayPicker = false },
+                                    title = { Text(stringResource(R.string.setcat_bit_holiday_dialog_title)) },
+                                    text = {
+                                        Column {
+                                            bitHolidayOptions.forEach { (key, label) ->
+                                                TextButton(
+                                                    onClick = {
+                                                        settingsViewModel.setBitHolidayPreview(key)
+                                                        showBitHolidayPicker = false
+                                                    }
+                                                ) {
+                                                    Text(
+                                                        text = if (key == uiState.bitHolidayPreview) "✓ $label" else label
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = { showBitHolidayPicker = false }) {
+                                            Text(stringResource(R.string.cancel))
+                                        }
+                                    }
+                                )
+                            }
 
                             lanzouTestReport?.let { report ->
                                 PixelAlertDialog(
@@ -3118,6 +3161,14 @@ fun SettingsCategoryScreen(
                                     checked = uiState.forceSoftwareBlur,
                                     onCheckedChange = { settingsViewModel.setForceSoftwareBlur(it) },
                                     leadingIcon = { Icon(Icons.Outlined.BlurOn, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                                // ⚡ Bit 节日限定外观预览：自动跟随日期，也可在开发者选项强制切换检查
+                                SettingsItem(
+                                    title = stringResource(R.string.setcat_bit_holiday_title),
+                                    subtitle = stringResource(R.string.setcat_bit_holiday_subtitle, bitHolidayCurrent),
+                                    leadingIcon = { Icon(Icons.Rounded.Science, null, tint = MaterialTheme.colorScheme.secondary) },
+                                    trailingIcon = { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.cd_open), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = { showBitHolidayPicker = true }
                                 )
                                 // ⚡ 蓝奏云下载流程测试：解析更新分享链接 → 列出文件 / 版本识别 / 直链，
                                 //    验证应用内更新通道（解析 → 版本比对 → 浏览器下载）是否正常

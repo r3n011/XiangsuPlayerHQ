@@ -3623,6 +3623,7 @@ private fun FullPlayerExpressiveContent(
                     contentAlignment = if (playerMergeControls) Alignment.Center else Alignment.CenterStart,
                     label = "ExpressiveSongInfoSlide"
                 ) { targetSong ->
+                    val targetPlatformBadge = com.theveloper.pixelplay.presentation.components.subcomps.resolvePlatformBadge(targetSong)
                     Column {
                         Text(
                             text = targetSong.title,
@@ -3653,6 +3654,10 @@ private fun FullPlayerExpressiveContent(
                                     .clickable(onClick = onArtistClick)
                                     .padding(top = 2.dp)
                             )
+                            if (targetPlatformBadge != null) {
+                                Spacer(Modifier.width(6.dp))
+                                com.theveloper.pixelplay.presentation.components.subcomps.PlatformBadgeChip(badge = targetPlatformBadge)
+                            }
                             if (listenTogetherBadge != null) {
                                 Spacer(Modifier.width(10.dp))
                                 listenTogetherBadge()
@@ -4219,7 +4224,8 @@ private fun SongMetadataDisplaySection(
                 isPlayingProvider = isPlayingProvider,
                 songId = currentSong.id,
                 songNeteaseId = currentSong.neteaseId,
-                songContentUriString = currentSong.contentUriString
+                songContentUriString = currentSong.contentUriString,
+                platformBadge = com.theveloper.pixelplay.presentation.components.subcomps.resolvePlatformBadge(currentSong)
             )
         }
         
@@ -5129,7 +5135,8 @@ private fun PlayerSongInfo(
     isPlayingProvider: () -> Boolean = { true },
     songId: String? = null,
     songNeteaseId: Long? = null,
-    songContentUriString: String = ""
+    songContentUriString: String = "",
+    platformBadge: com.theveloper.pixelplay.presentation.components.subcomps.PlatformBadge? = null
 ) {
     val coroutineScope = rememberCoroutineScope()
     var isNavigatingToArtist by remember { mutableStateOf(false) }
@@ -5218,6 +5225,10 @@ private fun PlayerSongInfo(
                 ),
                 canScroll = isPlayingProvider()
             )
+            if (platformBadge != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                com.theveloper.pixelplay.presentation.components.subcomps.PlatformBadgeChip(badge = platformBadge)
+            }
         }
     }
 }

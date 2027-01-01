@@ -39,4 +39,8 @@ class TransitionSettingsViewModel @Inject constructor(
     fun setToggle(toggle: TransitionToggle, enabled: Boolean) {
         viewModelScope.launch { repository.setToggle(toggle, enabled) }
     }
+
+    fun setTransitionHaptics(enabled: Boolean) {
+        viewModelScope.launch { repository.setTransitionHapticsEnabled(enabled) }
+    }
 }

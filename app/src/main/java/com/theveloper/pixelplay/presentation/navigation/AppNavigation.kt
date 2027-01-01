@@ -346,12 +346,14 @@ fun AppNavigation(
                     is BitUiIntent.ShareCurrentPlaylist -> {
                         val uiState = playerViewModel.playerUiState.value
                         val queue = uiState.currentPlaybackQueue
-                        if (queue.isEmpty()) error("当前播放队列为空")
+                        val onlineQueue = queue.filter { it.isOnline }
+                        if (onlineQueue.isEmpty()) error("当前播放队列没有在线歌曲")
                         val name = uiState.currentQueueSourceName
-                        val link = ShareLinkCodec.encode(queue, name)
+                        val link = ShareLinkCodec.encodeOnlinePlaylist(onlineQueue, name)
+                            ?: error("在线歌单链接生成失败")
                         val text = buildString {
-                            append("《$name》共 ${queue.size} 首")
-                            link?.let { append("\n$it") }
+                            append("《$name》共 ${onlineQueue.size} 首在线歌曲")
+                            append("\n$link")
                         }
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"

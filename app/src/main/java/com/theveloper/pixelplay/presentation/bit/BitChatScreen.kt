@@ -183,11 +183,13 @@ private fun BitChatContent(
 
     val dialogMood = bitMoodForSession(
         taskState = state.taskState,
-        inputText = state.inputText.ifBlank { lastSubmittedPrompt },
+        inputText = state.inputText,
         runningStepTitle = state.runningStepTitle,
         isListening = isListening,
         isPlaying = isPlaying,
         danceEnabled = danceEnabled,
+        submittedPrompt = lastSubmittedPrompt,
+        isAssistantStreaming = state.messages.any { it.state == BitMessageState.STREAMING },
     )
 
     LaunchedEffect(state.taskState) {
@@ -248,6 +250,7 @@ private fun BitChatContent(
     fun toggleVoiceInput() {
         if (isListening) {
             isListening = false
+            dialogBitController.perform(BitAction.NOD)
             return
         }
         isListening = true
@@ -258,6 +261,7 @@ private fun BitChatContent(
         }
         runCatching { voiceLauncher.launch(intent) }.onFailure {
             isListening = false
+            dialogBitController.perform(BitAction.NOD)
         }
     }
 
@@ -272,7 +276,14 @@ private fun BitChatContent(
     }
 
     fun handleAction(action: BitCardAction) {
-        dialogBitController.perform(BitAction.CELEBRATE)
+        // 对话卡片操作按用途匹配 Bit 动作：授权/打开设置/研究计划分别给出对应反馈
+        val actionFeedback = when (action.routeKey) {
+            "grantAI" -> BitAction.CELEBRATE
+            "ai_integration", "aiSettings", "research" -> BitAction.SCAN
+            "bit_consent", "consent" -> BitAction.NOD
+            else -> BitAction.NOD
+        }
+        dialogBitController.perform(actionFeedback)
         scope.launch {
             when (action.routeKey) {
                 "grantAI" -> host.consentStore.grantAi()
@@ -323,12 +334,18 @@ private fun BitChatContent(
         BitChatTopBar(
             mode = mode,
             menuExpanded = modeMenuExpanded,
-            onBack = onBack,
+            onBack = {
+                dialogBitController.perform(BitAction.NOD)
+                onBack()
+            },
             onNewChat = {
                 session.clearConversation()
                 dialogBitController.perform(BitAction.REFRESH)
             },
-            onMenuExpandedChange = { modeMenuExpanded = it },
+            onMenuExpandedChange = {
+                modeMenuExpanded = it
+                if (it) dialogBitController.perform(BitAction.NOD)
+            },
             onModeSelected = { selected ->
                 mode = selected
                 modeMenuExpanded = false
@@ -436,12 +453,15 @@ private fun BitChatContent(
                     isListening = isListening,
                     onToggleContext = {
                         contextEnabled = !contextEnabled
-                        dialogBitController.perform(BitAction.NOD)
+                        dialogBitController.perform(if (contextEnabled) BitAction.PEEK else BitAction.NOD)
                     },
                     onToggleListening = ::toggleVoiceInput,
                     onInputChange = session::updateInput,
-                    onSend = { session.send() },
-                    onStop = { session.stop() },
+                    onSend = { sendPrompt(state.inputText) },
+                    onStop = {
+                        dialogBitController.perform(BitAction.NOD)
+                        session.stop()
+                    },
                 )
             }
         }

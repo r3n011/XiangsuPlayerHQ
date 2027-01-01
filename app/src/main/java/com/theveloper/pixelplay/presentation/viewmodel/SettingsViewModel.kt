@@ -194,6 +194,7 @@ data class SettingsUiState(
     val loudnessAnalysisEnabled: Boolean = false,
     val skipSilenceEnabled: Boolean = false,
     val rhythmHapticsEnabled: Boolean = false,
+    val bitHolidayPreview: String = "auto",
     val bluetoothAutoPlay: Boolean = false,
     val bluetoothAutoPlaySource: AutoPlaySource = AutoPlaySource.DEFAULT,
     val qsTilePlaySource: AutoPlaySource = AutoPlaySource.DEFAULT,
@@ -461,6 +462,11 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            playbackExtrasPreferences.bitHolidayPreview.collect { value ->
+                _uiState.update { it.copy(bitHolidayPreview = value) }
+            }
+        }
+        viewModelScope.launch {
             playbackExtrasPreferences.bluetoothAutoPlay.collect { value ->
                 _uiState.update { it.copy(bluetoothAutoPlay = value) }
             }
@@ -626,6 +632,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setRhythmHapticsEnabled(enabled: Boolean) {
         viewModelScope.launch { playbackExtrasPreferences.setRhythmHapticsEnabled(enabled) }
+    }
+
+    fun setBitHolidayPreview(value: String) {
+        viewModelScope.launch { playbackExtrasPreferences.setBitHolidayPreview(value) }
     }
 
     fun setBluetoothAutoPlay(enabled: Boolean) {

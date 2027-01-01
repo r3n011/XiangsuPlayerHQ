@@ -212,6 +212,7 @@ fun EnhancedSongListItem(
     }
 
     val colors = MaterialTheme.colorScheme
+    val platformBadge = remember(song) { resolvePlatformBadge(song) }
     val baseContainerColor = containerColorOverride ?: colors.surfaceContainerLow
     val playbackContainerColor = lerpColor(baseContainerColor, colors.primaryContainer, highlightProgress)
     val containerColor = lerpColor(playbackContainerColor, colors.secondaryContainer, selectionVisualProgress)
@@ -403,11 +404,18 @@ fun EnhancedSongListItem(
                         .weight(1f)
                 ) {
                     if (isHighlighted && !isSelectionMode) {
-                        AutoScrollingText(
-                            text = song.title,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            gradientEdgeColor = containerColor,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AutoScrollingText(
+                                text = song.title,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                gradientEdgeColor = containerColor,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (platformBadge != null) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                PlatformBadgeChip(badge = platformBadge)
+                            }
+                        }
 
                     } else {
                         // 广播电台在歌名右侧显示收音机小图标（封面仍显示电台 logo）；
@@ -424,9 +432,6 @@ fun EnhancedSongListItem(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
-                            val platformBadge = remember(song.id, song.contentUriString) {
-                                resolvePlatformBadge(song)
-                            }
                             if (platformBadge != null) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 PlatformBadgeChip(badge = platformBadge)

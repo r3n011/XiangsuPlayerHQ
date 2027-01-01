@@ -11,6 +11,8 @@
     <string name="transition_enable_section">Switch</string>
     <string name="transition_enable_title">Enable smart transition</string>
     <string name="transition_enable_subtitle">When off, playback falls back to plain track switching with no overlap.</string>
+    <string name="transition_haptics_title">Transition vibration</string>
+    <string name="transition_haptics_subtitle">Vibrate on the beat while a smart transition is running.</string>
 
     <string name="transition_mode_section">Transition</string>
     <string name="transition_mode_off">Off</string>

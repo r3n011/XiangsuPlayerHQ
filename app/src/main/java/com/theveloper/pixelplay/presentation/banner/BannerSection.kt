@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -306,19 +307,90 @@ private fun BannerCard(
                 .padding(2.dp)
                 .clip(RoundedCornerShape(26.dp))
         ) {
-            BannerWebView(
-                html = item.html,
-                cover = item.cover,
-                songs = item.songs,
-                songBlocks = item.songBlocks,
-                scrollEnabled = false,
-                onPlay = { },
-                onPlayAll = { },
-                onOpenReport = { },
-                onDismiss = { },
-                modifier = Modifier.fillMaxSize()
+            if (item.id.startsWith("local_annual_report_")) {
+                LocalAnnualReportBanner(item = item, onOpen = onOpen)
+            } else {
+                BannerWebView(
+                    html = item.html,
+                    cover = item.cover,
+                    songs = item.songs,
+                    songBlocks = item.songBlocks,
+                    scrollEnabled = false,
+                    onPlay = { },
+                    onPlayAll = { },
+                    onOpenReport = { },
+                    onDismiss = { },
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(modifier = Modifier.fillMaxSize().clickable { onOpen() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalAnnualReportBanner(item: BannerItem, onOpen: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        scheme.primaryContainer,
+                        scheme.tertiaryContainer,
+                        scheme.secondaryContainer
+                    )
+                )
             )
-            Box(modifier = Modifier.fillMaxSize().clickable { onOpen() })
+            .clickable { onOpen() }
+            .padding(horizontal = 22.dp, vertical = 18.dp)
+    ) {
+        Column(
+            modifier = Modifier.align(Alignment.CenterStart),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (item.badge.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = scheme.onPrimaryContainer.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = item.badge,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Black,
+                color = scheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = item.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Surface(
+            modifier = Modifier.align(Alignment.BottomEnd),
+            shape = CircleShape,
+            color = scheme.onPrimaryContainer.copy(alpha = 0.14f)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.padding(8.dp).size(20.dp)
+            )
         }
     }
 }

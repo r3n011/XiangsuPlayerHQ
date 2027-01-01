@@ -1023,6 +1023,7 @@ class TransitionMixEngine @Inject constructor(
     /** 遵循系统「触感反馈」开关 + 应用内「触感反馈」设置（关闭后过渡振动也一起关闭）。 */
     private fun hapticFeedbackEnabled(): Boolean {
         if (!appHapticsEnabled) return false
+        if (!prefs.transitionHaptics) return false
         return runCatching {
             Settings.System.getInt(
                 context.contentResolver,

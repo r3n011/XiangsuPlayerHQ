@@ -468,10 +468,18 @@ private fun SongRow(song: LxSongInfo, onPlay: (LxSongInfo) -> Unit) {
             }
 
             Column(Modifier.weight(1f)) {
-                Text(
-                    song.name.ifBlank { "—" },
-                    style = MaterialTheme.typography.titleSmall
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        song.name.ifBlank { "—" },
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    val platformBadge = com.theveloper.pixelplay.presentation.components.subcomps.resolvePlatformBadgeForSource(song.source)
+                    if (platformBadge != null) {
+                        Spacer(Modifier.width(6.dp))
+                        com.theveloper.pixelplay.presentation.components.subcomps.PlatformBadgeChip(badge = platformBadge)
+                    }
+                }
                 if (song.singer.isNotBlank() || song.albumName.isNotBlank()) {
                     Text(
                         listOfNotNull(song.singer, song.albumName).joinToString(" · "),

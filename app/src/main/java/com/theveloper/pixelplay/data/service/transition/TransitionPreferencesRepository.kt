@@ -39,6 +39,8 @@ data class TransitionPreferences(
     val echoOut: Boolean = true,
     val filterSweep: Boolean = true,
     val dspEnabled: Boolean = true,
+    /** 智能过渡节拍震动开关（独立于全局触感反馈）。 */
+    val transitionHaptics: Boolean = true,
 ) {
     val enabled: Boolean get() = mode != MODE_OFF
 
@@ -108,6 +110,7 @@ class TransitionPreferencesRepository @Inject constructor(
         private val KEY_ECHO_OUT = booleanPreferencesKey("echo_out")
         private val KEY_FILTER_SWEEP = booleanPreferencesKey("filter_sweep")
         private val KEY_DSP_ENABLED = booleanPreferencesKey("dsp_enabled")
+        private val KEY_TRANSITION_HAPTICS = booleanPreferencesKey("transition_haptics_enabled")
 
         private val KEY_MIGRATED = booleanPreferencesKey("transition_migrated_v1")
         /**
@@ -171,6 +174,14 @@ class TransitionPreferencesRepository @Inject constructor(
     suspend fun setToggle(toggle: TransitionToggle, enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[TOGGLE_KEYS.getValue(toggle)] = enabled
+            prefs[KEY_MIGRATED] = true
+        }
+    }
+
+    /** 智能过渡节拍震动开关。 */
+    suspend fun setTransitionHapticsEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_TRANSITION_HAPTICS] = enabled
             prefs[KEY_MIGRATED] = true
         }
     }
@@ -255,6 +266,7 @@ class TransitionPreferencesRepository @Inject constructor(
             echoOut = prefs[KEY_ECHO_OUT] ?: true,
             filterSweep = prefs[KEY_FILTER_SWEEP] ?: true,
             dspEnabled = prefs[KEY_DSP_ENABLED] ?: true,
+            transitionHaptics = prefs[KEY_TRANSITION_HAPTICS] ?: true,
         )
     }
 

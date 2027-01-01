@@ -11,6 +11,8 @@
     <string name="transition_enable_section">开关</string>
     <string name="transition_enable_title">启用智能过渡</string>
     <string name="transition_enable_subtitle">关闭后完全回到播完切歌，不做重叠混音。</string>
+    <string name="transition_haptics_title">过渡震动</string>
+    <string name="transition_haptics_subtitle">智能过渡混音时按节拍震动；关闭后不再震动。</string>
 
     <string name="transition_mode_section">过渡</string>
     <string name="transition_mode_off">关闭</string>

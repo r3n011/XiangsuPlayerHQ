@@ -1,6 +1,7 @@
 package com.theveloper.pixelplay.data.ai.ondevice
 
 import android.os.Build
+import com.theveloper.pixelplay.BuildConfig
 
 /**
  * 端侧 AI 引擎（ONNX Runtime）在本机能不能用。
@@ -14,7 +15,7 @@ object OnDeviceAiEngine {
     /** 引擎原生库要求的最低系统版本（Android 7.0） */
     const val MIN_SDK = Build.VERSION_CODES.N
 
-    fun isSupported(): Boolean = Build.VERSION.SDK_INT >= MIN_SDK
+    fun isSupported(): Boolean = BuildConfig.ONDEVICE_AI_ENABLED && Build.VERSION.SDK_INT >= MIN_SDK
 
     /**
      * 执行一段会碰引擎的代码：系统版本不够、或原生库 / 类加载失败时返回 failure，

@@ -13,13 +13,19 @@
 # 一、核心语言和框架特性
 # =============================================================================
 
--keepattributes SourceFile,LineNumberTable
+-keepattributes SourceFile
 -renamesourcefileattribute SourceFile
 -keepattributes Signature, InnerClasses, EnclosingMethod, AnnotationDefault, *Annotation*
 
 -keep class kotlin.Metadata { *; }
--keep class kotlin.reflect.** { *; }
+# 体积优化：kotlin-reflect 由 Ktor 传递引入（约 1800 类），保留名称但允许 R8 裁剪未使用类/成员；
+# 直接从 Ktor 反射到的成员名仍保留，避免 WebRemote / MCP 路由在 release 下找不到。
+-keepnames class kotlin.reflect.**
+-keepclassmembernames class kotlin.reflect.** { *; }
 -keep class kotlin.jvm.internal.** { *; }
+
+-repackageclasses 'o'
+-allowaccessmodification
 
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
@@ -48,8 +54,15 @@
     public static final android.os.Parcelable$Creator *;
 }
 
-# 保留所有实现 Serializable 的类
--keep class * implements java.io.Serializable { *; }
+# 保留 Serializable 的序列化协议成员即可，不再把每个 Serializable 类的所有成员整包保留
+-keepclassmembers class * implements java.io.Serializable {
+    static final long serialVersionUID;
+    private static final java.io.ObjectStreamField[] serialPersistentFields;
+    private void writeObject(java.io.ObjectOutputStream);
+    private void readObject(java.io.ObjectInputStream);
+    java.lang.Object writeReplace();
+    java.lang.Object readResolve();
+}
 
 # 保留所有 @Keep 注解的类和方法
 -keep @androidx.annotation.Keep class * { *; }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setcat_bit_holiday_title">Bit 节日效果</string>
+    <string name="setcat_bit_holiday_subtitle">切换预览或强制指定 Bit 节日外观（当前：%1$s）</string>
+    <string name="setcat_bit_holiday_dialog_title">Bit 节日效果预览</string>
+    <string name="bit_holiday_auto">自动（按当前日期）</string>
+    <string name="bit_holiday_off">关闭</string>
+    <string name="bit_holiday_spring_festival">春节 · 拜年双连点头</string>
+    <string name="bit_holiday_national_day">国庆节 · 几何礼花</string>
+    <string name="bit_holiday_mid_autumn">中秋节 · 弯月与星尘</string>
+    <string name="bit_holiday_dragon_boat">端午节 · 小粽子与水波</string>
+    <string name="bit_holiday_halloween">万圣节 · 双星绕身</string>
+    <string name="bit_holiday_christmas">圣诞节 · 雪花与围巾</string>
+    <string name="bit_holiday_birthday">生日 · 糖果三星</string>
+</resources>
